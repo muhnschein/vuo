@@ -48,11 +48,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Install Qt and llvm
+      - name: Install Qt, llvm and gdb
         run: >-
           scripts/apt-install.sh --no-install-recommends
           qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools
-          qml-module-qtquick2 llvm
+          qml-module-qtquick2 llvm gdb
       - run: rustup toolchain install nightly-2026-10-12 --profile minimal --component rust-src
       - run: scripts/leak-check.sh
 

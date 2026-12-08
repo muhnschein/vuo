@@ -43,4 +43,30 @@ rustc "+$toolchain" --version
 if [ $# -eq 0 ]; then
     set -- --workspace --exclude harbour-vuo -- --skip "$skip"
 fi
-exec cargo "+$toolchain" test --locked --no-fail-fast --target "$target" --tests "$@"
+cargo "+$toolchain" test --locked --no-fail-fast --target "$target" --tests "$@" &
+cargo_pid=$!
+
+hang_s=${LEAK_CHECK_HANG_S:-600}
+as_root=
+if sudo -n true 2>/dev/null; then as_root='sudo -n'; fi
+dump_and_kill() {
+    pid=$1
+    echo "leak-check: HANG pid $pid alive over ${hang_s}s: $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)" >&2
+    tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | grep '^VUO_' >&2 || true
+    if command -v gdb >/dev/null 2>&1; then
+        $as_root gdb -p "$pid" -batch -ex 'thread apply all bt 40' 2>&1
+    fi >&2
+    kill -9 "$pid" 2>/dev/null || true
+}
+while kill -0 "$cargo_pid" 2>/dev/null; do
+    sleep 15
+    ps -eo pid=,etimes=,args= | while read -r pid age exe _; do
+        case "$exe" in
+            "$CARGO_TARGET_DIR"/*/build-script-*) ;;
+            "$CARGO_TARGET_DIR"/*)
+                if [ "$age" -gt "$hang_s" ]; then dump_and_kill "$pid"; fi ;;
+            *) ;;
+        esac
+    done
+done
+wait "$cargo_pid"

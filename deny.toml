@@ -2,7 +2,6 @@
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
 ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, not vulnerable; migration is own change" },
     { id = "RUSTSEC-2026-0459", reason = "only own mirror opened; fix needs rusqlite 0.41, above rust-version floor" },
 ]
 

@@ -38,6 +38,14 @@ const CHILD_VAR: &str = "VUO_QML_LOAD_ONE";
 
 const INSTANTIATED: &str = "VUO-QML-INSTANTIATED";
 
+fn thread_names() -> Vec<String> {
+    std::fs::read_dir("/proc/self/task")
+        .expect("/proc/self/task")
+        .filter_map(|t| std::fs::read_to_string(t.ok()?.path().join("comm")).ok())
+        .map(|name| name.trim_end().to_string())
+        .collect()
+}
+
 const RUNTIME_FAILURES: &[&str] = &[
     "Unable to assign",
     "Cannot assign",
@@ -59,6 +67,7 @@ fn repo_root() -> std::path::PathBuf {
 
 fn load_one_and_exit(path: &str) -> ! {
     let root = repo_root();
+    let before = thread_names();
     vuo_shim::register_qml_types();
 
     let mut engine = QmlEngine::new();
@@ -69,17 +78,32 @@ fn load_one_and_exit(path: &str) -> ! {
         root.join("qml").to_string_lossy().to_string(),
     ));
 
+    let url = QUrl::from(QString::from(format!("file://{path}")));
     let mut component = QmlComponent::new(&engine);
-    component.load_url(
-        QUrl::from(QString::from(format!("file://{path}"))),
-        CompilationMode::PreferSynchronous,
-    );
+    component.load_url(url.clone(), CompilationMode::PreferSynchronous);
     if component.status() == ComponentStatus::Error {
         eprintln!("COMPILE-ERROR");
         engine.load_file(QString::from(path));
         std::process::exit(2);
     }
-    let _ = component.create();
+    drop(component);
+    engine.load_url(url);
+    drop(engine);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let left = loop {
+        let left: Vec<String> = thread_names()
+            .into_iter()
+            .filter(|name| !before.contains(name))
+            .collect();
+        if left.is_empty() || std::time::Instant::now() > deadline {
+            break left;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    if !left.is_empty() {
+        eprintln!("THREADS-LEFT after engine teardown: {left:?}");
+        std::process::exit(3);
+    }
     #[allow(clippy::print_stdout)]
     {
         println!("{INSTANTIATED}");
@@ -126,7 +150,9 @@ fn every_qml_file_compiles_and_instantiates_against_the_silica_stubs() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         if !stdout.contains(INSTANTIATED) {
             eprintln!("--- QML errors in {relative} ---\n{stderr}");
-            failures.push(format!("{relative}: failed to compile or instantiate"));
+            failures.push(format!(
+                "{relative}: failed to compile, instantiate or tear down"
+            ));
             continue;
         }
         for line in stderr.lines() {

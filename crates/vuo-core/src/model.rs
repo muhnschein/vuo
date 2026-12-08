@@ -15,7 +15,7 @@
 //! Not positive, dense, or time-correlated. Restore renumbering everything
 //! changes which rows pass sees; can't skip row within pass.
 
-use chrono::{DateTime, Utc};
+use time::UtcDateTime;
 
 use crate::content::MediaUrl;
 
@@ -118,12 +118,12 @@ pub struct Entry {
     /// policy) user changes without re-sync.
     pub content: String,
     /// When the feed says the entry was published.
-    pub published_at: Option<DateTime<Utc>>,
+    pub published_at: Option<UtcDateTime>,
     /// When the server first stored the entry.
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<UtcDateTime>,
     /// Server's `changed_at`. Bumped on insert and every status/starred
     /// mutation, incl. Vuo's own replayed writes: pull tolerates own echo.
-    pub changed_at: Option<DateTime<Utc>>,
+    pub changed_at: Option<UtcDateTime>,
     /// The server's reading-time estimate in minutes. Clamped to be non-negative.
     pub reading_time: i32,
     /// Foreign text. The tags the feed attached to the entry.
@@ -163,7 +163,7 @@ pub struct Feed {
     /// `None` when the feed has no icon (the server sends a null icon or an id of 0).
     pub icon_id: Option<IconId>,
     /// When the server last fetched the feed.
-    pub checked_at: Option<DateTime<Utc>>,
+    pub checked_at: Option<UtcDateTime>,
     /// Non-empty when the server last failed to refresh this feed. Foreign
     /// text, plain text only.
     pub parsing_error_message: String,

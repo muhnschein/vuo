@@ -136,7 +136,7 @@ pub async fn sync(
     let mut report = SyncReport::default();
     let state = store::sync_state(db.conn())?;
     let generation = state.sync_generation.saturating_add(1);
-    let now = chrono::Utc::now().timestamp();
+    let now = time::UtcDateTime::now().unix_timestamp();
 
     if !options.skip_replay {
         report.replay = replay::flush(db, client).await?;
