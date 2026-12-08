@@ -1,0 +1,41 @@
+# TEMPORARY, dropped before merge: reruns leak check on PR pushes until the
+# qml_loads hang shows up with stacks.
+name: hang-hunt
+
+on:
+  pull_request:
+    paths: [".github/workflows/hang-hunt.yml", "scripts/leak-check.sh"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  leak-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install Qt, llvm and gdb
+        run: >-
+          scripts/apt-install.sh --no-install-recommends
+          qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools
+          qml-module-qtquick2 llvm gdb
+      - run: rustup toolchain install nightly-2026-10-12 --profile minimal --component rust-src
+      - name: Full leak check
+        run: scripts/leak-check.sh || true
+      - name: Shim tests five more times
+        run: |
+          for i in 1 2 3 4 5; do
+            echo "=== round $i"
+            scripts/leak-check.sh -p vuo-shim 2>&1 | grep -E 'leak-check: HANG|^VUO_|^Thread |^#[0-9]+ |qml_loads|test result' || true
+          done
