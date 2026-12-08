@@ -3,6 +3,12 @@ import unittest
 
 import no_comments as nc
 
+WHY = "// why"
+YES = "// yes"
+DOC = "/// Doc."
+NOTE = "# note"
+CPP = "a.cpp"
+
 
 def found(path, text):
     return [text[s:e] for s, e in nc.offences(path, text)]
@@ -43,25 +49,25 @@ class Rust(unittest.TestCase):
 
     def test_api_doc_kept_above_plain_comment_and_attribute(self):
         text = "/// Doc.\n// why\n#[derive(Debug)]\npub struct A;\n"
-        self.assertEqual(found("a.rs", text), ["// why"])
+        self.assertEqual(found("a.rs", text), [WHY])
 
     def test_plain_comment_above_pub_item_found(self):
-        self.assertEqual(found("a.rs", "// why\npub fn f() {}\n"), ["// why"])
+        self.assertEqual(found("a.rs", "// why\npub fn f() {}\n"), [WHY])
 
     def test_closed_enum_or_string_brace_does_not_scope_fields(self):
         field = "struct S {\n    /// Doc.\n    x: u8,\n}\n"
-        self.assertEqual(found("a.rs", "enum E {\n    V,\n}\n" + field), ["/// Doc."])
-        self.assertEqual(found("a.rs", 'const A: &str = "enum {";\n' + field), ["/// Doc."])
+        self.assertEqual(found("a.rs", "enum E {\n    V,\n}\n" + field), [DOC])
+        self.assertEqual(found("a.rs", 'const A: &str = "enum {";\n' + field), [DOC])
 
     def test_variant_doc_kept_below_where_clause(self):
         self.assertEqual(found("a.rs", "pub enum E<T>\nwhere\n    T: Copy,\n{\n    /// One.\n    One(T),\n}\n"), [])
 
     def test_doc_after_safety_comment_is_no_safety(self):
-        self.assertEqual(found("a.rs", "// SAFETY: x\n/// Doc.\nfn f() {}\n"), ["/// Doc."])
+        self.assertEqual(found("a.rs", "// SAFETY: x\n/// Doc.\nfn f() {}\n"), [DOC])
 
     def test_safety_comment_kept_plain_comment_found(self):
         text = "// SAFETY: fd is ours,\n// open until here.\nunsafe { close(fd) };\n// why\nlet x = 1;\n"
-        self.assertEqual(found("a.rs", text), ["// why"])
+        self.assertEqual(found("a.rs", text), [WHY])
         self.assertEqual(found("a.rs", "// Note: SAFETY: x\nunsafe { f() };\n"), ["// Note: SAFETY: x"])
 
     def test_safety_section_kept_only_above_pub_unsafe_fn(self):
@@ -79,7 +85,7 @@ class Qml(unittest.TestCase):
         self.assertEqual(found("a.js", "var r = s.split(/\\/\\//)\n"), [])
 
     def test_escaped_quote_stays_in_string(self):
-        self.assertEqual(found("a.js", 'var s = "a\\" // no"; // yes\n'), ["// yes"])
+        self.assertEqual(found("a.js", 'var s = "a\\" // no"; // yes\n'), [YES])
 
     def test_slashes_in_regex_class(self):
         self.assertEqual(found("a.js", "var r = /[///]/\n"), [])
@@ -90,14 +96,14 @@ class Qml(unittest.TestCase):
 class Cpp(unittest.TestCase):
     def test_comments_found_strings_and_chars_skipped(self):
         text = 'auto s = "// no"; char c = \'"\'; int n = 1\'000; // yes\nauto r = R"x(/* no */)x"; /* yes */\n'
-        self.assertEqual(found("src/a.cpp", text), ["// yes", "/* yes */"])
+        self.assertEqual(found("src/a.cpp", text), [YES, "/* yes */"])
 
     def test_division_is_no_regex(self):
-        self.assertEqual(found("a.cpp", "int x = int{4} / 2; // c\n"), ["// c"])
+        self.assertEqual(found(CPP, "int x = int{4} / 2; // c\n"), ["// c"])
 
     def test_quote_in_char_and_raw_string(self):
-        self.assertEqual(found("a.cpp", "char q = '\"'; // yes\n"), ["// yes"])
-        self.assertEqual(found("a.cpp", 'auto r = R"x(a" // no )x"; // yes\n'), ["// yes"])
+        self.assertEqual(found(CPP, "char q = '\"'; // yes\n"), [YES])
+        self.assertEqual(found(CPP, 'auto r = R"x(a" // no )x"; // yes\n'), [YES])
 
 class Hash(unittest.TestCase):
     def test_shell(self):
@@ -123,11 +129,11 @@ class Hash(unittest.TestCase):
         self.assertEqual(found("C.toml", "# top\nk = 'a # b'\n"), ["# top"])
 
     def test_makefile(self):
-        self.assertEqual(found("Makefile", "a:\n\techo $$# x\n# note\n"), ["# note"])
+        self.assertEqual(found("Makefile", "a:\n\techo $$# x\n# note\n"), [NOTE])
 
     def test_makefile_help_line_kept(self):
         text = "## check: everything CI runs.\n## more words\n# note\ncheck:\n"
-        self.assertEqual(found("Makefile", text), ["## more words", "# note"])
+        self.assertEqual(found("Makefile", text), ["## more words", NOTE])
         self.assertEqual(found("a.sh", "## check: x\n"), ["## check: x"])
 
     def test_zizmor_ignore_kept_in_workflows_only(self):
@@ -140,7 +146,7 @@ class Hash(unittest.TestCase):
         self.assertEqual(found("scripts/lsan.supp", "# why\nleak:x\n"), ["# why"])
 
     def test_full_line_formats(self):
-        self.assertEqual(found("x.spec", "Name: a\n# note\nURL: b#c\n"), ["# note"])
+        self.assertEqual(found("x.spec", "Name: a\n# note\nURL: b#c\n"), [NOTE])
 
     def test_python_comments_and_docstrings(self):
         text = '"""Module."""\ndef f():\n    """Doc."""\n    return "# no"  # yes\n'
