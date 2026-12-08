@@ -17,8 +17,8 @@
 set -euo pipefail
 
 VALIDATOR_REPO=https://github.com/sailfishos/sdk-harbour-rpmvalidator.git
-# master, 2026-09-10.
-VALIDATOR_REV=7dd7dd5d62aa3e814c92ade089fdca4c3872b8ac
+# master, 2026-11-12.
+VALIDATOR_REV=f4f085718c419cae10a1102f9e6b9894fcc25f29
 
 RPM_FILE="${1:?usage: harbour-validate.sh <rpm>}"
 [[ -r "$RPM_FILE" ]] || { echo "FAIL: $RPM_FILE is not readable" >&2; exit 1; }

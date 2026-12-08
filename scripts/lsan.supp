@@ -17,3 +17,8 @@ leak:QGuiApplicationPrivate::createPlatformIntegration
 # its screen) live in leaked screen's connection list, reported with it.
 leak:QQuickScreenInfo::setWrappedScreen
 leak:QQuickWindowPrivate::init
+
+# Fontconfig on Ubuntu 26.04 (ubuntu-latest since 2026-11) loses blocks parsing
+# its XML config on first use, once per process; 24.04's didn't. Reached from
+# QFont via offscreen plugin. Fontconfig never calls back into our code.
+leak:FcConfigSetDefaultSubstitute
