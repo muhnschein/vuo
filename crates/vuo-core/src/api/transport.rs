@@ -89,7 +89,7 @@ pub struct BoundedResponse {
     pub body: Vec<u8>,
     /// `Date` header, parsed. Sync cursor anchors to server clock: phone clock
     /// untrusted, comparison happens server-side.
-    pub server_date: Option<chrono::DateTime<chrono::Utc>>,
+    pub server_date: Option<time::UtcDateTime>,
 }
 
 /// An HTTP transport bound to one Miniflux origin.
@@ -322,8 +322,11 @@ impl Transport {
                 .headers()
                 .get(reqwest::header::DATE)
                 .and_then(|v| v.to_str().ok())
-                .and_then(|s| chrono::DateTime::parse_from_rfc2822(s).ok())
-                .map(|d| d.with_timezone(&chrono::Utc));
+                .and_then(|s| {
+                    time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc2822)
+                        .ok()
+                })
+                .and_then(time::OffsetDateTime::checked_to_utc);
 
             // Reject on declared length before reading, enforce again while
             // reading: Content-Length is foreign, may be absent or lie.
