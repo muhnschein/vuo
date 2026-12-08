@@ -109,8 +109,6 @@ pub fn next_interval_after(
     interval_minutes: Option<i64>,
     now: std::time::Instant,
 ) -> Option<std::time::Instant> {
-    // Checked: interval from settings; `Instant` pushed past clock range
-    // panics, no wrap.
     interval_minutes
         .and_then(|minutes| minutes.max(1).unsigned_abs().checked_mul(60))
         .and_then(|secs| now.checked_add(std::time::Duration::from_secs(secs)))
@@ -152,14 +150,6 @@ pub struct WorkerAccount {
 }
 
 impl std::fmt::Debug for WorkerAccount {
-    /// Opaque, for same reason as [`ApiToken`].
-    ///
-    /// Token redacts itself, nothing else here does; DERIVED `Debug` puts all
-    /// of it in any log line formatting a `Command`. Server is `Url`, prints
-    /// userinfo (`https://user:pass@host/` gets pasted into address field; §9.1
-    /// keeps it out of settings error text). Log line read by more people than
-    /// error label: journald, bug reports. Mirror path under user's home;
-    /// transport config carries whole CA certificate.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("WorkerAccount { .. }")
     }
@@ -316,47 +306,18 @@ pub enum Event {
     },
 }
 
-/// Clears sync spinner when command iteration ends, however it ends.
-///
-/// `Drop` impl, not call: per-arm clearing gets forgotten (failed refresh on
-/// dropped VPN would leave `running` true forever: list and cover spin,
-/// "Nothing to read" suppressed). Flag cleared because iteration ended; future
-/// edit can't forget.
 struct CommandGuard<'a> {
     signal: &'a crate::context::SyncSignal,
-    /// Set by arm that actually wrote mirror.
-    ///
-    /// Bump makes every model `reload()` (full reset on plain `ListView`,
-    /// scrolls to top). Bumping for no-op command moves page under reader for
-    /// nothing: opt-in.
     changed: bool,
-    /// Whether this command owns spinner.
-    ///
-    /// Only user-initiated `Sync` raises it (`EntryModel::requestSync`), so
-    /// only it lowers. Decided from command at construction: opportunistic
-    /// `FlushOutbox` from star tap physically can't switch off running
-    /// refresh's spinner.
     clears_spinner: bool,
-    /// Whether command big enough to return its peak to kernel. See
-    /// [`crate::memory`].
-    ///
-    /// Decided from command like `clears_spinner`; true for the two that
-    /// inflate, parse, drop whole corpus or article body. Not small ones: star
-    /// tap sends `FlushOutbox`; walking every arena per tap buys nothing, costs
-    /// thread that must never make UI wait.
     trims_allocator: bool,
 }
 
 impl Drop for CommandGuard<'_> {
     fn drop(&mut self) {
-        // Before signal: bump sets every model reloading on Qt thread; trim
-        // takes each arena lock. First = allocator done before UI asks.
         if self.trims_allocator {
             crate::memory::release_free_memory();
         }
-        // Clear BEFORE bump, order load-bearing. `pollSync` spends generation
-        // first time seen: poll between bump and clear reads `running` true,
-        // never revisits that generation; spinner survives own clear.
         if self.clears_spinner {
             self.signal.set_running(false);
         }
@@ -386,9 +347,6 @@ pub fn apply_feed_patch(
         )?;
     }
     if let Some(category_id) = update.category_id {
-        // Same placeholder trick as `upsert_feed`: categories fetched
-        // separately; chosen category may be absent from mirror, FK would
-        // reject.
         tx.execute(
             "INSERT INTO categories (id, title) VALUES (?1, \'\') \
              ON CONFLICT(id) DO NOTHING",
@@ -491,10 +449,6 @@ impl Worker {
         let handle = thread::Builder::new()
             .name("vuo-sync".to_owned())
             .spawn(move || {
-                // First statement in thread; parent logs one right after
-                // `spawn` returns. Which arrives (or neither) says whether
-                // death belongs to Qt thread or this one; nothing else tells
-                // once process gone. See docs/testing.md.
                 tracing::info!("the sync worker thread is running");
                 let runtime = match tokio::runtime::Builder::new_current_thread()
                     .enable_all()
@@ -510,43 +464,17 @@ impl Worker {
                 };
                 tracing::info!("the sync runtime is up");
 
-                // Account served, or `None` until given.
-                //
-                // Fresh install arrives with nothing configured: ordinary, not
-                // failure. Thread waits rather than exits; account user is
-                // about to type needs no new thread. `last_sync` sits beside
-                // mirror, per `AppPaths::under`.
                 let mut db: Option<Database> = None;
                 let mut client: Option<MinifluxClient> = None;
                 let mut last_sync = PathBuf::new();
 
-                // Worker's own sync, on user's interval.
-                //
-                // Vuo = one process (Harbour allows no other): no outside
-                // timer; worker keeps cadence, waits for command only until
-                // next sync due, then runs one as if `Command::Sync` arrived.
-                // Manual and automatic = same code; differs only in who asked.
                 let mut interval: Option<i64> = None;
                 let mut next_sync: Option<std::time::Instant> = None;
-                // Retention window, or `None` = keep everything (install that
-                // never opened Settings).
                 let mut retention: Option<i64> = None;
-                // When coalesced outbox flush falls due; `None` while nothing
-                // waiting. See [`FLUSH_DEBOUNCE`].
                 let mut flush_due: Option<std::time::Instant> = None;
-                // User's "Only sync on Wi-Fi". Checked against network read
-                // when AUTOMATIC work falls due, never one pushed from Qt
-                // thread: matters exactly while app minimised and nothing
-                // pushes. See `vuo_core::net`.
                 let mut wifi_only = false;
                 loop {
-                    // Only served account has work that can fall due. Without
-                    // filter, interval set before account arrives makes every
-                    // wait expire at once; loop spins.
                     let due = earliest(next_sync, flush_due).filter(|_| client.is_some());
-                    // Set only when command below came from deadline, not UI.
-                    // UI-requested flush arms debounce; debounce-produced flush
-                    // actually runs.
                     let mut flush_fell_due = false;
                     let command = match due {
                         Some(at) => {
@@ -556,21 +484,12 @@ impl Worker {
                                 Err(mpsc::RecvTimeoutError::Timeout) => {
                                     let now = std::time::Instant::now();
                                     let work = due_work(next_sync, flush_due, now);
-                                    // Read HERE, once, for whichever work fell
-                                    // due. Not at start-up, not on tap: reader
-                                    // leaves Wi-Fi with app on cover; earlier
-                                    // reading describes network that's gone.
                                     if !vuo_core::net::probe().allows(wifi_only) {
                                         tracing::info!(
                                             work = ?work,
                                             "the network does not allow automatic work; \
                                              leaving it for the next one"
                                         );
-                                        // Flush just waits: later tap re-arms
-                                        // it, sync carries outbox anyway. Sync
-                                        // goes back on own interval, when
-                                        // network is looked at again: no
-                                        // polling, no extra wakeup.
                                         flush_due = None;
                                         if matches!(work, Some(DueWork::Sync)) {
                                             next_sync = next_interval_after(interval, now);
@@ -582,12 +501,6 @@ impl Worker {
                                         flush_fell_due = true;
                                         Command::FlushOutbox
                                     } else {
-                                        // `None` can't happen (wait ended
-                                        // because a deadline passed); sync is
-                                        // safe reading either way.
-                                        //
-                                        // As `requestSync` before sending:
-                                        // cover and list show it.
                                         signal.set_running(true);
                                         Command::Sync
                                     }
@@ -601,31 +514,19 @@ impl Worker {
                         },
                     };
 
-                    // UI-requested flush only arms window; deadline above
-                    // sends. See [`arm_flush`].
                     if matches!(command, Command::FlushOutbox) && !flush_fell_due {
                         flush_due = arm_flush(flush_due, std::time::Instant::now());
                         continue;
                     }
-                    // Shutdown handled above guard: no spinner to clear;
-                    // draining queue matters more. `Sync` queued behind stop
-                    // would leave `running` set with nothing alive to clear it.
                     if matches!(command, Command::Shutdown) {
                         while rx.try_recv().is_ok() {}
                         signal.set_running(false);
                         break;
                     }
 
-                    // Two commands needing no account, taken before guard:
-                    // neither touches mirror nor owns spinner. Both `continue`;
-                    // value moved out of `command` unwanted below.
                     match command {
                         Command::Configure(account) => {
                             last_sync = account.database.with_file_name("last-sync");
-                            // Both reported then left `None`: account that
-                            // can't open or whose transport won't build is
-                            // dead; serving PREVIOUS account's data under new
-                            // name worse than nothing.
                             db = match Database::open(&account.database) {
                                 Ok(db) => {
                                     tracing::info!("the worker has opened the mirror");
@@ -656,14 +557,9 @@ impl Worker {
                                     None
                                 }
                             };
-                            // Stamp belongs to account: new account's first
-                            // sync scheduled from ITS history.
                             next_sync =
                                 next_sync_delay(interval, read_sync_time(&last_sync), chrono_now())
                                     .and_then(|delay| std::time::Instant::now().checked_add(delay));
-                            // Anything last session left unsent goes shortly
-                            // after start-up, not next interval (maybe an
-                            // hour). See [`FLUSH_AFTER_START`].
                             flush_due = db
                                 .as_ref()
                                 .and_then(|db| outbox::len(db.conn()).ok())
@@ -679,10 +575,6 @@ impl Worker {
                             continue;
                         }
                         Command::SetRetention { seconds } => {
-                            // Recorded, not acted on. Pruning here deletes
-                            // articles the instant reader taps Save, in front
-                            // of them; end of pass does it with rest of sync's
-                            // changes, once.
                             retention = seconds;
                             continue;
                         }
@@ -693,9 +585,6 @@ impl Worker {
                         _ => {}
                     }
 
-                    // Everything else needs account. None → nothing to answer
-                    // with; dropping right: UI can't send until context exists,
-                    // context built only after account handed over.
                     let (Some(db), Some(client)) = (db.as_mut(), client.as_ref()) else {
                         tracing::warn!(
                             command = command.name(),
@@ -704,9 +593,6 @@ impl Worker {
                         continue;
                     };
 
-                    // See CommandGuard: spinner clearing structural;
-                    // early-return arm (or later one) can't leave it spinning.
-                    // Arms opt into bump.
                     let mut guard = CommandGuard {
                         signal: &signal,
                         changed: false,
@@ -717,15 +603,12 @@ impl Worker {
                         ),
                     };
                     match command {
-                        // All three handled above, before guard.
                         Command::Shutdown
                         | Command::Configure(_)
                         | Command::SetSyncInterval { .. }
                         | Command::SetRetention { .. }
                         | Command::SetWifiOnly { .. } => {}
                         Command::Sync => {
-                            // Pass replays outbox first: debounced intents go
-                            // with it, mustn't be sent again moment later.
                             flush_due = None;
                             on_event(Event::SyncStarted);
                             let options = SyncOptions {
@@ -742,8 +625,6 @@ impl Worker {
                                     on_event(Event::AuthFailed);
                                 }
                                 Ok(report) => {
-                                    // Next start schedules from this sync,
-                                    // doesn't sync at once.
                                     record_sync_time(&last_sync);
                                     let unread = store::unread_count(db.conn()).unwrap_or(0);
                                     let changed = report.pull.upserted > 0
@@ -755,8 +636,6 @@ impl Worker {
                                     on_event(Event::SyncFinished { unread, changed });
                                 }
                                 Err(e) if e.is_auth_failure() => {
-                                    // `sync` commits incrementally: late
-                                    // failure may still have written.
                                     guard.changed = true;
                                     signal.post(Notice::SyncFailed {
                                         auth: true,
@@ -766,9 +645,6 @@ impl Worker {
                                 }
                                 Err(e) => {
                                     guard.changed = true;
-                                    // Already redacted: Error Display never
-                                    // carries token or userinfo. Still foreign:
-                                    // page renders plain text.
                                     let message = e.to_string();
                                     signal.post(Notice::SyncFailed {
                                         auth: false,
@@ -777,19 +653,12 @@ impl Worker {
                                     on_event(Event::SyncFailed { message });
                                 }
                             }
-                            // Either way next one is an interval away: down
-                            // server not asked every few seconds.
                             next_sync = next_interval_after(interval, std::time::Instant::now());
                         }
                         Command::Subscribe { feed_url } => {
                             let result = runtime.block_on(client.create_feed(&feed_url, None));
                             match result {
                                 Ok(_) => {
-                                    // Pull immediately: new feed's entries
-                                    // appear without waiting for timer.
-                                    // Subscription succeeded, so failed pull
-                                    // only logged; next timed sync brings
-                                    // entries.
                                     if let Err(e) = runtime.block_on(sync::sync(
                                         db,
                                         client,
@@ -818,10 +687,6 @@ impl Worker {
                                     let removed = db.with_tx(|tx| {
                                         store::delete_feed(tx, vuo_core::model::FeedId(feed_id))
                                     });
-                                    // DID change mirror. Bump needed, else
-                                    // `FeedModel::pollSync` reports nothing and
-                                    // deleted feed's row lingers until later
-                                    // sync.
                                     guard.changed = removed.is_ok();
                                     signal.post(Notice::SubscriptionChanged {
                                         ok: removed.is_ok(),
@@ -845,20 +710,8 @@ impl Worker {
                             }
                         }
                         Command::UpdateFeed { feed_id, update } => {
-                            // Server first, mirror second.
-                            //
-                            // Opposite order shows new name, then takes it back
-                            // when PUT fails; feed silently reverting own name
-                            // a second after rename worse than slow change. No
-                            // outbox row: rename isn't done dozens of times
-                            // offline; replay has no conflict story worth
-                            // machinery.
                             match runtime.block_on(client.update_feed(feed_id, &update)) {
                                 Ok(()) => {
-                                    // Patch mirror, don't re-fetch feed list:
-                                    // fields = exactly those accepted; full
-                                    // pull per rename = second round trip user
-                                    // waits on.
                                     let patched =
                                         db.with_tx(|tx| apply_feed_patch(tx, feed_id, &update));
                                     guard.changed = patched.is_ok();
@@ -901,9 +754,6 @@ impl Worker {
                                         .unwrap_or_default();
                                     match classify_scrape(&previous, &content.content) {
                                         ScrapeVerdict::Store => {
-                                            // Store scraped body against entry:
-                                            // survives restart, readable
-                                            // offline.
                                             let stored = db.with_tx(|tx| {
                                                 tx.execute(
                                                     "UPDATE entries \
@@ -914,9 +764,6 @@ impl Worker {
                                                 )
                                                 .map_err(vuo_core::Error::from)
                                             });
-                                            // Same as Unsubscribe: scraped body
-                                            // in SQLite, open article stale
-                                            // until reload.
                                             guard.changed = stored.is_ok();
                                             signal.post_fetch_outcome(FetchOutcome {
                                                 entry_id,
@@ -933,12 +780,6 @@ impl Worker {
                                             });
                                         }
                                         verdict => {
-                                            // Nothing worth storing. Writing
-                                            // anyway would ERASE good article:
-                                            // server scraping paywall or
-                                            // JS-only page answers 200 with
-                                            // empty body, which would overwrite
-                                            // feed's content.
                                             signal.post_fetch_outcome(FetchOutcome {
                                                 entry_id,
                                                 status: match verdict {
@@ -957,10 +798,6 @@ impl Worker {
                                     }
                                 }
                                 Err(e) => {
-                                    // Addressed to article that asked, NOT
-                                    // posted as `SyncFailed` notice: that would
-                                    // put "Refresh failed" atop ENTRY LIST for
-                                    // scrape started inside article.
                                     signal.post_fetch_outcome(FetchOutcome {
                                         entry_id,
                                         status: if e.is_auth_failure() {
@@ -985,8 +822,6 @@ impl Worker {
                             tracing::info!("asking the server who we are");
                             match runtime.block_on(client.me()) {
                                 Ok(user) => {
-                                    // Username = user's own from own server,
-                                    // still plain text.
                                     signal.post(Notice::ConnectionTested {
                                         ok: true,
                                         message: user.username.clone(),
@@ -1009,9 +844,6 @@ impl Worker {
                             }
                         }
                         Command::FlushOutbox => {
-                            // Belt and braces: deadline cleared where it fires;
-                            // arm also reachable from command sent before any
-                            // account.
                             flush_due = None;
                             match runtime.block_on(sync::replay::flush(db, client)) {
                                 Ok(outcome) if outcome.auth_failed => {
@@ -1022,11 +854,6 @@ impl Worker {
                                     on_event(Event::AuthFailed);
                                 }
                                 Ok(outcome) => {
-                                    // Flush confirming or dropping rows changed
-                                    // mirror (`flush` deletes confirmed outbox
-                                    // rows, discards permanently refused). Bump
-                                    // so `pendingActions` stays current and
-                                    // dropped intent doesn't vanish silently.
                                     guard.changed = outcome.confirmed > 0 || outcome.dropped > 0;
                                     let unread = store::unread_count(db.conn()).unwrap_or(0);
                                     on_event(Event::SyncFinished {
@@ -1035,11 +862,6 @@ impl Worker {
                                     });
                                 }
                                 Err(e) => {
-                                    // Only PERMANENT failure worth notice.
-                                    // Fired per star and mark-read; reporting
-                                    // routine offline flush = error per tap
-                                    // while outbox does its job (replays next
-                                    // sync).
                                     let message = e.to_string();
                                     if !e.is_transient() {
                                         signal.post(Notice::SyncFailed {
@@ -1055,8 +877,6 @@ impl Worker {
                 }
             })
             .ok();
-        // Failed spawn = `None`, no panic: say which happened; never-created
-        // worker behaves exactly like dead one.
         if handle.is_some() {
             tracing::info!("the sync worker thread is spawned");
         } else {
@@ -1081,7 +901,6 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        // Already-stopped worker has no one to tell.
         self.tx.send(Command::Shutdown).ok();
         if let Some(handle) = self.handle.take() {
             if handle.join().is_err() {
@@ -1333,19 +1152,14 @@ pub struct Account {
     pub notify_new_articles: bool,
 }
 
-/// Ask, not Strict. Stock Miniflux `MEDIA_PROXY_MODE` = `http-only`: most
-/// images un-proxied, Strict blanks them.
 fn default_media_policy() -> i32 {
     crate::settings::MEDIA_ASK
 }
 
-/// Hourly, not "Manual only". See `settings::SYNC_INTERVAL_DEFAULT_INDEX`.
 fn default_sync_interval_index() -> i32 {
     crate::settings::SYNC_INTERVAL_DEFAULT_INDEX
 }
 
-/// After 5 seconds. Account predating setting gets new-install default, not
-/// silent "never".
 fn default_mark_read_delay_index() -> i32 {
     crate::settings::MARK_READ_DEFAULT_INDEX
 }
@@ -1375,17 +1189,14 @@ impl Default for Account {
 pub fn load_account(path: &std::path::Path) -> vuo_core::Result<Account> {
     let raw = std::fs::read_to_string(path)
         .map_err(|e| vuo_core::Error::Config(format!("could not read the account file: {e}")))?;
-    serde_json::from_str(&raw)
-        // Where and what kind of fault, never serde's message: can quote value;
-        // value may be API token.
-        .map_err(|e| {
-            vuo_core::Error::Config(format!(
-                "the account file is malformed ({:?} at line {}, column {})",
-                e.classify(),
-                e.line(),
-                e.column()
-            ))
-        })
+    serde_json::from_str(&raw).map_err(|e| {
+        vuo_core::Error::Config(format!(
+            "the account file is malformed ({:?} at line {}, column {})",
+            e.classify(),
+            e.line(),
+            e.column()
+        ))
+    })
 }
 
 /// Write account file with mode 0600.
@@ -1426,7 +1237,6 @@ pub fn save_account(path: &std::path::Path, account: &Account) -> vuo_core::Resu
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        // File empty here: narrows before token written.
         file.set_permissions(std::fs::Permissions::from_mode(0o600))
             .map_err(|e| {
                 vuo_core::Error::Config(format!("could not secure the account file: {e}"))
@@ -1460,9 +1270,6 @@ pub fn transport_config_for(
     let uses_tls = url::Url::parse(&account.server_url).is_ok_and(|u| u.scheme() == "https");
     if account.use_custom_ca && uses_tls {
         let pem = std::fs::read(&paths.ca_certificate).map_err(|e| {
-            // Loud, never silent. Falling back to platform roots = "ignore
-            // certificate errors" switch in effect: user believes private CA in
-            // use when not.
             vuo_core::Error::Config(format!(
                 "the custom CA certificate at {} could not be read: {e}",
                 paths.ca_certificate.display()
@@ -1477,12 +1284,6 @@ pub fn transport_config_for(
 mod tests {
     use super::*;
 
-    /// §the API key is not written anywhere but the account file.
-    ///
-    /// `Command` derives `Debug`; one arm carries whole account. Log line
-    /// reaches journald and bug reports: what `{:?}` prints is disclosure
-    /// question. `ApiToken` redacts itself; SERVER is `Url`, prints userinfo
-    /// (`https://user:pass@host/` pasted into field ends up in log).
     #[test]
     fn a_command_never_prints_the_account_it_carries() {
         let account = WorkerAccount {
@@ -1492,9 +1293,6 @@ mod tests {
             transport: TransportConfig::default(),
         };
         let printed = format!("{:?}", Command::Configure(Box::new(account)));
-        // `probe`, not a credential-sounding name: fixtures whose point is NOT
-        // escaping; such a variable formatted into assertion message reads to
-        // scanner as credential reaching log.
         for probe in [
             "hunter2",
             "alice",
@@ -1507,15 +1305,9 @@ mod tests {
                 "{probe:?} survived the redaction: {printed}"
             );
         }
-        // Name log line SHOULD carry still there.
         assert_eq!(Command::TestConnection.name(), "TestConnection");
     }
 
-    /// §the worker syncs on its own, on the interval the user chose.
-    ///
-    /// One process: cadence is worker's. Rule pure, statable without clock:
-    /// never for "Manual only"; soon (not at once, list drawn first) for
-    /// never-synced or overdue; else remainder.
     #[test]
     fn the_next_sync_is_scheduled_from_the_last_one() {
         let now = 1_000_000;
@@ -1542,7 +1334,6 @@ mod tests {
             "five seconds to go still waits the short pause, never less"
         );
 
-        // Stamp round-trips through file worker reads.
         let dir = tempfile::tempdir().expect("tempdir");
         let stamp = dir.path().join("last-sync");
         assert_eq!(read_sync_time(&stamp), None, "no stamp yet");
@@ -1558,9 +1349,6 @@ mod tests {
 
     #[test]
     fn a_missing_custom_ca_fails_loudly_rather_than_falling_back() {
-        // §9.1: TLS verification has no toggle; silent fallback to platform
-        // roots would be one in effect (user believes private CA in use when
-        // not).
         let dir = tempfile::tempdir().expect("tempdir");
         let paths = AppPaths {
             database: dir.path().join("db.sqlite"),
@@ -1578,8 +1366,6 @@ mod tests {
         assert!(err.to_string().contains("could not be read"), "{err}");
     }
 
-    /// Real self-signed CA: fixture `Transport::new` accepts, so blessed
-    /// configuration can actually build client.
     const TEST_CA_PEM: &str = "\
 -----BEGIN CERTIFICATE-----\n\
 MIIDDzCCAfegAwIBAgIUdRtsISsyGOb74MwXRLNVZV3gzOkwDQYJKoZIhvcNAQEL\n\
@@ -1601,18 +1387,12 @@ B/ICqFxm4tqVyVqqaxdhkS/DJcUPIyEhhwLStjHyLGh364xT06vcDdcRmGyuCSlb\n\
 EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
 -----END CERTIFICATE-----\n";
 
-    /// §the spinner cannot outlive the command that raised it.
-    ///
-    /// Refresh timing out on dropped VPN must not leave list and cover spinning
-    /// forever. Guard clears because iteration ended; arm forgetting can't
-    /// happen.
     #[test]
     fn the_command_guard_clears_the_spinner_however_the_arm_ends() {
         use crate::context::SyncSignal;
 
         let signal = SyncSignal::default();
 
-        // User-initiated Sync raises flag from Qt thread first.
         signal.set_running(true);
         {
             let _guard = CommandGuard {
@@ -1621,7 +1401,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
                 clears_spinner: true,
                 trims_allocator: false,
             };
-            // Arm reporting failure, setting nothing.
         }
         assert!(
             !signal.is_running(),
@@ -1633,8 +1412,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             "and must not move the mirror generation it did not change"
         );
 
-        // Command not owning spinner must not lower one running refresh raised:
-        // opportunistic FlushOutbox fired per star tap.
         signal.set_running(true);
         {
             let mut guard = CommandGuard {
@@ -1651,7 +1428,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         );
         assert_eq!(signal.generation(), 1, "but it did change the mirror");
 
-        // Early `?`-style exit still clears: Drop runs.
         signal.set_running(true);
         fn arm_that_returns_early(signal: &SyncSignal) {
             let _guard = CommandGuard {
@@ -1669,9 +1445,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
 
     #[test]
     fn a_plain_http_server_never_needs_a_ca_certificate() {
-        // Switch on, no ca.pem, plain-http instance (over WireGuard, tunnel =
-        // encryption) must connect. No handshake on http for CA to apply to:
-        // setting can't break unrelated config.
         let dir = tempfile::tempdir().expect("tempdir");
         let paths = AppPaths {
             database: dir.path().join("db.sqlite"),
@@ -1689,8 +1462,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             .expect("an http server must not require a CA file");
         assert!(config.extra_ca_pem.is_none());
 
-        // Same account over https still fails loudly: §9.1's
-        // never-silently-ignore rule is about TLS, holds there.
         let https = Account {
             server_url: "https://10.77.0.1:8083/".into(),
             ..account
@@ -1721,8 +1492,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             "the CA setting must actually reach the client"
         );
 
-        // Config must build a client. Stopping at struct field blesses config
-        // `Transport::new` refuses.
         Transport::new(
             url::Url::parse("https://h.example/").expect("url"),
             ApiToken::new("t"),
@@ -1730,7 +1499,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         )
         .expect("a configured CA must produce a usable transport");
 
-        // Off by default.
         let off = Account {
             use_custom_ca: false,
             ..account
@@ -1743,8 +1511,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
 
     #[test]
     fn the_account_file_is_not_world_readable() {
-        // §7 relies on filesystem permissions plus Sailfish home encryption:
-        // permissions must actually be right.
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("account.json");
         save_account(
@@ -1775,9 +1541,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
     #[test]
     #[cfg(unix)]
     fn overwriting_an_existing_account_file_still_secures_it() {
-        // `OpenOptions::mode` applies only at CREATION: does nothing for
-        // existing file (older build, restored backup, hand-written). Overwrite
-        // must still leave API key owner-only.
         use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("account.json");
@@ -1813,11 +1576,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
 
     #[test]
     fn an_unconfigured_device_reports_no_paths_rather_than_failing() {
-        // Timer firing before first run does nothing, quietly.
-        //
-        // Through `AppPaths::configured` (decision `from_env` returns through).
-        // Asserting `!path.exists()` on literal would test `std::path::Path`,
-        // pass with `configured` replaced by `Some(self)`.
         let dir = tempfile::tempdir().expect("tempdir");
         let base = dir.path().join("harbour-vuo");
         std::fs::create_dir_all(&base).expect("mkdir");
@@ -1835,10 +1593,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert_eq!(paths.ca_certificate, base.join("ca.pem"));
     }
 
-    /// §a flush the UI asks for arms the debounce rather than sending.
-    ///
-    /// Window = MAXIMUM AGE, not idle timeout: difference between "session
-    /// costs one request" and "steady tapper never flushed".
     #[test]
     fn a_second_flush_request_does_not_push_the_deadline_back() {
         let started = std::time::Instant::now();
@@ -1846,7 +1600,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         let armed = arm_flush(None, started).expect("the first request arms the window");
         assert_eq!(armed, started + FLUSH_DEBOUNCE);
 
-        // Tap half a window later mustn't move it.
         assert_eq!(
             arm_flush(Some(armed), started + FLUSH_DEBOUNCE / 2),
             Some(armed),
@@ -1855,10 +1608,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         );
     }
 
-    /// §both deadlines due at once runs the sync, not the flush.
-    ///
-    /// Pass replays outbox first; separate flush moment earlier = request for
-    /// work sync was about to do (exact cost this avoids).
     #[test]
     fn a_sync_subsumes_a_flush_that_falls_due_with_it() {
         let now = std::time::Instant::now();
@@ -1873,7 +1622,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert_eq!(due_work(Some(past), None, now), Some(DueWork::Sync));
     }
 
-    /// §a deadline still in the future is not work.
     #[test]
     fn nothing_is_due_before_its_deadline() {
         let now = std::time::Instant::now();
@@ -1883,10 +1631,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert_eq!(due_work(None, None, now), None);
     }
 
-    /// §the wait ends on whichever deadline comes first.
-    ///
-    /// Waiting on sync alone holds reader's marks until next interval (up to an
-    /// hour).
     #[test]
     fn the_wait_ends_on_the_nearer_of_the_two_deadlines() {
         let now = std::time::Instant::now();
@@ -1900,10 +1644,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert_eq!(earliest(None, None), None);
     }
 
-    /// §the debounce is short enough to be invisible and long enough to batch.
-    ///
-    /// Both ends matter. Too long: mark here shows unread on other device. Too
-    /// short: back to one request per tap.
     #[test]
     fn the_flush_window_stays_within_a_reading_session() {
         assert!(
@@ -1921,17 +1661,9 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         );
     }
 
-    /// §only the worker's OWN work consults the network.
-    ///
-    /// "Only sync on Wi-Fi" = what Vuo does unprompted. Pulled refresh,
-    /// subscription, connection test = reader's decision; phone on cellular
-    /// still does them. Structural, not per-arm flag: probe happens where
-    /// DEADLINE resolves, every arriving command runs below. Asserts structure.
     #[test]
     fn only_automatic_work_consults_the_network() {
         const SOURCE: &str = include_str!("worker.rs");
-        // Test's own mention of call is in this string: count from above it,
-        // everything up to test module.
         let production = SOURCE
             .split_once("#[cfg(test)]")
             .map_or(SOURCE, |(before, _)| before);
@@ -1959,10 +1691,6 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         );
     }
 
-    /// §a sync refused for the network is rescheduled, not dropped.
-    ///
-    /// Leaving `next_sync` makes every wait expire at once; loop spins against
-    /// `/proc` while phone on cellular.
     #[test]
     fn a_refused_sync_goes_back_on_the_interval() {
         let now = std::time::Instant::now();

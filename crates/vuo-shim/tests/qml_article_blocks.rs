@@ -8,8 +8,6 @@
 //!
 //! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
 
-// Test code: panic denials guard production foreign-input paths, not test
-// assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -108,7 +106,6 @@ fn repo_root() -> std::path::PathBuf {
         .to_path_buf()
 }
 
-/// One test: `QmlEngine::new()` builds `QApplication`; one per process.
 #[test]
 fn every_block_builds_its_own_kind_only() {
     vuo_shim::register_qml_types();
@@ -139,8 +136,6 @@ fn every_block_builds_its_own_kind_only() {
     );
     assert_eq!(call!("load", QString::from(url)), "ok");
 
-    // (row, text items it shows, images it holds). Text = what reader reads in
-    // that block, nothing else laid out.
     let expected: [(i32, &str, &str); 7] = [
         (0, "heading words", "0"),
         (1, "paragraph words", "0"),
@@ -161,9 +156,6 @@ fn every_block_builds_its_own_kind_only() {
         );
         assert_eq!(parts[3], "true", "row {row} takes room: {got}");
         let items: usize = parts[0].parse().unwrap();
-        // Text block: loader, its item, list marker. Image block: column,
-        // consent button (and its parts), image, mouse area, alt label. All
-        // kinds built = 16 per block.
         let most = if images == "1" { 10 } else { 4 };
         assert!(
             items <= most,

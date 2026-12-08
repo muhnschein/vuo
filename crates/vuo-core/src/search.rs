@@ -42,8 +42,6 @@
 use rusqlite::functions::{Context, FunctionFlags};
 use rusqlite::Connection;
 
-/// SQL name matcher registered under. `store::search_entries` spells it out:
-/// statement literal by rule (§9.4).
 const SQL_FUNCTION: &str = "vuo_search_kind";
 
 /// Where result matched = group it's listed in. Group order.
@@ -71,11 +69,7 @@ impl MatchKind {
     }
 }
 
-/// Body chars excerpt shows before match: ~half phone line, so match lands on
-/// excerpt's first line with lead-in.
 const EXCERPT_LEAD: usize = 40;
-/// Max excerpt length, chars. Little over list's three lines: view decides cut,
-/// not this.
 const EXCERPT_LENGTH: usize = 200;
 
 /// A parsed query: its terms, case-folded. Never empty.
@@ -126,9 +120,6 @@ impl SearchQuery {
         if !rest.is_empty() {
             let mut body = html_text(content_html);
             if rest.iter().all(|t| t.is_ascii()) {
-                // In place, several times faster than `to_lowercase`. Same for
-                // ASCII term, except few exotic code points `to_lowercase`
-                // folds INTO ASCII (Kelvin sign → `k`); no reader misses them.
                 body.make_ascii_lowercase();
             } else {
                 body = fold(&body);
@@ -179,20 +170,16 @@ impl SearchQuery {
             .join(" ");
         let (first, _) = self.spans(&text).into_iter().next()?;
 
-        // Chars from here: byte count would cut Cyrillic line to half English
-        // length.
         let chars: Vec<(usize, char)> = text.char_indices().collect();
         let at = chars.iter().position(|&(i, _)| i == first)?;
         let mut from = at.saturating_sub(EXCERPT_LEAD);
         if from > 0 {
-            // Forward to word start, never past match.
             from = (from..at)
                 .find(|&i| chars.get(i.wrapping_sub(1)).is_some_and(|&(_, c)| c == ' '))
                 .unwrap_or(at);
         }
         let mut to = from.saturating_add(EXCERPT_LENGTH).min(chars.len());
         if to < chars.len() {
-            // Back to word end, unless that loses match.
             if let Some(space) = (at.saturating_add(1)..to)
                 .rev()
                 .find(|&i| chars.get(i).is_some_and(|&(_, c)| c == ' '))
@@ -212,14 +199,7 @@ impl SearchQuery {
         Some(out)
     }
 
-    /// Where terms are in `text`: byte ranges of ORIGINAL text, sorted,
-    /// overlapping and touching merged.
     fn spans(&self, text: &str) -> Vec<(usize, usize)> {
-        // Folded text searched; every folded byte maps back to source char.
-        // `to_lowercase` folds a char to same byte count alone or in string
-        // (only context rule, Greek final sigma, swaps two-byte sigma for
-        // another): per-char map fits whole-string fold. If ever not, nothing
-        // marked: missing bold beats misplaced.
         let folded = fold(text);
         let mut origin = Vec::with_capacity(folded.len().saturating_add(1));
         for (at, ch) in text.char_indices() {
@@ -237,15 +217,11 @@ impl SearchQuery {
             while let Some(hit) = folded.get(from..).and_then(|rest| rest.find(term.as_str())) {
                 let start = from.saturating_add(hit);
                 let end = start.saturating_add(term.len());
-                // END maps to start of char after match: match ending inside
-                // one char's folding (dotted capital I → two) stops short of
-                // it.
                 if let (Some(&a), Some(&b)) = (origin.get(start), origin.get(end)) {
                     if a < b {
                         found.push((a, b));
                     }
                 }
-                // Next char; past end, `get` above ends loop.
                 from = start.saturating_add(1);
                 while from < folded.len() && !folded.is_char_boundary(from) {
                     from = from.saturating_add(1);
@@ -264,16 +240,10 @@ impl SearchQuery {
     }
 }
 
-/// Case-fold for comparison.
-///
-/// `to_lowercase`, not ASCII folding (SQLite `LIKE`): German or Finnish reader
-/// typing `ä` must find `Ä`.
 fn fold(s: &str) -> String {
     s.to_lowercase()
 }
 
-/// Inline elements: closing one doesn't end word, removed without space.
-/// `<b>Wo</b>rd` = `Word`.
 const INLINE: &[&str] = &[
     "a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em", "i", "kbd", "mark", "q",
     "s", "samp", "small", "span", "strike", "strong", "sub", "sup", "time", "u", "var", "wbr",
@@ -288,9 +258,6 @@ const INLINE: &[&str] = &[
 /// findable that shouldn't be.
 #[must_use]
 pub fn html_text(html: &str) -> String {
-    // Scanned as BYTES: cheap enough for every body each search. `<`, `>`, `&`,
-    // `;` are ASCII; ASCII byte in UTF-8 always whole char, so every index =
-    // char boundary, every slice below = infallible `get`.
     let bytes = html.as_bytes();
     let mut out = String::with_capacity(html.len());
     let mut copied = 0;
@@ -302,7 +269,6 @@ pub fn html_text(html: &str) -> String {
         let mark = at.saturating_add(found);
         out.push_str(html.get(copied..mark).unwrap_or_default());
         if bytes.get(mark) == Some(&b'<') {
-            // Unterminated tag ends text: rest not something reader saw.
             let after = mark.saturating_add(1);
             let Some(len) = bytes
                 .get(after..)
@@ -331,9 +297,6 @@ pub fn html_text(html: &str) -> String {
     out
 }
 
-/// Whether tag text (between `<` and `>`) names inline element.
-///
-/// Compared in place, no lowercased copy: runs per tag in every body.
 fn is_inline(tag: &str) -> bool {
     let tag = tag.strip_prefix('/').unwrap_or(tag);
     let end = tag
@@ -343,10 +306,6 @@ fn is_inline(tag: &str) -> bool {
     INLINE.iter().any(|n| n.eq_ignore_ascii_case(name))
 }
 
-/// Decode character reference at start of `s` (text after `&`).
-///
-/// Returns char and bytes used, incl. `;`. Only references ending in `;` within
-/// short distance decoded; else left as text.
 fn decode_entity(s: &str) -> Option<(char, usize)> {
     const LONGEST: usize = 10;
     let semi = s.get(..=LONGEST).unwrap_or(s).find(';')?;
@@ -364,7 +323,6 @@ fn decode_entity(s: &str) -> Option<(char, usize)> {
             "gt" => '>',
             "quot" => '"',
             "apos" => '\'',
-            // A non-breaking space separates words like any other.
             "nbsp" => ' ',
             _ => return None,
         }
@@ -372,11 +330,6 @@ fn decode_entity(s: &str) -> Option<(char, usize)> {
     Some((ch, semi.checked_add(1)?))
 }
 
-/// Register [`SQL_FUNCTION`] on connection.
-///
-/// `vuo_search_kind(query, title, content)` = [`MatchKind`] as number when
-/// article matches, 0 when not, 0 for query without terms. Query parsed once
-/// per statement, cached by SQLite, not per row.
 pub(crate) fn register(conn: &Connection) -> rusqlite::Result<()> {
     conn.create_scalar_function(
         SQL_FUNCTION,
@@ -393,8 +346,6 @@ fn sql_match(ctx: &Context<'_>) -> rusqlite::Result<i64> {
     let Some(query) = query.as_ref() else {
         return Ok(0);
     };
-    // NULL or non-text column = no text, not error: one odd row mustn't abort
-    // search.
     let text = |i: usize| ctx.get_raw(i).as_str().unwrap_or_default();
     Ok(query
         .classify(text(1), text(2))
@@ -405,7 +356,6 @@ fn sql_match(ctx: &Context<'_>) -> rusqlite::Result<i64> {
 mod tests {
     use super::*;
 
-    /// Whether an article matches at all.
     fn hit(q: &SearchQuery, title: &str, body: &str) -> bool {
         q.classify(title, body).is_some()
     }
@@ -438,7 +388,6 @@ mod tests {
         let q = SearchQuery::parse("harbour dusk").unwrap();
         assert!(hit(&q, "A harbour", "<p>at dusk</p>"));
         assert!(!hit(&q, "A harbour", "<p>at dawn</p>"));
-        // Both terms left for body, only one in it.
         assert!(!hit(&q, "", "<p>the harbour at dawn</p>"));
         assert!(hit(&q, "", "<p>the harbour at dusk</p>"));
     }
@@ -466,8 +415,6 @@ mod tests {
 
     #[test]
     fn the_author_is_not_searched() {
-        // Not a parameter: what row can't show, search doesn't find by. Pins
-        // SQL function arity too.
         let conn = Connection::open_in_memory().unwrap();
         register(&conn).unwrap();
         conn.query_row(
@@ -525,7 +472,6 @@ mod tests {
 
     #[test]
     fn a_highlight_is_escaped_so_only_its_own_bold_is_markup() {
-        // §9.3: title foreign, result StyledText.
         let q = SearchQuery::parse("b").unwrap();
         assert_eq!(
             q.highlight("<b>A&B</b>"),
@@ -539,7 +485,6 @@ mod tests {
     fn overlapping_terms_make_one_bold_run() {
         let q = SearchQuery::parse("harb bour").unwrap();
         assert_eq!(q.highlight("Harbour"), "<b>Harbour</b>");
-        // Touching too: two adjacent runs bold anyway.
         let q = SearchQuery::parse("har bour").unwrap();
         assert_eq!(q.highlight("harbour"), "<b>harbour</b>");
         let q = SearchQuery::parse("aa").unwrap();
@@ -550,11 +495,8 @@ mod tests {
     fn a_highlight_marks_the_original_characters_beyond_ascii() {
         let q = SearchQuery::parse("ääni").unwrap();
         assert_eq!(q.highlight("HYVÄ ÄÄNI!"), "HYVÄ <b>ÄÄNI</b>!");
-        // Capital folding to two chars: match on first stops short, doesn't cut
-        // it.
         let q = SearchQuery::parse("i").unwrap();
         assert_eq!(q.highlight("\u{130}x i"), "\u{130}x <b>i</b>");
-        // Greek final sigma folds in context, still lines up.
         let q = SearchQuery::parse("οδος").unwrap();
         assert_eq!(q.highlight("ΟΔΟΣ ΟΔΟΣ"), "<b>ΟΔΟΣ</b> <b>ΟΔΟΣ</b>");
     }
@@ -594,7 +536,6 @@ mod tests {
             cut.chars().count() <= EXCERPT_LENGTH + 2,
             "a few lines, not the body: {cut:?}"
         );
-        // Cut at word boundaries: no half word at either end.
         let inner = cut.trim_matches('\u{2026}');
         assert!(inner.starts_with("word "), "{cut:?}");
         assert!(
@@ -618,7 +559,6 @@ mod tests {
         let body = format!("<p>Harbour{}</p>", " more".repeat(80));
         let cut = q.excerpt(&body).unwrap();
         assert!(cut.starts_with("Harbour more"), "{cut:?}");
-        // One word too long to cut: shown from match.
         let body = format!("<p>{}harbour</p>", "x".repeat(100));
         assert_eq!(q.excerpt(&body).as_deref(), Some("\u{2026}harbour"));
     }

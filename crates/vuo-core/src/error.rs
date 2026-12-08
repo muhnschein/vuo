@@ -173,17 +173,6 @@ impl Error {
     /// stays queued until human fixes config.
     #[must_use]
     pub fn is_permanently_rejected(&self) -> bool {
-        // Explicit list, not "any 4xx except 429". Several 4xx say nothing
-        // about payload, routinely produced between Vuo and Miniflux:
-        //
-        //   404 — a reverse proxy that does not forward /v1/, or a path typo
-        //   405 — an nginx `limit_except GET` block refusing PUT
-        //   408 — a proxy's own request timeout
-        //   409 — a transient conflict
-        //   429 — throttling, already excluded
-        //
-        // Web-server config must not delete queued marks and stars. Only codes
-        // meaning "this body never accepted" discard work.
         matches!(
             self,
             Error::Http { status, .. }
@@ -204,14 +193,11 @@ impl Error {
         match self {
             Error::Transport { kind, .. } => !matches!(
                 kind,
-                // Refused redirect, oversized body: properties of what server
-                // sent, not of the moment. Retry replays refusal.
                 TransportKind::RedirectRefused
                     | TransportKind::BodyTooLarge
                     | TransportKind::Cancelled
             ),
             Error::Http { status, .. } => *status == 429 || (500..600).contains(status),
-            // Locked database: common SQLite failure, clears.
             Error::Db(_) => true,
             _ => false,
         }
@@ -231,7 +217,6 @@ impl Error {
         )
     }
 
-    /// Build an [`Error::Item`] for a rejected entry.
     pub(crate) fn item(kind: &'static str, id: Option<i64>, reason: impl Into<String>) -> Self {
         Error::Item {
             kind,
@@ -243,11 +228,6 @@ impl Error {
 
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {
-        // `rusqlite::Error` Display carries SQL text, some variants bound
-        // values. No token ever bound (API key in separate 0600 file outside
-        // mirror, §7), but article content and feed titles are foreign and
-        // bound: not for renderer unexamined. Stringified, not chained: shape
-        // of what escapes fixed here, not by rusqlite version.
         Error::Db(e.to_string())
     }
 }
@@ -327,13 +307,6 @@ mod tests {
 
     #[test]
     fn an_errors_endpoint_can_only_be_a_safe_url() {
-        // TYPE-level guarantee only: every endpoint-naming variant holds `SafeUrl`, so full
-        // URL can't be stored even by mistake. `ep()` redacted before `Error` built:
-        // assertions hold whatever rendering code does.
-        //
-        // Behavioural half (`api::transport::classify` doesn't interpolate `reqwest::Error`,
-        // whose Display carries URL and query) needs real failed request:
-        // tests/transport_hardening.rs::a_failed_request_renders_without_the_url_or_its_query.
         let cases = [
             Error::Transport {
                 endpoint: ep(),

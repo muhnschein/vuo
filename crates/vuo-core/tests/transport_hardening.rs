@@ -44,16 +44,6 @@ fn cfg() -> TransportConfig {
     }
 }
 
-/// Announce on wire what harness does: one response per connection, then socket
-/// gone.
-///
-/// Canned responses silent on keep-alive; HTTP/1.1 reads silence as persistent,
-/// so reqwest pools socket. Redirect walk draws same socket after `raw_server`
-/// dropped it: request dies as transport error before code under test (~1 in 40
-/// runs of `redirect_loop_hop_cap`).
-///
-/// Spliced here, not in each test's bytes: later test can't forget. Framing,
-/// not content: every response still declares own body as written.
 fn one_shot(resp: &[u8]) -> Vec<u8> {
     const CLOSE: &[u8] = b"Connection: close\r\n";
     let after_status_line = resp
@@ -68,8 +58,6 @@ fn one_shot(resp: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Raw HTTP server serving given responses, one per connection, in order. Each
-/// request head read published on returned channel.
 fn raw_server(
     responses: Vec<Vec<u8>>,
 ) -> (String, mpsc::Receiver<String>, std::thread::JoinHandle<()>) {
@@ -91,8 +79,6 @@ fn raw_server(
     (format!("http://{addr}"), rx, h)
 }
 
-/// Listener standing in for another origin. Accepts nothing: a connection
-/// waits in its backlog, where [`assert_never_contacted`] finds it.
 fn other_origin() -> (TcpListener, String) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
@@ -100,8 +86,6 @@ fn other_origin() -> (TcpListener, String) {
     (listener, addr.to_string())
 }
 
-/// No connection reached `listener`. Call after `send` returned: client is
-/// done, kernel completed any connect before `connect()` returned.
 fn assert_never_contacted(listener: &TcpListener) {
     match listener.accept() {
         Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
@@ -146,8 +130,6 @@ async fn relative_redirect_is_followed_with_token() {
         body, b"ok",
         "the answer must come from the redirect's target"
     );
-    // `send` returned: both requests already published (server publishes
-    // before it answers).
     let req1 = rx.try_recv().expect("the first request reached the server");
     let req2 = rx.try_recv().expect("the redirect was followed");
     assert!(req1.contains("GET /v1/me "), "{req1}");
@@ -160,12 +142,6 @@ async fn relative_redirect_is_followed_with_token() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_absolute_cross_origin_redirect_never_reaches_the_other_host() {
-    // §9.1 headline rule: "Do not follow redirects with the API token
-    // attached." Stands up SECOND host and checks what it received: removing
-    // off-origin refusal and conditional attach must fail here.
-    //
-    // Module doc's opening scenario: hostile or compromised instance answering
-    // 302 to somewhere it controls.
     let (attacker, attacker_addr) = other_origin();
     let redirect = format!(
         "HTTP/1.1 302 Found\r\nLocation: http://{attacker_addr}/collect\r\nContent-Length: 0\r\n\r\n"
@@ -199,15 +175,11 @@ async fn an_absolute_cross_origin_redirect_never_reaches_the_other_host() {
         "a redirect off the configured origin must be refused: {res:?}"
     );
 
-    // Other host heard nothing: no unauthenticated request, no connection.
     assert_never_contacted(&attacker);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn protocol_relative_redirect() {
-    // `Location: //host/x` keeps scheme, swaps host: refused like any other
-    // origin. Host is a live local listener: following it would CONNECT, not
-    // fail on DNS (which would look like a refusal).
     let (attacker, attacker_addr) = other_origin();
     let r1 = format!(
         "HTTP/1.1 302 Found\r\nLocation: //{attacker_addr}/steal\r\nContent-Length: 0\r\n\r\n"
@@ -249,10 +221,6 @@ async fn a_304_is_reported_as_a_protocol_error_not_a_redirect() {
         )
         .await;
     let _ = rx.recv().unwrap();
-    // Point = CLASSIFICATION, not mere failure. Without 304..=306 branch, 304
-    // falls into `is_redirection()`, finds no Location, surfaces as
-    // RedirectRefused "redirect without a Location header": confusion branch
-    // exists to avoid.
     assert!(
         matches!(res, Err(Error::Http { status: 304, .. })),
         "a 304 must be reported as an HTTP status, not as a refused redirect: {res:?}"
@@ -262,9 +230,6 @@ async fn a_304_is_reported_as_a_protocol_error_not_a_redirect() {
 #[tokio::test(flavor = "multi_thread")]
 async fn redirect_loop_hop_cap() {
     let r = b"HTTP/1.1 302 Found\r\nLocation: /loop\r\nContent-Length: 0\r\n\r\n".to_vec();
-    // Far more canned responses than cap on purpose. Few → server runs out,
-    // next connect fails, `is_err()` holds for reason unrelated to
-    // `max_redirects`.
     let (base, rx, _h) = raw_server(vec![r; 32]);
     let t = transport(&base, &cfg());
     let res = t
@@ -285,9 +250,6 @@ async fn redirect_loop_hop_cap() {
         "the hop cap must be what refuses, not the network: {res:?}"
     );
 
-    // Cap stopped it: exactly original request plus `max_redirects` follows
-    // reached server, nothing after. `send` returned, nothing in flight;
-    // polling would measure machine load.
     let expected = cfg().max_redirects + 1;
     for i in 0..expected {
         rx.recv_timeout(Duration::from_secs(10))
@@ -301,7 +263,6 @@ async fn redirect_loop_hop_cap() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn chunked_no_content_length_over_cap() {
-    // 8 chunks of 1024 bytes = 8192 > cap 4096, chunked, no Content-Length.
     let mut r = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
     for _ in 0..8 {
         r.extend_from_slice(b"400\r\n");
@@ -376,9 +337,6 @@ async fn lying_content_length_small_body_big() {
         )
         .await;
     let _ = rx.recv().unwrap();
-    // Declared length = what framing believes: body = promised 10 bytes,
-    // remaining 100 KB never delivered. Pins direction: reading to EOF would
-    // return 100_000.
     let body = res.expect("a short body is not an error").body;
     assert_eq!(
         body.len(),
@@ -389,10 +347,6 @@ async fn lying_content_length_small_body_big() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn content_length_above_the_cap_is_refused_before_the_body() {
-    // Other direction of same lie, §9.1 wants caught "before reading a byte":
-    // declared length far past cap refused on header alone. Incremental cap in
-    // `read_bounded` would also stop it eventually: needs own test, else
-    // streaming cap silently covers disabled pre-check.
     let mut r = b"HTTP/1.1 200 OK\r\nContent-Length: 4294967296\r\n\r\n".to_vec();
     r.extend(std::iter::repeat_n(b'C', 64));
     let (base, rx, _h) = raw_server(vec![r]);
@@ -419,13 +373,6 @@ async fn content_length_above_the_cap_is_refused_before_the_body() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_request_renders_without_the_url_or_its_query() {
-    // §9.1: "Never log the token or a URL containing it. Redact in error paths
-    // too." Guard: `classify` uses fixed string per class, not `e.to_string()`
-    // (Display carries full URL incl. query). Drives REAL failure through
-    // `send`: hand-built `Error` can only hold `SafeUrl`, proves by
-    // construction, tests nothing.
-    //
-    // Closed port: bound, then dropped; connect refused.
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     drop(listener);

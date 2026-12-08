@@ -1,20 +1,13 @@
-# Vuo SailfishOS RPM spec.
-#
-# Structure follows Whisperfish (closest Rust+QML Sailfish prior art, §4).
-# Non-obvious parts noted inline; approach rationale in docs/packaging.md.
-
 %bcond_with vendor
 %bcond_with lto
 %bcond_without xz
 
-# OBS and Chum can't pass --with on command line; flags forced here.
 %if 0%{?_chum} || 0%{?_obs}
 %define with_lto 1
 %define with_vendor 1
 %endif
 
 %if %{with xz}
-# SailfishOS 4.5+ defaults to Zstd payloads; 4.4 and older can't read them.
 %define _source_payload w6.xzdio
 %define _binary_payload w6.xzdio
 %endif
@@ -28,22 +21,17 @@ Group:      Applications/Internet
 URL:        https://github.com/muhnschein/vuo
 Source0:    %{name}-%{version}.tar.xz
 %if %{with vendor}
-# Made by scripts/vendor-crates.sh; not in git.
 Source1:    vendor.tar.xz
 Source2:    vendor.toml
 %endif
 
 Requires:   sailfishsilica-qt5 >= 0.10.9
-# Sailfish.WebView, for site page right of article. Ships with OS since 3.1;
-# only states dependency.
 Requires:   sailfish-components-webview-qt5
 
 BuildRequires:  pkgconfig(sailfishapp) >= 1.0.3
 BuildRequires:  pkgconfig(Qt5Core)
 BuildRequires:  pkgconfig(Qt5Qml)
 BuildRequires:  pkgconfig(Qt5Quick)
-# qttypes links Qt5Widgets unconditionally though Vuo never makes QApplication.
-# Without it link fails late, confusingly.
 BuildRequires:  pkgconfig(Qt5Widgets)
 BuildRequires:  rust >= 1.75
 BuildRequires:  rust-std-static >= 1.75
@@ -82,7 +70,6 @@ fi
 cp %SOURCE2 .cargo/config.toml
 %endif
 
-# Scratchbox2 runs rustc as x86 for speed; this tells it real target.
 %ifarch %arm
 export SB2_RUST_TARGET_TRIPLE=armv7-unknown-linux-gnueabihf
 export CFLAGS_armv7_unknown_linux_gnueabihf="$CFLAGS"
@@ -111,13 +98,6 @@ export CC_aarch64_unknown_linux_gnu=aarch64-meego-linux-gnu-gcc
 export CXX_aarch64_unknown_linux_gnu=aarch64-meego-linux-gnu-g++
 export AR_aarch64_unknown_linux_gnu=aarch64-meego-linux-gnu-ar
 
-# qttypes build script runs `qmake -query` by default; build script under sb2
-# can't reliably exec target qmake. BOTH set = qttypes skips qmake, reads Qt
-# version from qtcoreversion.h (checked against crate build.rs). QMAKE alone
-# still shells out.
-#
-# %{_libdir}, not hardcoded /usr/lib: Qt in /usr/lib64 on aarch64 target. Both =
-# target-rootfs paths seen inside sb2.
 export QT_INCLUDE_PATH=%{_includedir}/qt5
 export QT_LIBRARY_PATH=%{_libdir}
 export PKG_CONFIG_ALLOW_CROSS_i686_unknown_linux_gnu=1
@@ -128,37 +108,19 @@ export PKG_CONFIG_ALLOW_CROSS_aarch64_unknown_linux_gnu=1
 export CARGO_PROFILE_RELEASE_LTO=thin
 %endif
 
-# Scratchbox bug workaround: /tmp/[...]/symbols.o not found.
 export TMPDIR=${TMPDIR:-"$PWD/.tmp"}
 mkdir -p $TMPDIR
 
-# Build scripts and proc-macros compiled for tooling arch; rustc links them via
-# plain `cc`, which sb2 rewrites to CROSS compiler → "aarch64-meego-linux-gnu-cc:
-# error: unrecognized command-line option '-m32'" before first crate. scratchbox2
-# exposes native compiler as `host-gcc` (SBOX_HOST_GCC_NAME in target sb2.config)
-# for this. Tooling gcc by absolute path NOT enough: sb2 still rewrites `ld` gcc
-# calls → "cannot find /lib/libgcc_s.so.1". SBOX_SESSION_DIR set by sb2; outside
-# sb2 nothing overridden.
 if [ -n "${SBOX_SESSION_DIR:-}" ]; then
     host_triple=$(rustc -vV | sed -n 's/^host: //p')
     export "CARGO_TARGET_$(echo "$host_triple" | tr 'a-z-' 'A-Z_')_LINKER"=host-gcc
 fi
 
-# Workspace default-members = Qt-free set; bare `cargo build --release` builds
-# nothing installable. Name bin explicitly. Under scratchbox2 PARALLEL cargo
-# deadlocks: default -j futex-waits forever on unreaped child while qmetaobject
-# C++ glue compiles. sb2 rust builds effectively single-threaded anyway: -j1
-# there, cargo's choice on native OBS worker. (Shell, not rpm macro: no "inside
-# sb2" macro; both forms = two --jobs, cargo refuses.)
 jobs_opt="--jobs %{?_smp_build_ncpus:%{_smp_build_ncpus}}%{!?_smp_build_ncpus:1}"
 if [ -n "${SBOX_SESSION_DIR:-}" ]; then
     jobs_opt="-j1"
 fi
 
-# `--package`, not only `--bin`: `--features` resolves against SELECTED
-# packages; default-members is just vuo-core, no `sailfishapp` feature. Without
-# it: "none of the selected packages contains these features: sailfishapp". No
-# host check builds this package; only mb2 build catches it.
 cargo build $jobs_opt \
     --release \
     --package harbour-vuo \
@@ -166,8 +128,6 @@ cargo build $jobs_opt \
     --features sailfishapp \
     $OFFLINE
 
-# NOT -idbased (Sailfish app template's): keys by `qtTrId` ids; Vuo uses `qsTr`
-# (context + source). -idbased = every lookup misses, English in every locale.
 lrelease translations/*.ts || :
 
 %install
@@ -180,8 +140,6 @@ for RES in 86x86 108x108 128x128 172x172; do
         %{buildroot}%{_datadir}/icons/hicolor/${RES}/apps/harbour-vuo.png
 done
 
-# `find ./qml` + install -D reproduces ./qml/... under datadir =
-# SailfishApp::pathTo("qml/...") base.
 find ./qml -type f -exec \
     install -Dm 644 "{}" "%{buildroot}%{_datadir}/harbour-vuo/{}" \;
 
@@ -190,10 +148,6 @@ if ls translations/*.qm >/dev/null 2>&1; then
     install -Dm 644 translations/*.qm %{buildroot}%{_datadir}/harbour-vuo/translations/
 fi
 
-# Licence text INSIDE app datadir, not via `%%license`. GPL-3.0 wants it with
-# binary; rpm `%%license` puts it in %{_defaultlicensedir}, Harbour rejects:
-# only /usr/bin/harbour-vuo, /usr/share/harbour-vuo/*, .desktop file, icons;
-# rest = "Installation not allowed in this location".
 install -Dm 644 LICENSE %{buildroot}%{_datadir}/harbour-vuo/LICENSE
 
 %files

@@ -40,8 +40,6 @@ impl From<&Url> for SafeUrl {
         out.push_str(url.scheme());
         out.push_str("://");
 
-        // Userinfo dropped entirely, username and password. Username not
-        // secret, but no reason to log identifier.
         if let Some(host) = url.host_str() {
             out.push_str(host);
         } else {
@@ -49,13 +47,10 @@ impl From<&Url> for SafeUrl {
         }
         if let Some(port) = url.port() {
             out.push(':');
-            // `port` = u16 from parser; can't fail.
             out.push_str(&port.to_string());
         }
         out.push_str(url.path());
 
-        // Query and fragment dropped uninspected. Deny-by-default (module
-        // docs).
         SafeUrl(out)
     }
 }
@@ -72,11 +67,6 @@ impl fmt::Display for SafeUrl {
     }
 }
 
-/// `Debug` identical to `Display` on purpose.
-///
-/// Holders get `#[derive(Debug)]`-printed eventually; derived
-/// `SafeUrl("https://...")` = noise. Keeps redaction true under both
-/// formatters.
 impl fmt::Debug for SafeUrl {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
@@ -153,7 +143,6 @@ mod tests {
 
     #[test]
     fn token_never_renders_itself() {
-        // Holding struct must not leak via derived Debug either.
         #[derive(Debug)]
         #[allow(dead_code)]
         struct Holder {

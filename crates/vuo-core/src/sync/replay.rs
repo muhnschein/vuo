@@ -56,8 +56,6 @@ pub async fn flush(db: &mut Database, client: &MinifluxClient) -> Result<ReplayO
 
         match client.update_entries(&batch.entry_ids, mutation).await {
             Ok(()) => {
-                // Compare-and-delete: re-toggle during request leaves row with
-                // different value; must survive.
                 let cleared = db.with_tx(|tx| outbox::confirm(tx, &batch))?;
                 outcome.confirmed = outcome.confirmed.saturating_add(cleared);
                 outcome.deferred = outcome
@@ -65,20 +63,12 @@ pub async fn flush(db: &mut Database, client: &MinifluxClient) -> Result<ReplayO
                     .saturating_add(batch.entry_ids.len().saturating_sub(cleared));
             }
             Err(e) if e.is_auth_failure() => {
-                // Every remaining batch would fail identically.
                 db.with_tx(|tx| outbox::record_failure(tx, &batch, &e.to_string()))?;
                 outcome.deferred = outcome.deferred.saturating_add(batch.entry_ids.len());
                 outcome.auth_failed = true;
                 return Ok(outcome);
             }
             Err(e) if would_discard(&e) => {
-                // Server rejected payload itself; resend rejected identically
-                // forever. Dropping least bad: keeping retries endlessly,
-                // blocks every later intent.
-                //
-                // Failure NOT recorded on row first: `discard` deletes row with
-                // its `last_error`. Visible via log line below;
-                // `ReplayOutcome::dropped` carries count to UI.
                 db.with_tx(|tx| outbox::discard(tx, &batch))?;
                 outcome.dropped = outcome.dropped.saturating_add(batch.entry_ids.len());
                 tracing::warn!(
@@ -89,17 +79,9 @@ pub async fn flush(db: &mut Database, client: &MinifluxClient) -> Result<ReplayO
                 );
             }
             Err(e) => {
-                // Everything else stays queued, incl. non-"transient" failures
-                // (refused redirect, oversized response). Those = server
-                // misconfigured or hostile, NOT invalid intent; no discarding
-                // marks and stars over mistyped server URL. Waits for human to
-                // fix config.
                 db.with_tx(|tx| outbox::record_failure(tx, &batch, &e.to_string()))?;
                 outcome.deferred = outcome.deferred.saturating_add(batch.entry_ids.len());
 
-                // Both cases stay queued, DATABASE can't tell apart; user
-                // debugging "sync does nothing" needs to. `should_retry` = that
-                // distinction; this is its production caller.
                 if should_retry(&e) {
                     tracing::debug!(
                         error = %e,
@@ -191,8 +173,6 @@ mod tests {
 
     #[test]
     fn a_401_and_a_403_classify_as_auth_failures() {
-        // Named for what it checks. `flush` early return on auth tested end to
-        // end in tests/outbox_reconciliation.rs.
         for status in [401, 403] {
             assert!(!should_retry(&http(status)));
             assert!(http(status).is_auth_failure());
@@ -201,9 +181,6 @@ mod tests {
 
     #[test]
     fn only_a_server_side_rejection_ever_discards_user_intent() {
-        // `is_transient()` false for refused redirect and oversized body;
-        // dropping non-transient would make off-origin redirect (typo, moved
-        // instance, captive portal) destroy every queued mark and star.
         let policy_refusals = [
             crate::error::TransportKind::RedirectRefused,
             crate::error::TransportKind::BodyTooLarge,
@@ -223,7 +200,6 @@ mod tests {
             );
         }
 
-        // Genuine payload rejection still dropped, else blocks queue forever.
         assert!(would_discard(&http(400)));
         assert!(would_discard(&http(422)));
         assert!(
@@ -239,7 +215,6 @@ mod tests {
 
     #[test]
     fn batching_a_realistic_offline_burst() {
-        // 1200 marks plus a star queued offline → four requests, not 1201.
         let mut pending: Vec<_> = (1..=1200)
             .map(|i| outbox::PendingMutation {
                 entry_id: EntryId(i),
@@ -269,8 +244,6 @@ mod tests {
 
     #[test]
     fn batch_construction_is_deterministic() {
-        // Deterministic batching: failed flush replays identically, so
-        // `attempts` means something.
         let pending: Vec<_> = (1..=10)
             .map(|i| outbox::PendingMutation {
                 entry_id: EntryId(i),

@@ -1,7 +1,4 @@
 import QtQuick 2.6
-// Enum companion of Format singleton. QML `enum`, same reason as
-// PageStatus.qml: property names can't start upper-case. Values placeholders:
-// Vuo only needs names to resolve.
 QtObject {
     enum Value {
         Timepoint = 0,

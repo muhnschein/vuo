@@ -1,6 +1,4 @@
 import QtQuick 2.6
-// qtmozembed QuickMozView properties Vuo reads, slots it calls. `url` is QUrl
-// on device; assigning string drives real one too.
 Item {
     property url url
     property string title

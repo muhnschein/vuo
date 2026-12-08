@@ -4,8 +4,6 @@ version = "0.0.0"
 publish = false
 edition = "2021"
 
-# Own workspace: cargo-fuzz uses nightly and own flags; joining main workspace
-# drags libfuzzer-sys into every `cargo build`.
 [workspace]
 
 [package.metadata]

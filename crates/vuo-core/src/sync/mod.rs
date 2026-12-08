@@ -138,21 +138,13 @@ pub async fn sync(
     let generation = state.sync_generation.saturating_add(1);
     let now = time::UtcDateTime::now().unix_timestamp();
 
-    // 1. User's own actions first.
     if !options.skip_replay {
         report.replay = replay::flush(db, client).await?;
         if report.replay.auth_failed {
-            // Pull would fail same way. Surface credential problem, don't bury
-            // under network error.
             return Ok(report);
         }
     }
 
-    // Version gating: request rules and one endpoint's existence depend on it;
-    // guessing high calls endpoints that 404.
-    //
-    // Cached in mirror: changes only on Miniflux upgrade. See
-    // `SyncOptions::server_version_ttl_secs`.
     let cached_version = state
         .server_version_checked_at
         .filter(|checked| now.saturating_sub(*checked) < options.server_version_ttl_secs)
@@ -162,10 +154,6 @@ pub async fn sync(
         Some(version) => (version, state.server_version_checked_at),
         None => match client.version().await {
             Ok(version) => (version, Some(now)),
-            // Failed check ≠ answer. Last recorded version still best guess:
-            // oldest-supported fallback would skip due reconcile and record
-            // wrong era for unchanged server. Check time untouched: next pass
-            // asks again.
             Err(e) => {
                 tracing::warn!(error = %e, "could not check the server version");
                 let recorded = state
@@ -181,24 +169,12 @@ pub async fn sync(
     };
     report.server_version = Some(version.raw.clone());
 
-    // 2 & 3.
     pull::taxonomy(db, client, generation).await?;
     report.pull = pull::entries(db, client, state.cursor_changed_after, generation).await?;
 
-    // 4. Deletions invisible to cursor: need own signal.
     let due = state
         .last_full_reconcile_at
         .is_none_or(|last| now.saturating_sub(last) >= options.reconcile_interval_secs);
-    // Counters request spent only where answer can change this pass.
-    //
-    // CANNOT skip on quiet pass (tempting, wrong): server-side deletion
-    // invisible to cursor by construction (`pull`'s "What the cursor cannot
-    // see"); pass that pulled nothing = exactly where count mismatch is only
-    // evidence. Gating on pull activity silently disables deletion backstop.
-    //
-    // Skippable where answer unread: reconcile already due runs regardless;
-    // server without id listing can't act on divergence. Modest: one
-    // request/day on current server, one/pass on pre-2.3.
     let worth_asking = !due && version.has_entry_ids_endpoint();
     let diverging = if worth_asking {
         pull::diverging_feeds(db, client).await.unwrap_or_default()
@@ -208,24 +184,11 @@ pub async fn sync(
     if version.has_entry_ids_endpoint() && (due || !diverging.is_empty()) {
         let outcome = pull::reconcile(db, client).await?;
         report.entries_deleted = outcome.deleted;
-        // Only completed reconcile counts. Recording aborted one stamps
-        // `last_full_reconcile_at`, defers backstop a whole interval on
-        // unchecked mirror. Aborts not rare: any concurrent write tears
-        // listing.
         report.reconciled = outcome.completed;
     }
 
-    // 5.
     report.icons_fetched = fetch_icons(db, client, options.icons_per_pass).await?;
 
-    // 6. Retention, last mirror-changing step.
-    //
-    // After pull and reconcile: pruning first deletes rows pass is about to
-    // re-write; before reconcile shrinks local side of comparison still
-    // running.
-    //
-    // Off unless user enabled. Mirror holding everything = disk problem, not
-    // correctness; don't start deleting reader's articles because of an update.
     if let Some(keep_for) = options.retention_secs.filter(|s| *s > 0) {
         let cutoff = now.saturating_sub(keep_for);
         report.entries_pruned = db.with_tx(|tx| store::prune_entries(tx, cutoff))?;
@@ -237,7 +200,6 @@ pub async fn sync(
         }
     }
 
-    // 7. Only now, everything above committed.
     let next = store::SyncState {
         cursor_changed_after: report.pull.next_cursor.or(state.cursor_changed_after),
         sync_generation: generation,
@@ -255,10 +217,6 @@ pub async fn sync(
     Ok(report)
 }
 
-/// Which deletion regime server implements.
-///
-/// For diagnosis. Miniflux changed at 2.3.0: before, soft `status=removed`
-/// exposed by API; from 2.3.0, hard delete, no observable trace.
 fn era_label(version: &ServerVersion) -> &'static str {
     if version.has_entry_ids_endpoint() {
         "hard-delete-with-id-listing"
@@ -269,7 +227,6 @@ fn era_label(version: &ServerVersion) -> &'static str {
     }
 }
 
-/// Fetch up to `limit` missing feed icons.
 async fn fetch_icons(db: &mut Database, client: &MinifluxClient, limit: i64) -> Result<usize> {
     if limit <= 0 {
         return Ok(0);
@@ -281,15 +238,11 @@ async fn fetch_icons(db: &mut Database, client: &MinifluxClient, limit: i64) -> 
         let wire = match client.feed_icon(feed_id.get()).await {
             Ok(w) => w,
             Err(e) => {
-                // Missing or broken icon never fails sync, but IS reason to
-                // stop asking, else this feed starves every one behind it each
-                // sync.
                 tracing::debug!(feed = %feed_id, error = %e, "could not fetch a feed icon");
                 db.with_tx(|tx| store::record_icon_failure(tx, feed_id))?;
                 continue;
             }
         };
-        // Validated by content, not by claimed type (§9.3).
         match decode_icon(&wire, IconLimits::default()) {
             Ok(icon) => {
                 db.with_tx(|tx| {

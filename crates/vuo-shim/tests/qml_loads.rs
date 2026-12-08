@@ -26,8 +26,6 @@
 //!
 //! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
 
-// Test code: see note in vuo-core's lib.rs. unwrap/panic denials guard
-// production foreign-input paths, not test assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -36,18 +34,10 @@
 )]
 use qmetaobject::{CompilationMode, ComponentStatus, QString, QUrl, QmlComponent, QmlEngine};
 
-/// Set on re-executed child, naming the one file to load.
 const CHILD_VAR: &str = "VUO_QML_LOAD_ONE";
 
-/// What child prints once file instantiated and Qt torn down; parent reads
-/// this, not exit code (Qt warnings never set one).
 const INSTANTIATED: &str = "VUO-QML-INSTANTIATED";
 
-/// Names of this process's running threads.
-///
-/// Qt names its own (`QQmlThread`, `QQuickPixmapRea`…). One alive at `exit`
-/// runs under Qt static destructors: image reader in `QFactoryLoader` crashes;
-/// under `ASan` crash report and exit-time leak check deadlock, child hangs.
 fn thread_names() -> Vec<String> {
     std::fs::read_dir("/proc/self/task")
         .expect("/proc/self/task")
@@ -56,10 +46,6 @@ fn thread_names() -> Vec<String> {
         .collect()
 }
 
-/// Qt diagnostics meaning binding didn't do what source says.
-///
-/// Qt logs at warning level and continues; nothing fails without this list.
-/// Matched as stderr substrings.
 const RUNTIME_FAILURES: &[&str] = &[
     "Unable to assign",
     "Cannot assign",
@@ -79,10 +65,8 @@ fn repo_root() -> std::path::PathBuf {
         .to_path_buf()
 }
 
-/// Load and INSTANTIATE one file, exit. Child only.
 fn load_one_and_exit(path: &str) -> ! {
     let root = repo_root();
-    // libtest's threads predate Qt; only Qt's must be gone at exit.
     let before = thread_names();
     vuo_shim::register_qml_types();
 
@@ -90,8 +74,6 @@ fn load_one_and_exit(path: &str) -> ! {
     engine.add_import_path(QString::from(
         root.join("qml-stubs").to_string_lossy().to_string(),
     ));
-    // So `import "pages"`-style relative resolution behaves as on device
-    // (everything under one datadir).
     engine.add_import_path(QString::from(
         root.join("qml").to_string_lossy().to_string(),
     ));
@@ -100,21 +82,13 @@ fn load_one_and_exit(path: &str) -> ! {
     let mut component = QmlComponent::new(&engine);
     component.load_url(url.clone(), CompilationMode::PreferSynchronous);
     if component.status() == ComponentStatus::Error {
-        // Re-load through engine only so Qt prints diagnostics; binding doesn't
-        // expose `QQmlComponent::errors()`.
         eprintln!("COMPILE-ERROR");
         engine.load_file(QString::from(path));
         std::process::exit(2);
     }
     drop(component);
-    // Child's point: evaluate every binding. Through engine, not
-    // `component.create()`: engine owns root object, deletes it on drop.
     engine.load_url(url);
-    // Drop deletes root object, then engine with its threads (joined), then
-    // `QGuiApplication`.
     drop(engine);
-    // `QThread::wait` returns once `run()` done; OS thread exits just after
-    // (slower under ASan). Wait for that, bounded.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let left = loop {
         let left: Vec<String> = thread_names()
@@ -130,7 +104,6 @@ fn load_one_and_exit(path: &str) -> ! {
         eprintln!("THREADS-LEFT after engine teardown: {left:?}");
         std::process::exit(3);
     }
-    // Stdout on purpose: parent reads child's stdout for it; Qt writes stderr.
     #[allow(clippy::print_stdout)]
     {
         println!("{INSTANTIATED}");
@@ -200,11 +173,6 @@ fn every_qml_file_compiles_and_instantiates_against_the_silica_stubs() {
     );
 }
 
-/// Every `Qt.resolvedUrl("literal.qml")` names existing file.
-///
-/// Inside `onClicked` handlers: arbitrary JS, not resolved at compile time nor
-/// by instantiating page. Typo = dead button on device. Handful in app: literal
-/// check costs nothing.
 #[test]
 fn every_page_reference_resolves_to_a_file() {
     let root = repo_root();
@@ -225,7 +193,6 @@ fn every_page_reference_resolves_to_a_file() {
                 let Some(end) = after.find('"') else { break };
                 let target = &after[..end];
                 rest = &after[end..];
-                // Exact case: QML resolves imports on case-sensitive filesystem.
                 if std::path::Path::new(target)
                     .extension()
                     .is_none_or(|e| e != "qml")
@@ -252,12 +219,6 @@ fn every_page_reference_resolves_to_a_file() {
     );
 }
 
-/// No size or text in article body gated on `visible`.
-///
-/// `visible` = EFFECTIVE visibility, false for every item on page stack hid;
-/// article hidden whenever image viewer pushed over it. Block `height` reading
-/// it collapses, list loses everything below header, reader returns to article
-/// top. Block kind says same and doesn't change while page hidden.
 #[test]
 fn the_article_body_keeps_its_shape_while_the_page_is_hidden() {
     let path = repo_root().join("qml/pages/ArticlePage.qml");
@@ -279,19 +240,6 @@ fn the_article_body_keeps_its_shape_while_the_page_is_hidden() {
     );
 }
 
-/// Every texture QML names exists and is coverage mask.
-///
-/// Two ways texture goes wrong on device, invisible elsewhere:
-///
-///   - A `source:` that names no file. Qt reports a missing image as a warning
-///     on a channel this test's parent does not read, and the page simply comes
-///     up bare.
-///   - A mask that is not GRAYSCALE. `components/TextArt.qml` samples the RED
-///     channel for coverage, because that is where `scripts/png-mask.py` puts
-///     it. Re-export one of these as RGBA -- which any image editor will do by
-///     default, and which looks identical in a viewer, since the art is white
-///     with an alpha channel -- and every pixel's red is 1.0: the shader would
-///     tint the whole surface solid.
 #[test]
 fn every_texture_the_qml_names_is_a_mask_that_exists() {
     let root = repo_root();
@@ -313,7 +261,6 @@ fn every_texture_the_qml_names_is_a_mask_that_exists() {
             let after = &code[idx + "source: \"".len()..];
             let Some(end) = after.find('"') else { continue };
             let target = &after[..end];
-            // `image://theme/...` = Silica's provider, not file.
             if std::path::Path::new(target)
                 .extension()
                 .is_none_or(|e| e != "png")
@@ -335,8 +282,6 @@ fn every_texture_the_qml_names_is_a_mask_that_exists() {
                 problems.push(format!("{where_} — `{target}` is not a PNG"));
                 continue;
             }
-            // IHDR always first: 8 bytes signature, 8 chunk header, then width,
-            // height, bit depth, colour type.
             let depth = bytes.get(24).copied().unwrap_or(0);
             let colour = bytes.get(25).copied().unwrap_or(255);
             if (depth, colour) != (8, 0) {

@@ -4,21 +4,9 @@ import Sailfish.Silica 1.0
 Page {
     id: page
     property var model
-    /// BROWSE entry model: one per-feed view scopes to itself.
-    ///
-    /// Never tab's model. `setScope` overwrites, nothing restores: Unread tab
-    /// would list feed until restart. See harbour-vuo.qml `browseEntries`.
     property var entryModel
-    /// Model carrying refresh failures. Passed straight on; see
-    /// EntryListPage.noticeModel.
     property var noticeModel: null
 
-    // Re-read on way in.
-    //
-    // `FeedModel.pollSync` driven by app timer, fires only when ENTRY models
-    // changed; feed settings changed elsewhere (web UI, crawler-column
-    // migration default) sit stale until something unrelated moves. Editor
-    // seeded from these rows: stale here = stale there.
     onStatusChanged: if (status === PageStatus.Activating && page.model) {
         page.model.refresh()
     }
@@ -64,8 +52,6 @@ Page {
                         id: unreadBadge
                         anchors.right: parent.right
                         anchors.verticalCenter: feedTitle.verticalCenter
-                        // Per-feed unread count: whether feed has anything,
-                        // without opening it.
                         text: unreadCount > 0 ? unreadCount : ""
                         color: Theme.highlightColor
                         font.pixelSize: Theme.fontSizeSmall
@@ -73,8 +59,6 @@ Page {
                     Image {
                         id: favicon
 
-                        // Centred on title line box, like entry list; see
-                        // components/EntryListView.qml.
                         anchors.left: parent.left
                         anchors.verticalCenter: feedTitle.verticalCenter
                         width: Theme.fontSizeMedium
@@ -82,24 +66,16 @@ Page {
                         sourceSize.width: Theme.fontSizeMedium
                         sourceSize.height: Theme.fontSizeMedium
                         fillMode: Image.PreserveAspectFit
-                        // `data:` URI built in Rust from mirror bytes; drawing
-                        // fetches nothing, scroll can't leak device IP (§9.3).
                         source: feedIcon
                         asynchronous: true
-                        // Mirror stores icon in arrival format; device has
-                        // handlers for only some. Collapse on failure: missing
-                        // handler = missing icon, not broken-image glyph.
                         visible: feedIcon.length > 0 && status === Image.Ready
                     }
                     Label {
                         id: feedTitle
-                        // Gutter same width with or without icon: mixed list
-                        // not ragged.
                         anchors.left: parent.left
                         anchors.leftMargin: favicon.width + Theme.paddingMedium
                         anchors.right: unreadBadge.left
                         anchors.rightMargin: unreadBadge.width > 0 ? Theme.paddingMedium : 0
-                        // Feed name chosen by feed operator.
                         textFormat: Text.PlainText
                         text: title
                         truncationMode: TruncationMode.Fade
@@ -108,12 +84,8 @@ Page {
                 }
                 Label {
                     visible: errorMessage.length > 0
-                    // Indented to title, not icon gutter: one row. Width off
-                    // indent too, else long error runs past right margin.
                     x: favicon.width + Theme.paddingMedium
                     width: parent.width - x
-                    // Server's own error text, verbatim from remote site. Plain
-                    // text.
                     textFormat: Text.PlainText
                     text: errorMessage
                     wrapMode: Text.Wrap
@@ -124,11 +96,8 @@ Page {
                 }
             }
 
-            // Scope as (kind, id), with model; else page opens empty.
             onClicked: pageStack.push(Qt.resolvedUrl("EntryListPage.qml"), {
                 model: page.entryModel,
-                // Passed on: feed view's pulley can open Feeds again, feed
-                // opened THERE has model too.
                 browseModel: page.entryModel,
                 feedModel: page.model,
                 noticeModel: page.noticeModel,
@@ -138,13 +107,10 @@ Page {
                 scopeId: feedId
             })
 
-            // Component: menu built on long press, not with every row.
             menu: Component {
                 ContextMenu {
                     MenuItem {
                         text: qsTr("Feed settings")
-                        // Seeded from row, not re-read on other page: delegate has
-                        // current values; second query = second chance to disagree.
                         onClicked: pageStack.push(Qt.resolvedUrl("EditFeedPage.qml"), {
                             model: page.model,
                             row: index,

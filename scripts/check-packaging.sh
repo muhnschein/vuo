@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Packaging sanity checks needing no SDK; run in `make check`.
-#
-# Catch mistakes else found by 40-minute SDK build: spec references missing
-# file, desktop entry fails validation, version drift Cargo.toml vs spec.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -16,7 +12,6 @@ echo "== packaging checks =="
 SPEC=rpm/harbour-vuo.spec
 [[ -f "$SPEC" ]] || { bad "$SPEC is missing"; exit 1; }
 
-# 1. The spec's version must match the workspace's.
 spec_version=$(sed -n 's/^Version:[[:space:]]*//p' "$SPEC" | head -1)
 cargo_version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 if [[ "$spec_version" != "$cargo_version" ]]; then
@@ -25,13 +20,6 @@ else
     note "version $spec_version matches Cargo.toml"
 fi
 
-# 2. Every file spec installs must exist, DERIVED FROM SPEC, not restated list.
-#    Hardcoded list only re-checks remembered files; `install -D` line for
-#    missing file would pass (the 40-minute SDK failure this pre-empts).
-#
-#    Source operand of each `install -D...` line, spec's `for RES in ...` loop
-#    expanded. Skipped: build artefact sources (%{targetdir}/...), globs that may
-#    match nothing (translations/*.qm, guarded by `if ls` in spec).
 installed=$(
     sed 's/#.*//' "$SPEC" \
         | grep -oE 'install -D[m0-9 ]* +[^ ]+' \
@@ -46,8 +34,8 @@ checked=0
 while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     case "$f" in
-        *'*'*) continue ;;                  # a guarded glob, e.g. translations/*.qm
-        *'{}'*) continue ;;                 # find -exec placeholder; the sweep below covers qml/
+        *'*'*) continue ;;
+        *'{}'*) continue ;;
         *'${RES}'*)
             for res in $resolutions; do
                 target=${f//\$\{RES\}/$res}
@@ -56,14 +44,12 @@ while IFS= read -r f; do
             done
             continue
             ;;
-        # Plain path, checked right after case.
         *) ;;
     esac
     checked=$((checked + 1))
     [[ -e "$f" ]] || bad "the spec installs $f, which does not exist"
 done <<< "$installed"
 
-# desktop-file-install and `find ./qml` sweep aren't `install -D` lines.
 for f in harbour-vuo.desktop qml/harbour-vuo.qml LICENSE; do
     checked=$((checked + 1))
     [[ -e "$f" ]] || bad "the spec installs $f, which does not exist"
@@ -72,7 +58,6 @@ done
 [[ "$checked" -ge 7 ]] || bad "check #2 only examined $checked files; the spec parse must have failed"
 note "every file the spec installs is present ($checked checked, derived from the spec)"
 
-# 3. The desktop entry must validate.
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate harbour-vuo.desktop || bad "harbour-vuo.desktop failed validation"
     note "desktop entry validates"
@@ -80,10 +65,6 @@ else
     note "desktop-file-validate not installed; skipping (CI installs it)"
 fi
 
-# 4. Spec must build binary explicitly. Workspace default-members = Qt-free set;
-#    bare `cargo build --release` silently yields no installable binary. Matched
-#    on BUILD LINE, not whole file: whole-file grep satisfied by comment,
-#    %description or changelog mentioning flag; regression could ship green.
 build_line=$(
     sed 's/#.*//' "$SPEC" \
         | sed -e :a -e '/\\$/N; s/\\\n//; ta' \
@@ -104,15 +85,6 @@ else
     note "the spec builds the right binary with the right features"
 fi
 
-# 5. Every language ships, none drifted.
-#
-#    .ts without .qm = language in tree, not on phone: specs install
-#    `translations/*.qm`, nothing warns on absence. New QML source string reaches
-#    only catalogues `lupdate` ran over; message counts compared against English
-#    (40 catalogues, nobody tracks by hand).
-#
-#    Untranslated entries NOT error: Qt falls back to English source; failing
-#    would mean no UI string without 39 translations in same commit.
 missing_qm=""
 drifted=""
 reference=$(grep -c "<message" translations/harbour-vuo-en.ts 2>/dev/null || echo 0)
@@ -131,13 +103,9 @@ else
     fi
 fi
 
-# 6. Cargo.lock committed: OBS builds --locked, offline.
 [[ -f Cargo.lock ]] || bad "Cargo.lock must be committed for reproducible offline builds"
 note "Cargo.lock is present"
 
-# 7. Reproducible release (docs/verifying.md). Byte-for-byte proof needs
-#    SDK and network (rpm.yml `reproduce`, scheduled.yml `repro-build`); this
-#    holds pins that, once lost, only fail there, days later.
 CROSS_SPEC=rpm/harbour-vuo-cross.spec
 for m in 'use_source_date_epoch_as_buildtime 1' 'clamp_mtime_to_source_date_epoch 1' '_buildhost [a-z]'; do
     grep -Eq "^%define $m" "$CROSS_SPEC" ||

@@ -135,10 +135,6 @@ pub struct BlockRow {
 /// either way; wrong by a screen beats wrong by four hundred.
 pub const MAX_IMAGE_RATIO: f64 = 4.0;
 
-/// `height / width` from `<img>` attributes, safe to multiply screen width by.
-///
-/// Rejects non-ratios: zero width (divides to infinity) and NaN; `width * NaN`
-/// = block with no height that never reflows.
 fn image_ratio((w, h): (u32, u32)) -> f64 {
     let ratio = f64::from(h) / f64::from(w);
     if !ratio.is_finite() || ratio <= 0.0 {
@@ -180,8 +176,6 @@ fn row_for(block: &RenderBlock) -> BlockRow {
             "list_item"
         }
         BlockKind::Code { language, text } => {
-            // Code plain text by definition; delegate uses monospace,
-            // Text.PlainText.
             row.text.clone_from(text);
             row.code_language = language.clone().unwrap_or_default();
             "code"
@@ -209,9 +203,6 @@ fn row_for(block: &RenderBlock) -> BlockRow {
             "image"
         }
         BlockKind::Table { rows } => {
-            // Tables render as pre-formatted plain text. Qt 5.6 Text has no
-            // usable table support; QML grid from foreign data = much machinery
-            // for small fraction of articles.
             let mut out = String::new();
             for cells in rows {
                 for (i, cell) in cells.iter().enumerate() {
@@ -226,9 +217,6 @@ fn row_for(block: &RenderBlock) -> BlockRow {
             "table"
         }
         BlockKind::Rule => "rule",
-        // BlockKind #[non_exhaustive]: future core can add block type shim
-        // predates. Render nothing; else shim fails to build against newer core
-        // over skippable block.
         _ => "unsupported",
     };
     kind.clone_into(&mut row.kind);
@@ -237,8 +225,6 @@ fn row_for(block: &RenderBlock) -> BlockRow {
 
 /// Article view list model: open entry's [`BlockRow`]s, plus read, starred,
 /// fetch-original state. See module docs.
-// Bools are `qt_property!`s, each own setting/state QML binds by name; bitfield
-// hides them from QML.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(QObject, Default)]
 pub struct ArticleModel {
@@ -274,21 +260,10 @@ pub struct ArticleModel {
     entryStateChanged: qt_signal!(),
 
     clear: qt_method!(fn(&mut self)),
-    /// Load entry from mirror, transform stored HTML.
-    ///
-    /// Local read: opening article works without network.
     load: qt_method!(fn(&mut self, entry_id: i64)),
-    /// Hand the article's own URL to the system browser.
     openInBrowser: qt_method!(fn(&self) -> QString),
-    /// Ask the *server* to scrape the original page (§3: no local Readability).
     fetchOriginal: qt_method!(fn(&mut self)),
-    /// Consent to images from origin of block at `row`, for this article.
-    /// Re-transforms: placeholders become images.
     allowImagesFrom: qt_method!(fn(&mut self, row: i32)),
-    /// Re-read open article when worker changed mirror.
-    ///
-    /// Without poll, "Fetch original content" scrape lands in SQLite but OPEN
-    /// page never re-reads it. Same pattern: `EntryModel::pollSync`.
     pollSync: qt_method!(fn(&mut self) -> bool),
     /// True while a scrape is in flight, so the page can say something.
     pub fetching: qt_property!(bool; NOTIFY fetchingChanged),
@@ -299,29 +274,19 @@ pub struct ArticleModel {
     /// (§9.3).
     pub fetchMessage: qt_property!(QString; NOTIFY fetchStatusChanged),
     fetchStatusChanged: qt_signal!(),
-    /// Acknowledge the last scrape result, so its banner can be dismissed.
     clearFetchStatus: qt_method!(fn(&mut self)),
     /// How long open article stays on screen before counting read: -1 never, 0
     /// at once, else ms.
     ///
     /// Milliseconds: page drives QML `Timer` with it directly.
     pub markReadDelayMs: qt_property!(i32; READ mark_read_delay_ms NOTIFY entryStateChanged),
-    /// Mark open article read. Idempotent, never toggle.
-    ///
-    /// Not `toggleRead`: fires against whatever is open; toggle would mark read
-    /// article UNREAD (re-opening resurrects it).
     markRead: qt_method!(fn(&mut self)),
-    /// Flip read/unread, flip starred, for open article.
-    ///
-    /// Local first, enqueued, like entry list toggles: mirror = source of
-    /// truth, outbox carries intent to server when network exists.
     toggleRead: qt_method!(fn(&mut self)),
     toggleStarred: qt_method!(fn(&mut self)),
 
     rows: Vec<BlockRow>,
     entry_id: i64,
     article_url: String,
-    /// Origins the user has agreed to for this article view.
     consented: Vec<url::Url>,
     ctx: Option<std::rc::Rc<AppContext>>,
 }
@@ -333,7 +298,6 @@ impl ArticleModel {
         self.ctx = Some(ctx);
     }
 
-    /// App context: explicitly attached (tests), else global.
     fn context(&self) -> Option<std::rc::Rc<AppContext>> {
         self.ctx.clone().or_else(crate::context::current)
     }
@@ -367,17 +331,12 @@ impl ArticleModel {
         self.set_html(&content, &ctx_for_transform);
     }
 
-    /// Build the transform context, honouring consent already granted.
     fn transform_context(&self, ctx: &AppContext) -> TransformContext {
         TransformContext {
             base_url: url::Url::parse(&self.article_url).ok(),
             media: MediaPolicy::ProxyThroughInstance {
                 instance: ctx.instance().clone(),
-                // Consented origins folded in as trusted: transform yields
-                // Fetch, not NeedsConsent.
                 extra_trusted: self.consented.clone(),
-                // User's Images setting, not hardcoded default: Strict and
-                // Allow must reach transform (§9.3).
                 fallback: match ctx.media_policy() {
                     crate::settings::MEDIA_STRICT => UnproxiedMedia::Strict,
                     crate::settings::MEDIA_ALLOW => UnproxiedMedia::Allow,
@@ -389,8 +348,6 @@ impl ArticleModel {
     }
 
     fn openInBrowser(&self) -> QString {
-        // Returns URL, launches nothing: QML owns Qt.openUrlExternally; crate
-        // free of platform launching. Empty = no link.
         QString::from(self.article_url.clone())
     }
 
@@ -419,9 +376,6 @@ impl ArticleModel {
             return false;
         }
         let Some(outcome) = ctx.signal().take_fetch_outcome(open) else {
-            // Scrape resolved only by own outcome. Reacting to generation
-            // counter would let mark-read-after-N-seconds bump clear `fetching`
-            // and re-read mirror before scrape wrote.
             return false;
         };
 
@@ -433,8 +387,6 @@ impl ArticleModel {
         self.fetchMessage = QString::from(outcome.message);
         self.fetchStatusChanged();
 
-        // Only stored body changes screen. Re-load for empty or unchanged
-        // scrape resets block list (and scroll position) to show same thing.
         if outcome.status == FETCH_OK {
             self.load(open);
         }
@@ -449,10 +401,6 @@ impl ArticleModel {
         }
     }
 
-    /// Grant consent for ORIGIN of image at `row`.
-    ///
-    /// That origin only, not third-party media generally: §9.3's point =
-    /// agreeing to one host ≠ agreeing to every host feed references.
     fn allowImagesFrom(&mut self, row: i32) {
         let Some(ctx) = self.context() else { return };
         let Some(origin) = usize::try_from(row)
@@ -467,14 +415,11 @@ impl ArticleModel {
         if !self.consented.contains(&origin) {
             self.consented.push(origin.clone());
         }
-        // Remember across articles: agreeing to host once shouldn't repeat per
-        // entry from same site.
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
         ctx.write(|db| db.with_tx(|tx| store::grant_media_consent(tx, origin.as_str(), now)));
 
-        // Re-transform: placeholders become images.
         let entry_id = self.entry_id;
         self.load(entry_id);
     }
@@ -539,10 +484,6 @@ impl ArticleModel {
         }
     }
 
-    /// Queue local mutation for open entry, nudge outbox.
-    ///
-    /// `false` when no context, no entry open, or write refused: caller leaves
-    /// displayed state alone, doesn't show change that didn't happen.
     fn apply_local(
         &self,
         write: impl FnOnce(&mut vuo_core::db::Database, EntryId) -> vuo_core::Result<()>,
@@ -560,15 +501,7 @@ impl ArticleModel {
             .flatten()
             .is_some();
         if applied {
-            // Mirror changed, say so: entry list row and cover's unread badge
-            // read from it. Else list shows read article unread, cover count
-            // stale until something reloads.
-            //
-            // Safe against scroll reset above: model re-reads only for scrape
-            // it asked for; own bump doesn't move reader.
             ctx.signal().bump();
-            // Opportunistic: offline, intent waits in outbox; next sync carries
-            // it.
             ctx.send(Command::FlushOutbox);
         }
         applied
@@ -579,8 +512,6 @@ impl ArticleModel {
         self.rows.clear();
         QAbstractListModel::end_reset_model(self);
         self.countChanged();
-        // Forget entry, else next `clear`-then-toggle mutates article no longer
-        // open.
         self.entry_id = 0;
         self.article_url = String::new();
         self.articleUrl = QString::from(String::new());
@@ -658,13 +589,6 @@ impl QAbstractListModel for ArticleModel {
 mod tests {
     use super::*;
 
-    /// §an `<img>` cannot reserve more of the page than it could fill.
-    ///
-    /// Delegate multiplies screen width by this: one number here a feed hands
-    /// straight into layout. Core caps each dimension at 20 000 px, not ratio:
-    /// `width="1" height="20000"` = 21 million px on 1080 px screen;
-    /// reservation stands until `Ready`, so never-arriving image leaves article
-    /// unscrollable all session.
     #[test]
     fn an_images_reserved_shape_is_bounded_whatever_the_tag_claims() {
         assert_eq!(
@@ -678,15 +602,10 @@ mod tests {
             MAX_IMAGE_RATIO,
             "the tallest thing the core will accept is clamped, not honoured"
         );
-        // Zero width divides to infinity; `width * inf` = no finite height.
         assert_eq!(image_ratio((0, 100)), 0.0, "no width is no hint");
         assert_eq!(image_ratio((100, 0)), 0.0, "and neither is no height");
     }
 
-    /// §a tap on an image zooms it, unless the image is a link.
-    ///
-    /// Delegate decides on `imageLink` alone: non-empty opens link, empty opens
-    /// viewer. Row carries link core found, nothing when none.
     #[test]
     fn an_image_row_carries_the_link_it_sits_in() {
         let instance = url::Url::parse("https://miniflux.example/").expect("url");
@@ -714,10 +633,6 @@ mod tests {
         assert_eq!(images[1].image_link, "", "an unlinked image zooms instead");
     }
 
-    /// §9.3 media policy, from user's setting to transform context.
-    ///
-    /// Only place policy is built: Images control in Settings must reach it
-    /// (Strict → Strict, Allow → Allow), not hardcoded `UnproxiedMedia::Ask`.
     #[test]
     fn the_images_setting_reaches_the_transform_context() {
         use vuo_core::content::UnproxiedMedia;
@@ -744,8 +659,6 @@ mod tests {
             );
         }
 
-        // Unrecognised value from hand-edited account file falls back to Ask,
-        // not Allow.
         ctx.set_media_policy(99);
         let context = model.transform_context(&ctx);
         let MediaPolicy::ProxyThroughInstance { fallback, .. } = context.media else {
@@ -754,10 +667,6 @@ mod tests {
         assert_eq!(fallback, UnproxiedMedia::Ask);
     }
 
-    /// §the article view can see and change read/starred.
-    ///
-    /// With article open, reader can tell read/starred and set both, not only
-    /// from entry list's context menu before opening.
     #[test]
     fn the_open_article_reports_and_changes_its_own_read_and_starred_state() {
         use vuo_core::db::outbox;
@@ -821,20 +730,16 @@ mod tests {
         assert!(model.isRead, "the view must reflect what it just did");
         assert!(model.isStarred);
 
-        // Both intents reached outbox, not just flipped label server never
-        // hears about.
         let queued = ctx
             .read(|db| outbox::len(db.conn()).unwrap_or(0))
             .expect("read the mirror");
         assert_eq!(queued, 2, "a read and a star must both be enqueued");
 
-        // Toggling back symmetric.
         model.toggleRead();
         model.toggleStarred();
         assert!(!model.isRead);
         assert!(!model.isStarred);
 
-        // Nothing open: toggle = no-op, not mutation of last loaded entry.
         model.clear();
         model.toggleStarred();
         assert!(!model.isStarred);

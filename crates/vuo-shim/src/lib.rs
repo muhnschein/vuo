@@ -29,14 +29,7 @@
 //! plain integers (see [`models::Scope::from_qml`]) and strings, not registered
 //! types.
 
-// QML-visible members camelCase on purpose.
-//
-// `qmetaobject` emits property, method, signal names VERBATIM (no snake→camel
-// conversion): written here = what QML types. Public surface *is* Qt API,
-// follows Qt convention. Else QML reads `model.set_read(...)` and
-// `onConnection_tested`.
 #![allow(non_snake_case)]
-// Shipped code held to more than tests; vuo-core's lib.rs says why.
 #![cfg_attr(
     not(test),
     deny(
@@ -48,9 +41,6 @@
         clippy::get_unwrap
     )
 )]
-// Panic denials exist because unwinding Rust into Qt C++ frames = UB (§9.5).
-// Tests have neither foreign input nor Qt frame above; panicking assert is the
-// point.
 #![cfg_attr(
     test,
     allow(
@@ -60,9 +50,6 @@
         clippy::indexing_slicing
     )
 )]
-// qmetaobject derive requires QML-invoked methods take `QString` and
-// `QVariantList` by value; pedantic `needless_pass_by_value` would ask for
-// non-compiling signature. piirit allows it same way.
 #![allow(clippy::needless_pass_by_value)]
 
 pub mod arrivals;
@@ -101,34 +88,14 @@ pub extern "C" fn vuo_register_qml_types() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // For `row_count`. Here, not beside `qml_register_type` above, where
-    // non-test build finds it unused.
     use qmetaobject::QAbstractListModel;
     use vuo_core::content::{MediaPolicy, TransformContext};
 
-    /// Offscreen Qt smoke test §8.1 asks for.
-    ///
-    /// *"Exercises the shim under `QT_QPA_PLATFORM=offscreen` on a headless
-    /// runner. Catches model-registration and threading mistakes without a
-    /// device."*
-    ///
-    /// Covers: registering doesn't abort, idempotent (malformed meta-object
-    /// aborts process here, not return value; plugin can load more than once).
-    ///
-    /// CAN'T cover: whether Qt accepted each registration. `qml_register_type`
-    /// in qmetaobject 0.2.10 returns `()`, discarding type id (-1 on
-    /// rejection). Silent no-op registration caught one level up by
-    /// `tests/qml_loads.rs`: QML names type engine lacks, every page fails to
-    /// compile. Wrong name caught same way.
     #[test]
     fn types_register_without_a_display() {
         register_qml_types();
-        // Registering twice harmless: plugin can load more than once; Qt
-        // tolerates re-registration.
         register_qml_types();
 
-        // Each registered type = well-formed QObject, default-constructible
-        // (what QML does with `EntryModel {}`).
         assert_eq!(models::EntryModel::default().row_count(), 0);
         assert_eq!(models::FeedModel::default().row_count(), 0);
         assert_eq!(article::ArticleModel::default().row_count(), 0);
@@ -235,7 +202,6 @@ mod tests {
 
     #[test]
     fn a_model_with_no_database_does_not_panic() {
-        // QML instantiates these before Rust attaches mirror.
         let mut model = models::EntryModel::default();
         model.reload();
         assert_eq!(model.rows().len(), 0);

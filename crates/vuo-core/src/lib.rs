@@ -30,12 +30,6 @@
 //! becomes something UI draws.
 
 #![forbid(unsafe_code)]
-// More of same, for what phone runs and tests don't. Release profile: no
-// overflow checks, so `+` on server-chosen length wraps silently; slicing off
-// char boundary panics; `let _ =` on `Result` drops only diagnosis. Here, not
-// workspace lints table: table can't exclude tests, and test indexing what it
-// just built is fine. Integration tests, examples, build scripts = other
-// crates, or this one under `cfg(test)`.
 #![cfg_attr(
     not(test),
     deny(
@@ -47,10 +41,6 @@
         clippy::get_unwrap
     )
 )]
-// `unwrap`/`expect`/`panic`/indexing denied because foreign input reaches
-// production and unwinding into Qt's C++ frames = UB (§9.5). Tests have
-// neither: no-unwrap test spends more lines on error handling than check;
-// panicking assert is the point.
 #![cfg_attr(
     test,
     allow(
@@ -81,7 +71,6 @@ mod workspace_guards {
 
     use std::path::{Path, PathBuf};
 
-    /// Every `.rs` file under a directory.
     fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
@@ -96,12 +85,6 @@ mod workspace_guards {
         }
     }
 
-    /// Source with trailing `#[cfg(test)]` module removed.
-    ///
-    /// Truncates at FIRST occurrence, crude on purpose: convention = test
-    /// modules last. Production code after test module reads as tests →
-    /// possible false positive (safe direction); assertion message says move
-    /// test module to end.
     fn production_source(path: &Path) -> String {
         let text = std::fs::read_to_string(path).unwrap_or_default();
         text.split("#[cfg(test)]")
@@ -110,29 +93,8 @@ mod workspace_guards {
             .to_owned()
     }
 
-    /// `pub fn` nothing outside own definition calls.
-    ///
-    /// # Why test, not lint
-    ///
-    /// `dead_code` doesn't fire on `pub` items (assumes external consumer). Nothing here published:
-    /// assumption always wrong. Shape this catches:
-    ///
-    /// | function | what it hid |
-    /// | --- | --- |
-    /// | `replay::should_retry` | `flush` re-implemented the retry rule inline; nine tests exercised a parallel copy |
-    /// | `replay::would_discard` | likewise for the discard rule -- the historical data-loss bug could have been restored with every test green |
-    /// | `ServerVersion::max_entry_limit` | both branches returned 1000; the cap that reached the wire was elsewhere |
-    /// | `Settings::media_policy_for` | the Images setting was rendered, persisted, read back, and reached nothing (§9.3) |
-    ///
-    /// Test asserts on helper as though it were rule; passes while production does something else.
-    /// Helper not bug; test pointed at it is. Orphan catches whole shape.
-    ///
-    /// Fix: production path calls helper, or delete helper and point test at what production does.
     #[test]
     fn every_pub_fn_has_a_caller_outside_its_own_definition() {
-        // Exempt, each with stated reason. Only escape hatch, nuisance on
-        // purpose: adding name means writing down caller (question guard
-        // forces). Entry without reason = bug in list.
         const EXEMPT: &[(&str, &str)] = &[
             (
                 "vuo_register_qml_types",
@@ -166,8 +128,6 @@ mod workspace_guards {
             files.len()
         );
 
-        // Every file's production half, concatenated: haystack a call must
-        // appear in.
         let all: String = files.iter().map(|f| production_source(f)).collect();
 
         let mut orphans = Vec::new();
@@ -190,8 +150,6 @@ mod workspace_guards {
                 if name.is_empty() || name == "main" || EXEMPT.iter().any(|(n, _)| *n == name) {
                     continue;
                 }
-                // Definition = one occurrence. Second anywhere in production
-                // source = caller (or re-export, or trait impl: all reachable).
                 if all.matches(name.as_str()).count() < 2 {
                     orphans.push(format!("{}: {name}", file.display()));
                 }

@@ -15,8 +15,6 @@
 //!
 //! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
 
-// Test code: panic denials guard production foreign-input paths, not test
-// assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -125,7 +123,6 @@ fn repo_root() -> std::path::PathBuf {
         .to_path_buf()
 }
 
-/// One test: `QQuickView` builds process's one application.
 #[test]
 fn new_results_leave_the_keyboard_with_the_search_field() {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -177,12 +174,9 @@ fn new_results_leave_the_keyboard_with_the_search_field() {
         "results arriving must not take the focus -- and the keyboard -- off \
          the search field"
     );
-    // Again, as each typing pause brings new set.
     assert_eq!(call!("results"), "ok");
     assert_eq!(call!("fieldHasFocus"), "true");
 
-    // Return = "done typing": search goes out now for field text; keyboard goes
-    // away so results get screen.
     assert_eq!(
         call!("submit", QString::from("harbour")),
         "harbour false",
@@ -191,9 +185,6 @@ fn new_results_leave_the_keyboard_with_the_search_field() {
     );
 }
 
-/// Both keyboard "done" keys submit: Return from virtual keyboard, Enter from
-/// hardware keypad. Read from source (QML probe can't press key); `submit`
-/// checked above.
 #[test]
 fn return_and_enter_submit_the_search() {
     let source =

@@ -23,14 +23,10 @@ fn ts(t: Option<time::UtcDateTime>) -> Option<i64> {
     t.map(time::UtcDateTime::unix_timestamp)
 }
 
-/// INTEGER column held as `i32`. SQLite stores 64 bits; out-of-range clamps, no
-/// wrap.
 fn saturating_i32(v: i64) -> i32 {
     i32::try_from(v).unwrap_or(if v < 0 { i32::MIN } else { i32::MAX })
 }
 
-/// Out-of-range seconds (corrupt row) → `None`, not error: one bad date
-/// mustn't hide entry.
 fn from_ts(secs: Option<i64>) -> Option<time::UtcDateTime> {
     secs.and_then(|s| time::UtcDateTime::from_unix_timestamp(s).ok())
 }
@@ -49,16 +45,11 @@ pub fn name_sort_key(title: &str) -> String {
     let mut key = String::with_capacity(title.len());
     for c in title.to_lowercase().chars() {
         match c {
-            // `to_lowercase` keeps 'ß' as is, not "ss".
             'ß' => key.push_str("ss"),
             'ä' | 'á' | 'à' | 'â' | 'å' | 'ã' => key.push('a'),
-            // è é ê ë: contiguous range.
             'è'..='ë' => key.push('e'),
-            // ì í î ï
             'ì'..='ï' => key.push('i'),
-            // ò ó ô õ, plus ö (F6, outside range).
             'ò'..='õ' | 'ö' => key.push('o'),
-            // ù ú û, plus ü (FC) likewise.
             'ù'..='û' | 'ü' => key.push('u'),
             'ç' => key.push('c'),
             'ñ' => key.push('n'),
@@ -67,8 +58,6 @@ pub fn name_sort_key(title: &str) -> String {
     }
     key
 }
-
-// ------------------------------------------------------------- categories
 
 /// Insert or update server category, stamped with sync `generation` that saw
 /// it.
@@ -104,13 +93,9 @@ pub fn categories(tx: &rusqlite::Connection) -> Result<Vec<Category>> {
         })
     })?;
     let mut out = rows.collect::<std::result::Result<Vec<_>, _>>()?;
-    // `sort_by_cached_key`, not `sort_by`: key is fresh String, rebuilt per
-    // comparison otherwise.
     out.sort_by_cached_key(|c| name_sort_key(&c.title));
     Ok(out)
 }
-
-// ------------------------------------------------------------------ feeds
 
 /// Insert or update server feed, stamped with sync `generation` that saw it.
 ///
@@ -121,9 +106,6 @@ pub fn categories(tx: &rusqlite::Connection) -> Result<Vec<Category>> {
 ///
 /// [`Error::Db`](crate::error::Error::Db) if either write fails.
 pub fn upsert_feed(tx: &Transaction<'_>, f: &Feed, generation: i64) -> Result<()> {
-    // `feeds.category_id` references `categories(id)`; listings fetched
-    // separately, so category created between calls is missing and FK would
-    // abort sync over one row. Placeholder; next taxonomy pull fills title.
     if let Some(category) = f.category_id {
         tx.execute(
             "INSERT INTO categories (id, title) VALUES (?1, '')
@@ -204,7 +186,6 @@ pub fn feeds(conn: &rusqlite::Connection) -> Result<Vec<Feed>> {
         })
     })?;
     let mut out = rows.collect::<std::result::Result<Vec<_>, _>>()?;
-    // Sorted here, not SQL (see `name_sort_key`). Cached: key is fresh String.
     out.sort_by_cached_key(|f| name_sort_key(&f.title));
     Ok(out)
 }
@@ -215,22 +196,14 @@ pub fn feeds(conn: &rusqlite::Connection) -> Result<Vec<Feed>> {
 ///
 /// [`Error::Db`](crate::error::Error::Db) if any delete fails.
 pub fn delete_feed(tx: &Transaction<'_>, id: FeedId) -> Result<()> {
-    // Outbox rows first, mandatory (same rule as `delete_entry`): intent for
-    // entry server lacks never confirms (Miniflux ignores unknown ids, 204,
-    // `confirm` matches nothing); row would sit forever in "changes waiting to
-    // be sent".
     tx.execute(
         "DELETE FROM outbox WHERE entry_id IN (SELECT id FROM entries WHERE feed_id = ?1)",
         [id.get()],
     )?;
-    // Entries have no FK to feeds (feed may arrive before or after its
-    // entries), so removed explicitly.
     tx.execute("DELETE FROM entries WHERE feed_id = ?1", [id.get()])?;
     tx.execute("DELETE FROM feeds WHERE id = ?1", [id.get()])?;
     Ok(())
 }
-
-// ---------------------------------------------------------------- entries
 
 /// Whether entry reaching mirror for FIRST time is news.
 ///
@@ -279,7 +252,6 @@ pub fn upsert_entry(
 
     let tags = serde_json::to_string(&e.tags).unwrap_or_else(|_| "[]".to_owned());
 
-    // Only unread arrival is news. One already read (other device) isn't.
     let arrived = arrival == Arrival::Announce && status == EntryStatus::Unread;
 
     tx.execute(
@@ -389,8 +361,6 @@ pub fn delete_entry(tx: &Transaction<'_>, id: EntryId) -> Result<()> {
 ///
 /// [`Error::Db`](crate::error::Error::Db) if delete fails.
 pub fn prune_entries(tx: &Transaction<'_>, cutoff: i64) -> Result<usize> {
-    // Enclosures follow via `ON DELETE CASCADE`; `foreign_keys` ON for every
-    // connection here (`db::Database::configure`).
     let removed = tx.execute(
         "DELETE FROM entries \
           WHERE status = 'read' \
@@ -697,8 +667,6 @@ pub fn search_matches(conn: &rusqlite::Connection, query: &str) -> Result<Vec<Se
             found.push((kind, row.get(1)?, row.get(0)?));
         }
     }
-    // List's own order within group: newest first, undated after dated, id
-    // breaks ties.
     found.sort_unstable_by_key(|&(kind, published, id)| {
         (kind, std::cmp::Reverse(published), std::cmp::Reverse(id))
     });
@@ -743,8 +711,6 @@ pub fn search_feeds(conn: &rusqlite::Connection, query: &str) -> Result<Vec<Feed
             out.push(feed);
         }
     }
-    // As `feeds` sorts, so group reads like feed list; id between equal names,
-    // so order stable across reads.
     out.sort_by_cached_key(|f| (name_sort_key(&f.title), f.id.get()));
     Ok(out)
 }
@@ -859,9 +825,6 @@ fn row_to_list_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<EntryListRow> {
         },
         starred: r.get::<_, i64>(3)? != 0,
         title: r.get(4)?,
-        // Re-parsed like full `Entry` read path: string reaches QML, tap opens
-        // it in browser, and older build's row may hold something current
-        // policy rejects. Failing URL dropped.
         url: r
             .get::<_, Option<String>>(5)?
             .and_then(|s| crate::content::MediaUrl::parse(&s))
@@ -938,8 +901,6 @@ pub fn unread_count(conn: &rusqlite::Connection) -> Result<i64> {
     )?)
 }
 
-// --------------------------------------------------------------- arrivals
-
 /// Articles arrived since reader last looked, still unread, newest first.
 ///
 /// "Still unread" read when asked, not on arrival: article read elsewhere
@@ -1009,8 +970,6 @@ pub fn any_arrivals(conn: &rusqlite::Connection) -> Result<bool> {
 pub fn acknowledge_all_arrivals(tx: &Transaction<'_>) -> Result<usize> {
     Ok(tx.execute("UPDATE entries SET arrived = 0 WHERE arrived = 1", [])?)
 }
-
-// ------------------------------------------------------------------ icons
 
 /// Store a downloaded icon, replacing any held under the same id.
 ///
@@ -1130,8 +1089,6 @@ pub fn icon(conn: &rusqlite::Connection, id: IconId) -> Result<Option<Icon>> {
                     },
                     bytes: r.get(2)?,
                     dimensions: match (r.get::<_, Option<i64>>(3)?, r.get::<_, Option<i64>>(4)?) {
-                        // Written from u32s; value no longer fitting → unknown,
-                        // not wrapped.
                         (Some(w), Some(h)) => u32::try_from(w).ok().zip(u32::try_from(h).ok()),
                         _ => None,
                     },
@@ -1154,8 +1111,6 @@ pub fn feeds_missing_icons(
     conn: &rusqlite::Connection,
     limit: i64,
 ) -> Result<Vec<(FeedId, IconId)>> {
-    // Ordered by failure count, give up after a few. Undecodable icon never
-    // decodes; retrying every sync starves feeds behind it.
     let mut stmt = conn.prepare(
         "SELECT f.id, f.icon_id FROM feeds f
          WHERE f.icon_id IS NOT NULL
@@ -1167,8 +1122,6 @@ pub fn feeds_missing_icons(
     let rows = stmt.query_map([limit], |r| Ok((FeedId(r.get(0)?), IconId(r.get(1)?))))?;
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
-
-// ------------------------------------------------------------- sync state
 
 /// Sync engine bookkeeping: mirror's single `sync_state` row.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1240,8 +1193,6 @@ pub fn set_sync_state(tx: &Transaction<'_>, state: &SyncState) -> Result<()> {
     Ok(())
 }
 
-// --------------------------------------------------------- media consent
-
 /// Record reader agreed to load un-proxied media from `origin` (§9.3) at `now`.
 /// Granting again refreshes time.
 ///
@@ -1292,8 +1243,6 @@ mod tests {
 
     #[test]
     fn stored_seconds_round_trip_and_out_of_range_reads_as_none() {
-        // Mirror column = Unix seconds. Corrupt value must read as "no date",
-        // not panic or error the row.
         for secs in [0, 1_767_323_045, -62_135_596_800] {
             assert_eq!(super::ts(from_ts(Some(secs))), Some(secs));
         }
@@ -1339,7 +1288,6 @@ mod tests {
         }
     }
 
-    /// Two categories, three feeds, six entries with distinct publish times.
     fn populated() -> Database {
         let mut db = Database::open_in_memory().expect("mirror");
         db.with_tx(|tx| {
@@ -1358,7 +1306,6 @@ mod tests {
             upsert_feed(tx, &feed_in(11, Some(1)), 1)?;
             upsert_feed(tx, &feed_in(20, Some(2)), 1)?;
 
-            // `published_at` ascending with id: "newest first" = id descending.
             upsert_entry(
                 tx,
                 &entry_at(1, 10, EntryStatus::Unread, false, 100),
@@ -1409,16 +1356,10 @@ mod tests {
         entries.iter().map(|id| id.get()).collect()
     }
 
-    /// §retention drops what the reader is done with, and nothing else.
-    ///
-    /// Only thing shrinking mirror besides server deletion, so what it REFUSES
-    /// to touch is the interesting half.
     #[test]
     fn retention_keeps_the_unread_the_favourites_and_the_unsent() {
         let mut db = populated();
 
-        // Queued intent on entry 6, else oldest thing wide cutoff takes: `read`
-        // not at server yet; deleting row drops reader's tap.
         db.with_tx(|tx| {
             outbox::queue(
                 tx,
@@ -1429,7 +1370,6 @@ mod tests {
         })
         .expect("queue");
 
-        // Past every fixture entry: only exclusions decide.
         let pruned = db.with_tx(|tx| prune_entries(tx, 10_000)).expect("prune");
         assert_eq!(pruned, 1, "only entry 4 is read, unfavourited and settled");
 
@@ -1442,13 +1382,10 @@ mod tests {
         );
     }
 
-    /// §retention is a window, not a purge.
     #[test]
     fn retention_only_reaches_past_the_cutoff() {
         let mut db = populated();
 
-        // Entry 4 at 400, entry 6 at 600, both read and unfavourited. Cutoff
-        // between takes exactly one.
         let pruned = db.with_tx(|tx| prune_entries(tx, 500)).expect("prune");
         assert_eq!(pruned, 1);
         let mut left = ids_of(&local_entry_ids(db.conn()).expect("ids"));
@@ -1459,15 +1396,10 @@ mod tests {
             "the article inside the window stays"
         );
 
-        // Nothing when window covers everything.
         let pruned = db.with_tx(|tx| prune_entries(tx, 0)).expect("prune");
         assert_eq!(pruned, 0);
     }
 
-    /// §an enclosure does not outlive the entry retention dropped.
-    ///
-    /// FK `ON DELETE CASCADE` with `foreign_keys` ON: pragma load-bearing
-    /// (other side: `db::tests::foreign_keys_are_enforced`).
     #[test]
     fn retention_takes_the_enclosures_with_it() {
         let mut db = populated();
@@ -1522,15 +1454,10 @@ mod tests {
         assert_eq!(ids(&list(EntryFilter::Category(2))), vec![6, 5]);
     }
 
-    /// §`hide_globally`: a hidden feed leaves Unread and All, and nothing else.
-    ///
-    /// Switch must keep feed out of Unread and All on this phone. Miniflux
-    /// hides on either flag (feed's or category's): both exercised.
     #[test]
     fn hidden_feeds_leave_unread_and_all_but_nothing_else() {
         let mut db = populated();
         db.with_tx(|tx| {
-            // Feed 11 by own flag; feed 20 by category's.
             let mut hidden = feed_in(11, Some(1));
             hidden.hide_globally = true;
             upsert_feed(tx, &hidden, 2)?;
@@ -1543,7 +1470,6 @@ mod tests {
                 },
                 2,
             )?;
-            // Feed mirror doesn't hold yet isn't hidden.
             upsert_entry(
                 tx,
                 &entry_at(7, 99, EntryStatus::Unread, false, 700),
@@ -1614,9 +1540,6 @@ mod tests {
         assert_eq!(page(2, 6), Vec::<i64>::new());
     }
 
-    /// §search finds articles by what the reader saw, grouped by where it saw
-    /// it, newest first within each group.
-    // One fixture, five articles a to e, each landing in different group.
     #[allow(clippy::many_single_char_names)]
     #[test]
     fn search_groups_by_where_it_matched_newest_first() {
@@ -1633,20 +1556,17 @@ mod tests {
             let mut c = entry_at(9, 11, EntryStatus::Unread, false, 50);
             c.content = r#"<div class="harbour">nothing to see</div>"#.to_owned();
             upsert_entry(tx, &c, 1, Arrival::Quiet)?;
-            // Hidden from Unread and All, not from search.
             let mut hidden = feed_in(30, None);
             hidden.hide_globally = true;
             upsert_feed(tx, &hidden, 1)?;
             let mut d = entry_at(10, 30, EntryStatus::Unread, false, 900);
             d.title = "Hidden HARBOUR".to_owned();
             upsert_entry(tx, &d, 1, Arrival::Quiet)?;
-            // Newest of all, term in feed name: finds feed, not article.
             let mut port = feed_in(40, None);
             port.title = "Harbour Gazette".to_owned();
             upsert_feed(tx, &port, 1)?;
             let e = entry_at(11, 40, EntryStatus::Unread, false, 1000);
             upsert_entry(tx, &e, 1, Arrival::Quiet)?;
-            // Read: not in feed's unread count.
             upsert_entry(
                 tx,
                 &entry_at(12, 40, EntryStatus::Read, false, 10),
@@ -1673,7 +1593,6 @@ mod tests {
             vec![MatchKind::Title, MatchKind::Title, MatchKind::Text]
         );
 
-        // Feeds found by name, feed-list order.
         let feeds = search_feeds(db.conn(), "HARBOUR").expect("feeds");
         assert_eq!(
             feeds
@@ -1742,8 +1661,6 @@ mod tests {
         );
         assert_eq!(search("   "), Vec::new(), "no terms, no results");
 
-        // Only requested rows read (what list shows per group); article gone
-        // since search left out.
         let shown = [found[1], found[2]];
         let hits = search_hits(db.conn(), "harbour", &shown).expect("hits");
         assert_eq!(
@@ -1766,7 +1683,6 @@ mod tests {
         );
     }
 
-    /// LIKE wildcards not ours: `%` is percent sign.
     #[test]
     fn search_terms_are_literal() {
         let mut db = populated();
@@ -1790,14 +1706,8 @@ mod tests {
 
     #[test]
     fn a_pending_intent_wins_per_field_in_both_directions() {
-        // §8.3: server change to locally mutated entry resolves by stated rule:
-        // local intent wins PER FIELD.
-        //
-        // Both directions. Common case: mark read offline, pull echoes entry
-        // back unread; mark must not vanish while outbox holds it.
         let mut db = populated();
 
-        // Pending STATUS, remote changes STARRED.
         db.with_tx(|tx| outbox::queue(tx, EntryId(1), DesiredValue::Status(EntryStatus::Read), 1))
             .expect("queue status");
         db.with_tx(|tx| {
@@ -1817,7 +1727,6 @@ mod tests {
         assert!(e.starred, "and the field with no intent takes the server's");
         assert_eq!(e.title, "remote title", "as does everything else");
 
-        // Pending STARRED, remote changes STATUS. Mirror case.
         db.with_tx(|tx| outbox::queue(tx, EntryId(5), DesiredValue::Starred(true), 1))
             .expect("queue star");
         db.with_tx(|tx| {
@@ -1842,7 +1751,6 @@ mod tests {
 
     #[test]
     fn media_consent_round_trips_per_origin() {
-        // §9.3 consent store: agreeing to one host isn't agreeing to all.
         let mut db = populated();
         assert_eq!(media_consent(db.conn()).expect("read"), Vec::new());
 
@@ -1866,16 +1774,11 @@ mod tests {
             ]
         );
 
-        // Same origin granted twice: no duplicate.
         db.with_tx(|tx| grant_media_consent(tx, "https://cdn.example", 3))
             .expect("regrant");
         assert_eq!(media_consent(db.conn()).expect("read").len(), 2);
     }
 
-    /// §"Mark all as read" acts on the scope, not on the page a list shows.
-    ///
-    /// Must return EVERY id in scope, not first page, without building full
-    /// entries.
     #[test]
     fn the_ids_in_a_scope_are_all_of_them() {
         let db = populated();
@@ -1904,11 +1807,6 @@ mod tests {
         );
     }
 
-    /// §a list reads what a list draws, and the body is not part of that.
-    ///
-    /// Body is why [`EntryListRow`] exists. No `content` field is
-    /// compile-checked; this pins other half: columns a list DOES need survived
-    /// narrowing, incl. ones older builds spelled differently.
     #[test]
     fn a_list_row_carries_what_a_list_draws() {
         let mut db = Database::open_in_memory().expect("mirror");
@@ -1919,7 +1817,6 @@ mod tests {
             e.author = "Eine Autorin".to_owned();
             e.reading_time = 7;
             e.url = crate::content::MediaUrl::parse("https://example.test/a");
-            // Body far bigger than row should carry.
             e.content = "x".repeat(200_000);
             upsert_entry(tx, &e, 1, Arrival::Quiet)
         })
@@ -1937,8 +1834,6 @@ mod tests {
         assert_eq!(row.reading_time, 7);
         assert_eq!(row.url.as_deref(), Some("https://example.test/a"));
 
-        // Same row by id: path list takes for article reader finished but list
-        // still holds.
         let one = entry_list_row(db.conn(), EntryId(1))
             .expect("read")
             .expect("the row is there");
@@ -1986,8 +1881,6 @@ mod tests {
 
     #[test]
     fn enclosures_are_replaced_rather_than_accumulated() {
-        // Pull upserts same entry every pass it appears. INSERT without
-        // clearing first would grow table unbounded.
         let mut db = populated();
         let with_two = |n: usize| {
             let mut e = entry_at(1, 10, EntryStatus::Unread, false, 100);
@@ -2023,10 +1916,6 @@ mod tests {
             "the previous set must be replaced, not added to"
         );
     }
-    /// §what a notification reads: unread arrivals, newest first.
-    ///
-    /// Read when asked: arrival read since (here or elsewhere via sync) not
-    /// counted; reader not told about something already read.
     #[test]
     fn arrivals_are_the_unread_ones_newest_first_with_a_few_titles() {
         let mut db = Database::open_in_memory().expect("mirror");
@@ -2040,7 +1929,6 @@ mod tests {
                     Arrival::Announce,
                 )?;
             }
-            // Held before reader last looked: not news.
             upsert_entry(
                 tx,
                 &entry_at(5, 10, EntryStatus::Unread, false, 500),
@@ -2050,7 +1938,6 @@ mod tests {
         })
         .expect("seed");
 
-        // 4 read after arriving, as sync from another device would.
         db.with_tx(|tx| {
             upsert_entry(
                 tx,
@@ -2068,7 +1955,6 @@ mod tests {
         );
     }
 
-    /// §a dismissal acknowledges what it covered, and nothing that came after.
     #[test]
     fn acknowledging_clears_exactly_the_ids_given_or_everything() {
         let mut db = Database::open_in_memory().expect("mirror");
@@ -2086,8 +1972,6 @@ mod tests {
         })
         .expect("seed");
 
-        // 3 arrived after notification went up: not in dismissal's list. 99 not
-        // in mirror at all.
         let cleared = db
             .with_tx(|tx| acknowledge_arrivals(tx, &[EntryId(1), EntryId(2), EntryId(99)]))
             .expect("acknowledge");
@@ -2108,10 +1992,6 @@ mod tests {
 mod name_sort_tests {
     use super::*;
 
-    /// §the feed list is sorted the way a reader expects.
-    ///
-    /// Device: uppercase entries first, then lowercase: `ORDER BY title` byte
-    /// comparison.
     #[test]
     fn names_sort_by_letter_not_by_byte() {
         let mut names = vec![
@@ -2144,15 +2024,6 @@ mod name_sort_tests {
         assert_eq!(name_sort_key("STRASSE"), "strasse");
     }
 
-    /// Every char `name_sort_key` folds, and ones it must not.
-    ///
-    /// e/i/o/u arms are RANGES (`'è'..='ë'` etc.): correct only while each
-    /// covers exactly intended chars. One codepoint too wide swallows a
-    /// neighbour: `ö` (U+00F6) one past `'ò'..='õ'`, `ü` (U+00FC) one past
-    /// `'ù'..='û'`, both fold differently.
-    ///
-    /// So asserts gaps too: `ð` (U+00F0) between i- and o-range untouched; `æ`
-    /// (U+00E6) below `ç`; `ý` (U+00FD) above `ü`.
     #[test]
     fn accents_fold_to_their_base_letter_and_stop_where_they_should() {
         for (accents, base) in [
@@ -2173,13 +2044,11 @@ mod name_sort_tests {
             }
         }
 
-        // German three keep DIN 5007-1 answers: no range may reach them.
         assert_eq!(name_sort_key("ä"), "a");
         assert_eq!(name_sort_key("ö"), "o");
         assert_eq!(name_sort_key("ü"), "u");
         assert_eq!(name_sort_key("ß"), "ss");
 
-        // Gaps: nothing folds what no arm names.
         for untouched in ['æ', 'ð', 'ý', 'þ'] {
             assert_eq!(
                 name_sort_key(&untouched.to_string()),

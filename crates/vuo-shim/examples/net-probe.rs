@@ -6,7 +6,6 @@
 //!
 //! Usage: net-probe <server-url> [api-key]
 
-// Whole output = report on stdout, for a person.
 #![allow(clippy::print_stdout)]
 
 fn main() {

@@ -68,42 +68,15 @@ impl Database {
     }
 
     fn configure(conn: &Connection) -> Result<()> {
-        // `busy_timeout` FIRST, before any pragma needing a lock.
-        //
-        // `journal_mode = WAL` takes brief exclusive lock; UI thread and worker
-        // open mirror together at start-up. Without timeout set, loser fails at
-        // once with "database is locked" instead of waiting.
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
-        // WAL: sync and UI both hold database open. Readers proceed while
-        // writer commits: UI scrolls during sync without stutter.
         Self::ensure_wal(conn)?;
-        // NORMAL: durable against process death (what outbox needs), not sudden
-        // power loss. FULL's fsync per commit not worth it for feed state on
-        // flash.
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        // Enclosure rows cascade from entries; without this constraint is
-        // decorative.
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        // Per connection, like pragmas: SQL function lives on registering
-        // connection, not file.
         crate::search::register(conn)?;
         Ok(())
     }
 
-    /// Put database in WAL mode, tolerating another connection doing same at
-    /// same moment.
-    ///
-    /// Changing `journal_mode` needs brief exclusive lock and **`busy_timeout`
-    /// doesn't apply**: SQLite returns `SQLITE_BUSY` at once. Two connections
-    /// opening fresh mirror together (UI thread + worker at start-up, normal
-    /// case) → one fails "database is locked".
-    ///
-    /// Journal mode persists in file: loser needn't win, only see WAL. Check
-    /// first; on busy, re-read instead of giving up.
     fn ensure_wal(conn: &Connection) -> Result<()> {
-        // Bounded retry, not single re-read: loser can see "delete" mode
-        // briefly after own attempt fails (winner holds lock, not yet
-        // committed). Checking once is itself racy.
         const ATTEMPTS: u32 = 20;
         const PAUSE: std::time::Duration = std::time::Duration::from_millis(25);
 
@@ -118,8 +91,6 @@ impl Database {
             if conn.pragma_update(None, "journal_mode", "WAL").is_ok() {
                 return Ok(());
             }
-            // Someone else holds lock. Journal mode persists in file: we only
-            // need to see it set.
             if attempt.saturating_add(1) < ATTEMPTS {
                 std::thread::sleep(PAUSE);
             }
@@ -200,8 +171,6 @@ mod tests {
     #[test]
     fn foreign_keys_are_enforced() {
         let db = Database::open_in_memory().unwrap();
-        // `enclosures.entry_id` references `entries(id)`; without FK
-        // enforcement orphan insert succeeds.
         let orphan = db.conn().execute(
             "INSERT INTO enclosures (id, entry_id, url) VALUES (1, 424242, 'https://x.example/a')",
             [],
@@ -226,16 +195,6 @@ mod tests {
 
     #[test]
     fn no_sql_in_this_crate_is_built_by_formatting() {
-        // §9.4 structural rule, structural test.
-        //
-        // NOT line-local, NOT hand-kept file list: must catch rustfmt-shaped
-        //
-        //     let sql = format!(
-        //         "SELECT ... WHERE feed_id = {id}"
-        //     );
-        //
-        // where `format!` and keyword sit on different lines. Walks every .rs
-        // under src/, comments stripped, whitespace collapsed.
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         collect_rs(&root, &mut files);
@@ -244,9 +203,6 @@ mod tests {
             "found too few sources to be scanning the crate"
         );
 
-        // Guard must be able to fail: these assertions prove
-        // `String::from("SELECT ...")` + `push_str` is caught, not just
-        // `format!`.
         assert!(
             sql_built_by_string_building(
                 r#"let mut s = String::from("SELECT COUNT(*) FROM outbox WHERE entry_id = ");
@@ -263,10 +219,7 @@ mod tests {
 
         for file in files {
             let source = std::fs::read_to_string(&file).unwrap_or_default();
-            // Production code only: §9.4 is about queries Vuo runs; test
-            // modules contain the scanned words (this one too).
             let source = source.split("#[cfg(test)]").next().unwrap_or("").to_owned();
-            // Strip line comments: prose about SQL isn't a finding.
             let code: String = source
                 .lines()
                 .map(|l| l.split("//").next().unwrap_or(""))
@@ -283,11 +236,6 @@ mod tests {
         }
     }
 
-    /// Window around first string-building construct near SQL keyword, or
-    /// `None`.
-    ///
-    /// Bidirectional: rustfmt often puts keyword BEFORE builder
-    /// (`String::from(...)` then `push_str`).
     fn sql_built_by_string_building(code: &str) -> Option<String> {
         const BUILDERS: [&str; 4] = ["format!", "concat!", "push_str", "to_string() +"];
         const KEYWORDS: [&str; 6] = [

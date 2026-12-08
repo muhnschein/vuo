@@ -6,7 +6,6 @@
 //! 40 requests over five passes, zero icons stored, two good icons never
 //! reached.
 
-// Test code: see note in vuo-core's lib.rs.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -22,7 +21,6 @@ use vuo_core::sync::{self, SyncOptions};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// A minimal valid PNG header of the given size.
 fn png(w: u32, h: u32) -> Vec<u8> {
     let mut v = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     v.extend_from_slice(&13u32.to_be_bytes());
@@ -53,8 +51,6 @@ async fn undecodable_icons_do_not_starve_the_feeds_behind_them() {
         .mount(&server)
         .await;
 
-    // Ten feeds. First eight serve undecodable garbage; last two real PNGs.
-    // Batch of eight per pass without failure tracking never reaches good ones.
     let feeds: Vec<serde_json::Value> = (1..=10)
         .map(|i| {
             let mut f = feed_json(i, &format!("Feed {i}"), 1);
@@ -121,7 +117,6 @@ async fn undecodable_icons_do_not_starve_the_feeds_behind_them() {
          monopolise the batch forever"
     );
 
-    // Broken ones no longer asked for.
     let attempts: i64 = db
         .conn()
         .query_row("SELECT MAX(icon_failures) FROM feeds", [], |r| r.get(0))
@@ -135,10 +130,6 @@ async fn undecodable_icons_do_not_starve_the_feeds_behind_them() {
         "and should stop, rather than counting up forever: {attempts}"
     );
 
-    // Now REQUESTS, not just rows. §8.3: mock is contract; what was sent is
-    // half. Assertions above are database state; many request patterns satisfy
-    // them (e.g. dropping "skip icons we already have" from
-    // `store::feeds_missing_icons`, re-fetching every icon every sync).
     let requests = server.received_requests().await.expect("recorded requests");
     let icon_requests: Vec<&str> = requests
         .iter()
@@ -146,7 +137,6 @@ async fn undecodable_icons_do_not_starve_the_feeds_behind_them() {
         .filter(|p| p.starts_with("/v1/feeds/") && p.ends_with("/icon"))
         .collect();
 
-    // Two good icons stored on first success, never asked again.
     for feed in [9i64, 10] {
         let asked = icon_requests
             .iter()
@@ -159,7 +149,6 @@ async fn undecodable_icons_do_not_starve_the_feeds_behind_them() {
         );
     }
 
-    // Broken ones stop too: total bounded, doesn't grow with passes.
     assert!(
         icon_requests.len() <= 8 * 4 + 2,
         "icon fetching is unbounded: {} requests across five syncs",

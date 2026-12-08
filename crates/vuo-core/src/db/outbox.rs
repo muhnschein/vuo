@@ -85,7 +85,6 @@ impl DesiredValue {
         }
     }
 
-    /// Stored form. Textual: table legible when debugging user's database.
     fn as_str(self) -> &'static str {
         match self {
             DesiredValue::Status(EntryStatus::Read) => "read",
@@ -137,8 +136,6 @@ pub struct Batch {
 /// [`Error::Db`](crate::error::Error::Db) if either write fails. Entry missing
 /// from mirror isn't error: outbox row written, local update touches nothing.
 pub fn queue(tx: &Transaction<'_>, entry_id: EntryId, value: DesiredValue, now: i64) -> Result<()> {
-    // Upsert, not insert: burst of toggles → one row, queue bounded. `attempts`
-    // resets: new value = new intent, fresh retry budget.
     tx.execute(
         "INSERT INTO outbox (entry_id, field, value, queued_at, attempts, last_error)
          VALUES (?1, ?2, ?3, ?4, 0, NULL)
@@ -246,8 +243,6 @@ pub fn pending(conn: &Connection) -> Result<Vec<PendingMutation>> {
     let mut out = Vec::new();
     for row in rows {
         let (entry_id, field, value, attempts) = row?;
-        // Unrecognised field/value only from newer Vuo. Skip, don't fail flush;
-        // newer build sends it.
         if let Some(value) = DesiredValue::parse(&field, &value) {
             out.push(PendingMutation {
                 entry_id: EntryId(entry_id),
@@ -296,8 +291,6 @@ pub fn batches(pending: &[PendingMutation]) -> Vec<Batch> {
     let mut out = Vec::new();
     for (value, ids) in groups {
         for chunk in ids.chunks(MAX_IDS_PER_REQUEST) {
-            // Never empty batch: `PUT /v1/entries` 400s on empty ids; retry
-            // classifier reads that as permanent, drops work.
             if chunk.is_empty() {
                 continue;
             }
@@ -325,8 +318,6 @@ pub fn confirm(tx: &Transaction<'_>, batch: &Batch) -> Result<usize> {
     let field = batch.value.field().as_str();
     let value = batch.value.as_str();
     let mut cleared = 0usize;
-    // One parameterised statement per id, not built `IN (...)`: §9.4 forbids
-    // string-built SQL; transaction makes per-row cost irrelevant.
     let mut stmt =
         tx.prepare("DELETE FROM outbox WHERE entry_id = ?1 AND field = ?2 AND value = ?3")?;
     for id in &batch.entry_ids {
@@ -407,8 +398,6 @@ mod tests {
 
     #[test]
     fn queueing_applies_the_change_locally_too() {
-        // UI reads mirror: offline action must show there at once, else looks
-        // like nothing happened.
         let mut db = db_with_entries(1);
         db.with_tx(|tx| queue(tx, EntryId(1), DesiredValue::Status(EntryStatus::Read), 100))
             .unwrap();
@@ -423,7 +412,6 @@ mod tests {
 
     #[test]
     fn repeated_toggles_collapse_to_one_row() {
-        // Queue stays bounded however long offline.
         let mut db = db_with_entries(1);
         db.with_tx(|tx| {
             for (i, starred) in [true, false, true, false, true].into_iter().enumerate() {
@@ -508,8 +496,6 @@ mod tests {
 
     #[test]
     fn confirm_clears_only_what_was_actually_sent() {
-        // Mid-flight re-toggle: why confirm compares value instead of deleting
-        // by key.
         let mut db = db_with_entries(2);
         db.with_tx(|tx| {
             queue(tx, EntryId(1), DesiredValue::Starred(true), 1)?;
@@ -522,7 +508,6 @@ mod tests {
             entry_ids: vec![EntryId(1), EntryId(2)],
         };
 
-        // User unstars entry 2 while request in flight.
         db.with_tx(|tx| queue(tx, EntryId(2), DesiredValue::Starred(false), 2))
             .unwrap();
 
@@ -542,22 +527,17 @@ mod tests {
 
     #[test]
     fn replay_survives_being_killed_mid_flight() {
-        // Crash model: request sent, server applied, process died before
-        // confirm. Row still queued; next flush resends, harmless because
-        // payload absolute, not toggle.
         let mut db = db_with_entries(1);
         db.with_tx(|tx| queue(tx, EntryId(1), DesiredValue::Starred(true), 1))
             .unwrap();
 
         let first = batches(&pending(db.conn()).unwrap());
-        // ... process dies here, no confirm() ...
         let second = batches(&pending(db.conn()).unwrap());
         assert_eq!(
             first, second,
             "the intent must still be queued after a crash"
         );
 
-        // Resend is server-side no-op; confirm afterwards clears it.
         db.with_tx(|tx| confirm(tx, first.first().unwrap()))
             .unwrap();
         assert_eq!(len(db.conn()).unwrap(), 0);
@@ -582,8 +562,6 @@ mod tests {
 
     #[test]
     fn a_failure_is_not_charged_to_an_intent_queued_after_the_request() {
-        // User stars, flush sends, user unstars before request fails. Unsent
-        // unstar must not carry star's error or attempt.
         let mut db = db_with_entries(1);
         db.with_tx(|tx| queue(tx, EntryId(1), DesiredValue::Starred(true), 1))
             .unwrap();
@@ -615,11 +593,8 @@ mod tests {
 
     #[test]
     fn an_offline_mark_all_read_expands_to_concrete_ids() {
-        // Server bulk endpoint would mark everything published between tap and
-        // replay.
         let mut db = db_with_entries(5);
         db.with_tx(|tx| {
-            // One entry already read: not re-queued.
             tx.execute("UPDATE entries SET status = 'read' WHERE id = 3", [])?;
             let n = queue_mark_feed_read(tx, 1, 10)?;
             assert_eq!(n, 4);
@@ -661,7 +636,6 @@ mod tests {
 
     #[test]
     fn an_unrecognised_queued_row_is_skipped_not_fatal() {
-        // Newer Vuo could queue field this build predates.
         let db = db_with_entries(1);
         db.conn()
             .execute(

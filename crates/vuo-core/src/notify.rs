@@ -53,7 +53,6 @@ pub enum Announcement {
 #[derive(Debug, Clone, Default)]
 pub struct Announcer {
     showing: Vec<EntryId>,
-    /// The unread total the notification that is up states; 0 when none is.
     unread: i64,
 }
 
@@ -121,9 +120,6 @@ mod tests {
         ids.iter().copied().map(EntryId).collect()
     }
 
-    /// §a banner is for news, and only for news.
-    ///
-    /// Three older articles unread throughout: total always arrivals + 3.
     #[test]
     fn the_announcer_pops_a_banner_only_when_something_new_arrives() {
         let mut a = Announcer::default();
@@ -144,28 +140,23 @@ mod tests {
             "the same two again is not news, and not worth a repaint"
         );
 
-        // 1 read on another device: fewer to read, not news.
         assert_eq!(
             a.review(&arrivals(&[2]), 4),
             Announcement::Show { banner: false }
         );
-        // 3 arrives while 2 still unread: news.
         assert_eq!(
             a.review(&arrivals(&[3, 2]), 5),
             Announcement::Show { banner: true }
         );
-        // Same COUNT, different articles: 2 read, 4 arrived. Still news.
         assert_eq!(
             a.review(&arrivals(&[4, 3]), 5),
             Announcement::Show { banner: true }
         );
 
-        // Everything read elsewhere: take down.
         assert_eq!(a.review(&arrivals(&[]), 3), Announcement::Withdraw);
         assert_eq!((a.showing(), a.unread()), (0, 0));
     }
 
-    /// §the notification's total is the cover's number, kept in step.
     #[test]
     fn the_total_alone_moving_is_a_quiet_update() {
         let mut a = Announcer::default();
@@ -174,8 +165,6 @@ mod tests {
             Announcement::Show { banner: true }
         );
 
-        // Older article read elsewhere: cover says 4, notification must too;
-        // nothing new.
         assert_eq!(
             a.review(&arrivals(&[1, 2]), 4),
             Announcement::Show { banner: false }
@@ -183,7 +172,6 @@ mod tests {
         assert_eq!(a.unread(), 4);
         assert_eq!(a.review(&arrivals(&[1, 2]), 4), Announcement::Unchanged);
 
-        // Old article marked unread again, not arrival: more to read, not news.
         assert_eq!(
             a.review(&arrivals(&[1, 2]), 6),
             Announcement::Show { banner: false }
@@ -212,8 +200,6 @@ mod tests {
         );
         assert!(a.dismissed().is_empty(), "and one dismissal is one");
 
-        // After dismissal next arrival is news again, even beside one dismissal
-        // didn't acknowledge.
         assert_eq!(
             a.review(&arrivals(&[7]), 3),
             Announcement::Show { banner: true }

@@ -36,10 +36,8 @@
 
 use std::path::Path;
 
-/// The loopback interface, which is never a way to reach anything.
 const LOOPBACK: &str = "lo";
 
-/// `RTF_UP` in `/proc/net/route`'s flags column.
 const RTF_UP: u32 = 0x1;
 
 /// What the phone's default route runs over.
@@ -67,7 +65,6 @@ impl Network {
     #[must_use]
     pub fn allows(self, wifi_only: bool) -> bool {
         match self {
-            // Unknown: reading failed. Behave as if module absent.
             Network::Unknown | Network::Wifi => true,
             Network::Metered => !wifi_only,
             Network::Offline => false,
@@ -87,7 +84,6 @@ pub fn probe_under(root: &Path) -> Network {
     let v4 = std::fs::read_to_string(root.join("proc/net/route"));
     let v6 = std::fs::read_to_string(root.join("proc/net/ipv6_route"));
 
-    // Neither file readable ≠ "offline"; = "doesn't work here".
     if v4.is_err() && v6.is_err() {
         return Network::Unknown;
     }
@@ -104,8 +100,6 @@ pub fn probe_under(root: &Path) -> Network {
         return Network::Offline;
     }
 
-    // Wi-Fi wins among several. Phone with Wi-Fi and cellular default routes
-    // uses Wi-Fi; reporting more permissive can't strand reader.
     if ifaces.iter().any(|iface| is_wireless(root, iface)) {
         Network::Wifi
     } else {
@@ -113,10 +107,6 @@ pub fn probe_under(root: &Path) -> Network {
     }
 }
 
-/// Interfaces carrying IPv4 default route.
-///
-/// Columns `Iface Destination Gateway Flags RefCnt Use Metric Mask`. Default =
-/// destination and mask zero, `RTF_UP` set.
 fn default_route_ifaces_v4(text: &str) -> Vec<String> {
     text.lines()
         .skip(1)
@@ -139,10 +129,6 @@ fn default_route_ifaces_v4(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Interfaces carrying IPv6 default route.
-///
-/// Interface = LAST column; first two = destination and prefix length: `::/0` =
-/// thirty-two zeros then `00`.
 fn default_route_ifaces_v6(text: &str) -> Vec<String> {
     text.lines()
         .filter_map(|line| {
@@ -158,13 +144,7 @@ fn default_route_ifaces_v6(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether kernel calls interface wireless.
-///
-/// `phy80211` is symlink: asks for link itself, doesn't follow; dangling one
-/// still says what interface is.
 fn is_wireless(root: &Path, iface: &str) -> bool {
-    // Interface name from kernel file but ends up in path: separators must not
-    // walk out of /sys/class/net.
     if iface.is_empty() || iface.contains('/') || iface.contains("..") {
         return false;
     }
@@ -178,7 +158,6 @@ fn is_wireless(root: &Path, iface: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Lay out the parts of /proc and /sys this module reads.
     fn fake_root(v4: Option<&str>, v6: Option<&str>, wireless: &[&str]) -> tempfile::TempDir {
         let dir = tempfile::tempdir().expect("tempdir");
         let proc = dir.path().join("proc/net");
@@ -225,10 +204,6 @@ mod tests {
         assert_eq!(probe_under(dir.path()), Network::Metered);
     }
 
-    /// §a route that is not a DEFAULT route is not a way out.
-    ///
-    /// Wi-Fi without uplink (captive portal, AP with no uplink): subnet route,
-    /// no default. Counting it reports Wi-Fi, syncs into nothing.
     #[test]
     fn a_subnet_route_without_a_default_is_offline() {
         let dir = fake_root(
@@ -241,7 +216,6 @@ mod tests {
         assert_eq!(probe_under(dir.path()), Network::Offline);
     }
 
-    /// §a default route that is DOWN is not a way out either.
     #[test]
     fn a_default_route_without_rtf_up_is_offline() {
         let dir = fake_root(
@@ -254,10 +228,6 @@ mod tests {
         assert_eq!(probe_under(dir.path()), Network::Offline);
     }
 
-    /// §an IPv6-only connection is seen.
-    ///
-    /// Cellular routinely IPv6-only. Reading only /proc/net/route reports
-    /// offline, stops syncing.
     #[test]
     fn an_ipv6_only_default_route_is_found() {
         let dir = fake_root(
@@ -272,7 +242,6 @@ mod tests {
         assert_eq!(probe_under(dir.path()), Network::Metered);
     }
 
-    /// §loopback is never a network.
     #[test]
     fn a_loopback_route_is_not_a_connection() {
         let dir = fake_root(
@@ -285,10 +254,6 @@ mod tests {
         assert_eq!(probe_under(dir.path()), Network::Offline);
     }
 
-    /// §a reading that could not be taken is Unknown, NOT Offline.
-    ///
-    /// Most important case here. `Offline` stops automatic sync; kernel with
-    /// files elsewhere, or sandbox hiding them, must not stop it.
     #[test]
     fn an_unreadable_proc_is_unknown_rather_than_offline() {
         let dir = fake_root(None, None, &[]);
@@ -299,7 +264,6 @@ mod tests {
         );
     }
 
-    /// §Wi-Fi wins when both are up.
     #[test]
     fn wifi_is_preferred_where_both_carry_a_default_route() {
         let dir = fake_root(
@@ -314,11 +278,8 @@ mod tests {
         assert_eq!(probe_under(dir.path()), Network::Wifi);
     }
 
-    /// §an interface name from a kernel file cannot walk out of /sys.
     #[test]
     fn an_interface_name_is_never_a_path() {
-        // Marker planted where each name would lead: without the guard every
-        // one reads as wireless.
         let dir = fake_root(None, None, &["wlan0"]);
         for escaped_to in ["etc", "sys", "sys/class/net"] {
             std::fs::create_dir_all(dir.path().join(escaped_to).join("wireless"))
@@ -327,7 +288,6 @@ mod tests {
         assert!(!is_wireless(dir.path(), "../../../etc"));
         assert!(!is_wireless(dir.path(), "wlan0/../../.."));
         assert!(!is_wireless(dir.path(), ""));
-        // Absolute name: `join` replaces whole path.
         let absolute = dir.path().join("etc");
         assert!(!is_wireless(dir.path(), &absolute.to_string_lossy()));
         assert!(
@@ -336,16 +296,13 @@ mod tests {
         );
     }
 
-    /// §what each reading allows, and that Unknown allows everything.
     #[test]
     fn the_policy_never_blocks_on_a_reading_it_could_not_take() {
-        // Wi-Fi only OFF: anything but nonexistent connection.
         assert!(Network::Wifi.allows(false));
         assert!(Network::Metered.allows(false));
         assert!(Network::Unknown.allows(false));
         assert!(!Network::Offline.allows(false));
 
-        // Wi-Fi only ON: setting is promise, metered refused.
         assert!(Network::Wifi.allows(true));
         assert!(!Network::Metered.allows(true));
         assert!(!Network::Offline.allows(true));

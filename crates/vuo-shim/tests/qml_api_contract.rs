@@ -17,8 +17,6 @@
 //! models via `property var`, receiver type not always recoverable. Union still
 //! catches every typo and unimplemented method (failure mode that matters).
 
-// Test code: panic denials guard production foreign-input paths, not test
-// assertions. See note in vuo-core's lib.rs.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -29,7 +27,6 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// Names declared with `qt_property!`, `qt_method!` or `qt_signal!`.
 fn declared_members(root: &Path) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for file in ["models.rs", "article.rs", "settings.rs", "arrivals.rs"] {
@@ -47,10 +44,6 @@ fn declared_members(root: &Path) -> BTreeSet<String> {
             {
                 continue;
             }
-            // Strip visibility modifier: `pub blockedImages: qt_property!(...)`
-            // declares `blockedImages`, not `pub blockedImages`. Else member
-            // silently unregistered; test blames QML using it, pointing at wrong
-            // file.
             let name = name
                 .trim()
                 .strip_prefix("pub(crate) ")
@@ -61,12 +54,10 @@ fn declared_members(root: &Path) -> BTreeSet<String> {
                 continue;
             }
             names.insert(name.to_owned());
-            // `qt_signal!` also gives QML `onName` handler.
             let mut chars = name.chars();
             if let Some(first) = chars.next() {
                 names.insert(format!("on{}{}", first.to_uppercase(), chars.as_str()));
             }
-            // NOTIFY signal named in property declaration usable too.
             if let Some(idx) = rest.find("NOTIFY ") {
                 if let Some(sig) = rest.get(idx + 7..) {
                     let sig: String = sig
@@ -83,20 +74,12 @@ fn declared_members(root: &Path) -> BTreeSet<String> {
     names
 }
 
-/// Tab strip's titles and scope kinds stay same length.
-///
-/// Two parallel arrays in EntryListPage.qml (`titles` on strip, `scopeTabKinds`
-/// on page), mapped by index. Fourth title without fourth kind → tap resolves
-/// `scopeTabKinds[3]` to `undefined`, `setScope` gets 0: tab silently shows
-/// Unread. Runtime array lookup; nothing else notices.
 #[test]
 fn every_scope_tab_has_a_scope_kind() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
         .expect("the workspace root");
-    // Kinds live with page owning pager. Strip location (page vs list header)
-    // has moved; titles looked for in both, not pinned to today's file.
     let page = std::fs::read_to_string(root.join("qml/pages/EntryListPage.qml"))
         .expect("EntryListPage.qml");
     let view = std::fs::read_to_string(root.join("qml/components/EntryListView.qml"))
@@ -131,15 +114,6 @@ fn every_scope_tab_has_a_scope_kind() {
     );
 }
 
-/// §a pushed feed view never re-scopes a tab's model.
-///
-/// `setScope` = plain overwrite, nothing restores: feed view's model shows that
-/// feed until rescoped. Handing it a TAB's model is permanent ("open feed,
-/// swipe back twice, list still shows only that feed, no way back but killing
-/// app").
-///
-/// qmllint and load test blind: both are `property var` holding valid
-/// `EntryModel`; wrong only in where else bound. Wiring asserted here.
 #[test]
 fn a_feed_view_is_never_given_a_tabs_model() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -153,7 +127,6 @@ fn a_feed_view_is_never_given_a_tabs_model() {
     let feeds =
         std::fs::read_to_string(root.join("qml/pages/FeedListPage.qml")).expect("FeedListPage.qml");
 
-    // Models bound to three tabs, by window's ids.
     let tab_models: Vec<String> = {
         let line = window
             .lines()
@@ -181,7 +154,6 @@ fn a_feed_view_is_never_given_a_tabs_model() {
          opening a feed would leave that tab showing the feed"
     );
 
-    // Pulley must reach for it, not list it's on.
     let push = view
         .split_once("FeedListPage.qml")
         .map(|(_, rest)| rest.split_once("})").map_or(rest, |(args, _)| args))
@@ -192,8 +164,6 @@ fn a_feed_view_is_never_given_a_tabs_model() {
          tab's; it passes: {push}"
     );
 
-    // Feeds page hands same model to page it pushes, and on again: feed opened
-    // from THAT page has one too.
     let opened = feeds
         .split_once("EntryListPage.qml")
         .map(|(_, rest)| rest.split_once("})").map_or(rest, |(args, _)| args))
@@ -208,11 +178,6 @@ fn a_feed_view_is_never_given_a_tabs_model() {
     );
 }
 
-/// §the search page has a model of its own.
-///
-/// Same trap one page over: search page scopes handed model to scope 5;
-/// `setScope` overwrites. Tab's model → tab lists search results; browse model
-/// → re-scopes open feed view underneath.
 #[test]
 fn a_search_is_never_given_another_lists_model() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -245,7 +210,6 @@ fn a_search_is_never_given_another_lists_model() {
         "the search model is the browse model; a search would re-scope a feed view"
     );
 
-    // Pulley's Search item hands that model over as page's own.
     let push = view
         .split_once("searching: true")
         .and_then(|(before, _)| before.rsplit_once("pageStack.push("))
@@ -261,12 +225,6 @@ fn a_search_is_never_given_another_lists_model() {
     );
 }
 
-/// §start compiles no first-run page.
-///
-/// Type named in root window compiled with it, every start, whether built or
-/// not. Welcome page and setup dialog (with Silica's text-input chain) only
-/// matter on first run: root window builds them from URL. `qml_first_run.rs`
-/// proves flow still works.
 #[test]
 fn start_compiles_no_first_run_page() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -289,22 +247,6 @@ fn start_compiles_no_first_run_page() {
     }
 }
 
-/// §no property is bound to itself.
-///
-/// `account: account` inside `OnboardingPage { }` ≠ "the id called account".
-/// Binding resolves against object's OWN properties first; `OnboardingPage`
-/// declares `property var account`, so right name = left name: Qt reports
-/// binding loop, leaves default; everything reading it silently does nothing.
-///
-/// Device log showed `QML OnboardingPage: Binding loop detected for property
-/// "account"`. `qml_loads.rs` fails on that warning only for bindings it
-/// evaluates; `Component { }` inside file isn't instantiated by creating root.
-/// Reading source catches it regardless.
-///
-/// `key: value` inside call arguments (`pageStack.push(url, { hideGlobally:
-/// hideGlobally })`) is opposite: left = pushed page's property, right = role in
-/// scope; correct. Those sit inside parentheses; object-declaration binding
-/// doesn't. Depth count below is for that.
 #[test]
 fn no_property_is_bound_to_itself() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -317,7 +259,6 @@ fn no_property_is_bound_to_itself() {
     files.sort();
     assert!(!files.is_empty(), "no QML found");
 
-    // Scanner must see the shape it exists for, and not the call-argument one.
     assert_eq!(
         self_bindings("OnboardingPage {\n    account: account\n}\n"),
         vec![(2, "account".to_owned())],
@@ -347,10 +288,7 @@ fn no_property_is_bound_to_itself() {
     );
 }
 
-/// `(line, name)` of each object-declaration binding `name: name` in QML
-/// source. Lines count from 1.
 fn self_bindings(source: &str) -> Vec<(usize, String)> {
-    // Parens inside string or comment aren't nesting.
     let source = strip_strings_and_comments(source);
     let mut found = Vec::new();
     let mut depth: i32 = 0;
@@ -375,8 +313,6 @@ fn self_bindings(source: &str) -> Vec<(usize, String)> {
     found
 }
 
-/// Role names exposed via `role_names()`; delegates see them as context
-/// properties, not model members.
 fn declared_roles(root: &Path) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for file in ["models.rs", "article.rs"] {
@@ -414,8 +350,6 @@ fn qml_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 #[test]
 fn every_member_the_qml_uses_is_implemented_in_rust() {
-    // Identifiers holding a Vuo model in QML. `model` and `feedModel` =
-    // `property var` names pages receive them through.
     const RECEIVERS: &[&str] = &[
         "entries",
         "feeds",
@@ -424,15 +358,8 @@ fn every_member_the_qml_uses_is_implemented_in_rust() {
         "account",
         "model",
         "feedModel",
-        // Root window's own ids. Window reads `accountSettings` every sync;
-        // `arrivals` only called, never bound: typo in either fails only on
-        // device, only on cover.
         "accountSettings",
         "arrivals",
-        // Every other name EntryModel travels under. `entryModel` = what
-        // EntryListView calls every list action through (mark read, star, load
-        // more, sync, search); typo like `entryModel.setSerch(...)` must fail
-        // here.
         "entryModel",
         "noticeModel",
         "browseModel",
@@ -465,15 +392,12 @@ fn every_member_the_qml_uses_is_implemented_in_rust() {
     for file in &files {
         let source = std::fs::read_to_string(file).expect("read qml");
         for (lineno, line) in source.lines().enumerate() {
-            // Skip comments: mention in prose isn't call.
             let code = line.split("//").next().unwrap_or("");
             for receiver in RECEIVERS {
                 let needle = format!("{receiver}.");
                 let mut from = 0usize;
                 while let Some(idx) = code.get(from..).and_then(|s| s.find(&needle)) {
                     let at = from + idx;
-                    // Require non-identifier char before receiver: `page.model.`
-                    // matches `model`, `xmodel.` doesn't.
                     let preceded_ok = at == 0
                         || !code
                             .get(..at)
@@ -492,7 +416,6 @@ fn every_member_the_qml_uses_is_implemented_in_rust() {
                     if member.is_empty() || declared.contains(&member) {
                         continue;
                     }
-                    // Qt built-ins on every QObject.
                     if matches!(member.as_str(), "objectName" | "destroy" | "count") {
                         continue;
                     }
@@ -516,31 +439,8 @@ fn every_member_the_qml_uses_is_implemented_in_rust() {
     );
 }
 
-/// Roles Rust models expose that no QML page reads.
-///
-/// Check below: every *other* declared role referenced, so renaming or dropping
-/// role UI depends on fails. Adding name here = deliberate statement UI doesn't
-/// use it, not way to quiet test.
-const ROLES_QML_DOES_NOT_USE: &[&str] = &[
-    // Article's plain-text rendering, kept for share/copy action not built yet.
-    "plainText",
-    // Transform records code block language; UI renders code unhighlighted,
-    // nothing reads it.
-    "codeLanguage",
-    // List numbering comes from the pre-rendered `marker`.
-    "ordered",
-    // Entry list detail line = feed | age | reading time | star. Author left
-    // out on request: duplicated feed name for most feeds, pushed identifying
-    // line off row. Role stays: mirror has it; future article header is obvious
-    // home.
-    "author",
-];
+const ROLES_QML_DOES_NOT_USE: &[&str] = &["plainText", "codeLanguage", "ordered", "author"];
 
-/// QML and Silica names legitimately bare camelCase in value position.
-/// Everything else bare and camelCase in page must be model role.
-///
-/// Short on purpose: a list swallowing role and method vocabulary (`entryId`,
-/// `unreadCount`, `setRead`, ...) can't see typos in them.
 const QML_VALUE_NAMES: &[&str] = &[
     "qsTr",
     "pageStack",
@@ -548,38 +448,18 @@ const QML_VALUE_NAMES: &[&str] = &[
     "currentIndex",
     "defaultAllowedOrientations",
     "implicitHeight",
-    // Pair of it. Both Item's own; article view reads them off loaded Image for
-    // true aspect ratio.
     "implicitWidth",
     "sourceSize",
     "textFormat",
-    // What Repeater or view calls entry of plain JS-array model. Cover lays
-    // grid over one: repeats given feeds until grid full, which view over rows
-    // can't.
     "modelData",
 ];
 
-/// Does this word have the shape of one of our role names?
 fn looks_like_a_role(word: &str) -> bool {
     word.len() >= 4
         && word.chars().next().is_some_and(char::is_lowercase)
         && word.chars().any(char::is_uppercase)
 }
 
-/// Bare identifiers on one QML line (`bare_identifiers`): comments and strings
-/// removed; member accesses (`model.title`) and property sets (`textFormat:`)
-/// excluded. Member accesses = other test's job; name left of colon = property
-/// this QML declares, not value read.
-///
-/// This function: blank insides of `"..."` and `'...'` literals and every
-/// comment, keeping newlines so line numbers hold.
-///
-/// One pass over whole source, strings and comments together: each can contain
-/// other's delimiter (`//` comment holding apostrophe like `the feed's name`
-/// read as opening quote swallows rest of file; `/*` in string is text). Per
-/// line not enough: cover's `ShaderEffect` GLSL is ONE literal over a dozen
-/// lines, inner lines read as code full of `qt_TexCoord0` and `gl_FragColor`.
-/// Name inside string or comment never a role lookup, however many lines.
 fn strip_strings_and_comments(source: &str) -> String {
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum In {
@@ -640,7 +520,6 @@ fn strip_strings_and_comments(source: &str) -> String {
 fn bare_identifiers(line: &str) -> Vec<String> {
     let code = line.split("//").next().unwrap_or("");
 
-    // Role name inside translated string isn't reference.
     let mut cleaned = String::with_capacity(code.len());
     let mut quote: Option<char> = None;
     for c in code.chars() {
@@ -678,12 +557,6 @@ fn bare_identifiers(line: &str) -> Vec<String> {
         while chars.get(j) == Some(&' ') {
             j += 1;
         }
-        // Colon after identifier = property binding, UNLESS `?` came first on
-        // line: then it closes ternary, identifier is value read.
-        //
-        // Else `text: visible ? styledText : ""` scans as binding named
-        // `styledText`; role counts unreferenced, test loses that binding
-        // shape.
         let ternary_before = chars[..start].contains(&'?');
         let is_binding = chars.get(j) == Some(&':') && !ternary_before;
         if !preceded_by_dot && !is_binding {
@@ -693,8 +566,6 @@ fn bare_identifiers(line: &str) -> Vec<String> {
     out
 }
 
-/// Names QML introduces itself: `property var x`, `id: x`, `signal x`,
-/// `function x()`. Legitimately bare, not roles.
 fn qml_declared_identifiers(files: &[PathBuf]) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for file in files {
@@ -702,9 +573,6 @@ fn qml_declared_identifiers(files: &[PathBuf]) -> BTreeSet<String> {
         for line in source.lines() {
             let code = line.split("//").next().unwrap_or("").trim();
 
-            // `id:` anywhere on line, not just start: usual form `EntryModel {
-            // id: entries }`. Else every role-shaped id reported as undefined
-            // role.
             let mut scan = code.split_whitespace().peekable();
             while let Some(word) = scan.next() {
                 if word == "id:" {
@@ -714,15 +582,9 @@ fn qml_declared_identifiers(files: &[PathBuf]) -> BTreeSet<String> {
                 }
             }
 
-            // JS locals inside handler or function. `var shortAge = ...` isn't
-            // model role; reporting it = noise training reader to ignore test.
-            //
-            // EVERY declarator of comma-separated `var a = 1, b = 2`, not just
-            // first (text art declares run and run width on one line).
             for keyword in ["var ", "let ", "const "] {
                 let mut rest = code;
                 while let Some(idx) = rest.find(keyword) {
-                    // `myvar x` declares nothing: keyword must start word.
                     let starts_word = idx == 0
                         || !rest[..idx].ends_with(|c: char| c.is_alphanumeric() || c == '_');
                     rest = rest.get(idx + keyword.len()..).unwrap_or("");
@@ -735,9 +597,6 @@ fn qml_declared_identifiers(files: &[PathBuf]) -> BTreeSet<String> {
                             .chars()
                             .take_while(|c| c.is_alphanumeric() || *c == '_')
                             .collect();
-                        // Declarator = `name`, `name =` or `name;`. Else comma
-                        // was inside initialiser (argument list, array);
-                        // declaration ended before it.
                         let after = part.get(name.len()..).unwrap_or("").trim_start();
                         if name.is_empty()
                             || !(after.is_empty()
@@ -754,7 +613,6 @@ fn qml_declared_identifiers(files: &[PathBuf]) -> BTreeSet<String> {
             let mut words = code.split_whitespace();
             match words.next() {
                 Some("property") => {
-                    // `property <type> <name>` and `property alias <name>`.
                     let _ty = words.next();
                     if let Some(name) = words.next() {
                         names.insert(name.trim_end_matches(':').to_owned());
@@ -770,8 +628,6 @@ fn qml_declared_identifiers(files: &[PathBuf]) -> BTreeSet<String> {
                             names.insert(name);
                         }
                     }
-                    // Function parameters = JS locals too: `function
-                    // zoomAt(target, viewX, viewY)`.
                     let params = code
                         .split_once('(')
                         .and_then(|(_, rest)| rest.split_once(')'))
@@ -797,20 +653,6 @@ fn qml_declared_identifiers(files: &[PathBuf]) -> BTreeSet<String> {
 
 #[test]
 fn every_role_the_delegates_use_is_exposed_by_a_model() {
-    // Delegates reference roles as bare identifiers: typo'd role renders
-    // `undefined`, no failure, silently blanks part of UI. qmllint and load
-    // test blind: role = runtime lookup.
-    //
-    // Check runs BOTH directions; each catches what other can't:
-    //
-    //   Rust side — every declared role must be referenced by some page, so
-    //   renaming `needsConsent` in article.rs fails here even though the QML
-    //   is untouched and still compiles.
-    //
-    //   QML side  — every bare camelCase word in a page must be a declared
-    //   role, a name the QML itself declares, or one of a short list of Qt
-    //   names, so mistyping `quoteDepth` at ONE of its four call sites fails
-    //   here even though the role is still referenced elsewhere.
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(|p| p.parent())
@@ -820,9 +662,6 @@ fn every_role_the_delegates_use_is_exposed_by_a_model() {
     let roles = declared_roles(&root);
     assert!(!roles.is_empty(), "found no role_names() entries");
 
-    // Scanner must see role read inside ternary, and not mistake property name
-    // for one. Both directions: scanner reporting nothing would pass by doing
-    // nothing.
     assert!(
         bare_identifiers(r#"text: visible ? styledText : """#).contains(&"styledText".to_owned()),
         "the scanner cannot see a role used in a ternary, so it guarantees nothing for one"
@@ -844,9 +683,6 @@ fn every_role_the_delegates_use_is_exposed_by_a_model() {
 
     for file in &files {
         let source = std::fs::read_to_string(file).expect("read qml");
-        // One place role named in STRING: view's section property,
-        // `section.property: searching ? "matchKind" : ""`. Typo = list
-        // silently stops grouping.
         for (lineno, line) in source.lines().enumerate() {
             let Some((_, value)) = line.trim_start().split_once("section.property:") else {
                 continue;
@@ -866,8 +702,6 @@ fn every_role_the_delegates_use_is_exposed_by_a_model() {
                 }
             }
         }
-        // Comments prose, strings text: naming role while explaining code isn't
-        // reference. Blanked, not removed: reported line numbers stay real.
         let source = strip_strings_and_comments(&source);
         for (lineno, line) in source.lines().enumerate() {
             for word in bare_identifiers(line) {

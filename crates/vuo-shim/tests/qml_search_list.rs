@@ -8,8 +8,6 @@
 //!
 //! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
 
-// Test code: panic denials guard production foreign-input paths, not test
-// assertions. `borrow_as_ptr` = Qt harness's engine pointer.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -186,7 +184,6 @@ fn repo_root() -> std::path::PathBuf {
         .to_path_buf()
 }
 
-/// One test: `QmlEngine::new()` builds `QApplication`; one per process.
 #[test]
 fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
     let mut engine = QmlEngine::new();
@@ -217,11 +214,9 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
             call!("get", QString::from($name), $nth, QString::from($property))
         };
     }
-    // Qt's Text.TextFormat.
     const PLAIN: &str = "0";
     const STYLED: &str = "4";
 
-    // ---------------------------------------------------------- searching
     assert_eq!(call!("load", QString::from(url.as_str()), true), "ok");
     assert_eq!(
         get!("pulley", 0, "visible"),
@@ -240,7 +235,6 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
     );
     assert_eq!(get!("sectionHeader", 2, "text"), "In article text (1 of 3)");
 
-    // Bold AND highlight colour: bold alone hard to see on faded read row.
     let mark = |text: &str| format!("<b><font color=\"#80c0ff\">{text}</font></b>");
     assert_eq!(get!("titleLabel", 0, "textFormat"), STYLED);
     assert_eq!(
@@ -266,8 +260,6 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
         format!("A walk by the {}.", mark("harbour"))
     );
 
-    // Feed found by name drawn as feed list draws it (name marked, unread
-    // count), opens as there.
     assert_eq!(get!("titleLabel", 2, "textFormat"), STYLED);
     assert_eq!(
         get!("titleLabel", 2, "text"),
@@ -305,7 +297,6 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
 
     assert_eq!(get!("searchField", 0, "visible"), "true");
 
-    // "Load more" under last row of group with more than shown; nowhere else.
     assert_eq!(
         get!("loadMore", 0, "visible"),
         "false",
@@ -314,7 +305,6 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
     assert_eq!(get!("loadMore", 1, "visible"), "true");
     assert_eq!(get!("loadMore", 2, "visible"), "true");
     assert_eq!(get!("loadMore", 3, "visible"), "true");
-    // Row = its item plus "Load more" when shown, nothing else: no empty band.
     assert_eq!(call!("gap", 0), "0", "no Load more, no room for one");
     assert_eq!(call!("gap", 1), get!("loadMore", 1, "height"));
     assert_ne!(call!("gap", 1), "0", "Load more takes its room");
@@ -343,7 +333,6 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
     );
     assert_eq!(call!("set", QString::from("textMatches"), 3), "ok");
 
-    // Group showing all of itself has nothing more to load.
     assert_eq!(call!("set", QString::from("textShown"), 3), "ok");
     assert_eq!(get!("sectionHeader", 2, "text"), "In article text (3)");
     assert_eq!(get!("loadMore", 3, "visible"), "false");
@@ -351,15 +340,12 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
     assert_eq!(get!("sectionHeader", 1, "text"), "Feeds (2)");
     assert_eq!(get!("loadMore", 2, "visible"), "false");
 
-    // Empty search says what is searched, nothing more.
     assert_eq!(get!("placeholder", 0, "text"), "");
     assert_eq!(
         get!("placeholder", 0, "hintText"),
         "Vuo searches the title and text of every article on this device, and the \
          names of your feeds."
     );
-    // Typed but not yet searched: list still empty search's, says so. Field
-    // text alone flashed "No articles found" until results came.
     assert_eq!(
         call!("setOnList", QString::from("searchText"), QString::from("x")),
         "ok"
@@ -394,7 +380,6 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
     );
     assert_eq!(call!("unstash"), "ok");
 
-    // -------------------------------------------------------- not searching
     assert_eq!(call!("load", QString::from(url.as_str()), false), "ok");
     assert_eq!(get!("pulley", 0, "visible"), "true");
     assert!(
@@ -412,8 +397,6 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
         get!("detailLabel", 0, "text"),
         "Harbour Gazette  \u{b7}  3 min read"
     );
-    // Search-only parts not even built outside a search: every row of every
-    // list paid for them on each fling.
     assert_eq!(get!("excerptLabel", 0, "visible"), "missing:excerptLabel#0");
     assert_eq!(get!("loadMore", 0, "visible"), "missing:loadMore#0");
     assert_eq!(get!("loadMoreLabel", 0, "text"), "missing:loadMoreLabel#0");

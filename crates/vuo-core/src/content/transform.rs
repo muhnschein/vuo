@@ -66,8 +66,6 @@ pub struct Limits {
 impl Default for Limits {
     fn default() -> Self {
         Limits {
-            // Multi-MB entry = frozen UI on phone (§9.2). 2 MB far past any
-            // honest article.
             max_input_bytes: 2 * 1024 * 1024,
             max_depth: 128,
             max_blocks: 4096,
@@ -111,7 +109,6 @@ impl TransformContext {
 /// [`Document::truncated`].
 #[must_use]
 pub fn transform(html: &str, ctx: &TransformContext) -> Document {
-    // Cap input BEFORE parsing (§9.2). Slice on char boundary: no split UTF-8.
     let (input, pre_truncated) = if html.len() > ctx.limits.max_input_bytes {
         (
             clamp_to_char_boundary(html, ctx.limits.max_input_bytes),
@@ -124,10 +121,6 @@ pub fn transform(html: &str, ctx: &TransformContext) -> Document {
     drive(input, ctx, pre_truncated).finish()
 }
 
-/// Tokenize into [`Builder`] without finishing.
-///
-/// Separate so a test can inspect builder state: §9.2 depth cap inside SKIPPED
-/// subtree has no observable output, so test checks open-element stack depth.
 fn drive(input: &str, ctx: &TransformContext, pre_truncated: Option<Truncation>) -> Builder {
     let mut builder = Builder::new(ctx.clone());
     builder.truncated = pre_truncated;
@@ -138,15 +131,11 @@ fn drive(input: &str, ctx: &TransformContext, pre_truncated: Option<Truncation>)
     let mut tok = Tokenizer::new(
         builder,
         TokenizerOpts {
-            // Parse errors uninteresting: best-effort rendering; collecting
-            // error strings from hostile input = unbounded allocation.
             exact_errors: false,
             ..TokenizerOpts::default()
         },
     );
 
-    // `feed` returns `Script(handle)` only if sink asks for scripts (never);
-    // looping to `Done` is exhaustive.
     let fed = tok.feed(&mut queue);
     debug_assert!(
         matches!(fed, TokenizerResult::Done),
@@ -157,7 +146,6 @@ fn drive(input: &str, ctx: &TransformContext, pre_truncated: Option<Truncation>)
     tok.sink
 }
 
-/// What the transform does with an element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Disposition {
     /// Drop the element and everything inside it.
@@ -203,16 +191,13 @@ enum VoidTag {
     Image,
 }
 
-/// Allowlist. Anything unnamed = [`Disposition::Flatten`].
 fn classify(name: &str) -> Disposition {
     match name {
-        // -- dropped entirely: text isn't article content ------------------
         "script" | "style" | "noscript" | "iframe" | "object" | "embed" | "applet" | "svg"
         | "math" | "template" | "form" | "button" | "input" | "select" | "option" | "textarea"
         | "canvas" | "map" | "area" | "audio" | "video" | "source" | "track" | "param" | "head"
         | "meta" | "link" | "title" | "base" => Disposition::Skip,
 
-        // -- block structure ------------------------------------------------
         "p" => Disposition::Block(BlockTag::Paragraph),
         "h1" => Disposition::Block(BlockTag::Heading(1)),
         "h2" => Disposition::Block(BlockTag::Heading(2)),
@@ -230,14 +215,12 @@ fn classify(name: &str) -> Disposition {
         "td" => Disposition::Block(BlockTag::TableCell { header: false }),
         "th" => Disposition::Block(BlockTag::TableCell { header: true }),
 
-        // Block containers with no styling that still end current paragraph.
         "div" | "section" | "article" | "aside" | "main" | "header" | "footer" | "nav"
         | "figure" | "figcaption" | "dl" | "dt" | "dd" | "address" | "fieldset" | "details"
         | "summary" | "hgroup" | "thead" | "tbody" | "tfoot" | "caption" | "colgroup" | "col" => {
             Disposition::Block(BlockTag::Paragraph)
         }
 
-        // -- inline ---------------------------------------------------------
         "b" | "strong" => Disposition::Inline(InlineTag::Bold),
         "i" | "em" | "cite" | "dfn" | "var" => Disposition::Inline(InlineTag::Italic),
         "code" | "kbd" | "samp" | "tt" => Disposition::Inline(InlineTag::Code),
@@ -246,7 +229,6 @@ fn classify(name: &str) -> Disposition {
         "sub" => Disposition::Inline(InlineTag::Subscript),
         "a" => Disposition::Inline(InlineTag::Anchor),
 
-        // -- void -----------------------------------------------------------
         "br" => Disposition::Void(VoidTag::Break),
         "hr" => Disposition::Void(VoidTag::Rule),
         "img" => Disposition::Void(VoidTag::Image),
@@ -255,15 +237,11 @@ fn classify(name: &str) -> Disposition {
     }
 }
 
-/// An element on the open-element stack.
 #[derive(Debug)]
 struct OpenElement {
     name: String,
     disposition: Disposition,
-    /// Inline style to restore when this element closes.
     saved_style: Option<SpanStyle>,
-    /// Link to restore on close. Two levels on purpose: outer `None` = element
-    /// didn't touch link, inner = restore no link.
     #[allow(clippy::option_option)]
     saved_link: Option<Option<MediaUrl>>,
 }
@@ -274,7 +252,6 @@ struct ListState {
     counter: u32,
 }
 
-/// Block kind current spans belong to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pending {
     Paragraph,
@@ -292,8 +269,6 @@ struct Builder {
     truncated: Option<Truncation>,
 
     open: Vec<OpenElement>,
-    /// Depth where `Skip` element opened. While `Some`, discard everything
-    /// until stack unwinds past it.
     skip_from: Option<usize>,
 
     spans: Vec<Span>,
@@ -304,25 +279,15 @@ struct Builder {
     quote_depth: u8,
     lists: Vec<ListState>,
 
-    /// `<pre>` nesting; text is taken verbatim while non-zero.
     pre_depth: u32,
     pre_text: String,
     pre_language: Option<String>,
 
-    /// Table accumulation. `None` when not inside a `<table>`.
     table: Option<TableBuild>,
-    /// `<table>` nesting. Only outermost close emits block: nested table
-    /// flattens into parent's cells; closing outer on inner `</table>` would
-    /// truncate it.
     table_depth: u32,
 
     text_bytes: usize,
-    /// Deepest `open` ever got. See [`drive`].
     peak_open: usize,
-    /// `text_bytes` as of last emitted block.
-    ///
-    /// Lets `push_block` tell "this block reached cap" from "already over, adds
-    /// nothing": truncate vs erase article.
     text_committed: usize,
 }
 
@@ -373,16 +338,12 @@ impl Builder {
     }
 
     fn record_truncation(&mut self, why: Truncation) {
-        // Keep first cause: explains the rest.
         if self.truncated.is_none() {
             self.truncated = Some(why);
         }
     }
 
     fn push_block(&mut self, kind: BlockKind) {
-        // Block-level element inside table (rule, image, code) would go
-        // straight to document, BEFORE its table (table emits on close). Fold
-        // its text into current cell; drop rest.
         if self.table.is_some() {
             let text = RenderBlock::new(kind).plain_text();
             if !text.trim().is_empty() {
@@ -406,9 +367,6 @@ impl Builder {
         }
         if self.text_bytes >= self.ctx.limits.max_text_bytes {
             self.record_truncation(Truncation::TooMuchText);
-            // DROP block only when it adds no text. Block reaching cap still
-            // emitted: `push_text` already clamped its text. Else single long
-            // `<p>` article renders zero blocks (blank screen).
             if self.text_bytes == self.text_committed {
                 return;
             }
@@ -418,18 +376,14 @@ impl Builder {
             .push(RenderBlock::quoted(kind, self.quote_depth));
     }
 
-    /// Emit accumulated inline text as pending block kind.
     fn flush(&mut self) {
         let spans = std::mem::take(&mut self.spans);
         let spans = trim_spans(spans);
         if spans.is_empty() {
-            // Reset pending even when empty: stray `</h2>` can't leak heading
-            // level onto next paragraph.
             self.pending = self.default_pending();
             return;
         }
 
-        // Inside table cell: text belongs to cell, not document body.
         if let Some(table) = self.table.as_mut() {
             if let Some(row) = table.current_row.as_mut() {
                 if let Some(cell) = row.last_mut() {
@@ -438,8 +392,6 @@ impl Builder {
                     return;
                 }
             }
-            // Text in `<table>` outside any cell is stray: drop, don't invent
-            // cell.
             self.pending = self.default_pending();
             return;
         }
@@ -462,12 +414,10 @@ impl Builder {
         self.pending = self.default_pending();
     }
 
-    /// What fresh block should be, given enclosing structure.
     fn default_pending(&self) -> Pending {
         if self.lists.is_empty() {
             Pending::Paragraph
         } else {
-            // Continuation text in list item stays part of item.
             match self.lists.last() {
                 Some(list) => Pending::ListItem {
                     ordered: list.ordered,
@@ -507,16 +457,10 @@ impl Builder {
             return;
         }
 
-        // Outside `<pre>`: collapse whitespace runs; feed markup full of
-        // meaningless newlines and indentation.
         let collapsed = collapse_whitespace(text);
         if collapsed.is_empty() {
             return;
         }
-        // Collapse across token boundaries: html5ever splits character data
-        // anywhere ("a\n\n  \tb" as several tokens); per-chunk collapse renders
-        // "a   b". Drop leading space when text so far ends in one, or no text
-        // yet (block mustn't start with space).
         let trailing_space = match self.spans.last() {
             Some(prev) => prev.text.ends_with(' '),
             None => true,
@@ -542,8 +486,6 @@ impl Builder {
         let taken = clamp_to_char_boundary(&collapsed, budget).to_owned();
         self.text_bytes = self.text_bytes.saturating_add(taken.len());
 
-        // Merge into previous span when styling identical: short span list for
-        // text split by ignored tags.
         match self.spans.last_mut() {
             Some(prev) if prev.style == self.style && prev.link == self.link => {
                 prev.text.push_str(&taken);
@@ -573,13 +515,8 @@ impl Builder {
     fn start_tag(&mut self, tag: &Tag) -> TokenSinkResult<()> {
         let name = tag.name.as_ref().to_ascii_lowercase();
         let disposition = classify(&name);
-        // Element that never has children or end tag.
         let childless = is_void(&name) || tag.self_closing;
 
-        // Already discarding subtree: track stack to know when to stop, nothing
-        // else. Depth cap applies here too: else skipped subtree grows stack
-        // unbounded and unmatched end tags (stack scan) go quadratic (320 KB
-        // took 23 s, well inside 2 MiB cap). §9.2 caps prevent that.
         if self.skip_from.is_some() {
             if !childless && self.open.len() < self.ctx.limits.max_depth {
                 self.peak_open = self.peak_open.max(self.open.len().saturating_add(1));
@@ -593,16 +530,8 @@ impl Builder {
             return TokenSinkResult::Continue;
         }
 
-        // Skip elements BEFORE structural depth cap; order load-bearing. Cap
-        // first: `<script>` past cap returns without skip mode, tokenizer never
-        // enters raw-text, script body renders as text (`alert('pwned')`).
-        // Allowlist breach (§9.2).
         if matches!(disposition, Disposition::Skip) {
             self.flush();
-            // Childless skip element (`<meta>`, `<link>`, `<input>`, `<embed>`,
-            // `<source>`, `<track>`, `<param>`, `<area>`, self-closing like
-            // `<svg/>`) never gets end tag. Skip mode for one would never
-            // clear, discarding rest of article.
             if childless {
                 return TokenSinkResult::Continue;
             }
@@ -618,8 +547,6 @@ impl Builder {
             return raw;
         }
 
-        // Structural depth cap (§9.2). Past it, open no structure; text flows
-        // into enclosing block. Recorded so UI says article not shown in full.
         if self.open.len() >= self.ctx.limits.max_depth {
             self.record_truncation(Truncation::TooDeep);
             return TokenSinkResult::Continue;
@@ -647,8 +574,6 @@ impl Builder {
                     InlineTag::Subscript => self.style.subscript = true,
                     InlineTag::Anchor => {
                         saved_link = Some(self.link.clone());
-                        // §9.2: only http(s) becomes rendered link. Unparseable
-                        // or dangerous href → plain text, never tappable link.
                         self.link =
                             non_empty_attr(tag, "href").and_then(|href| self.resolve(&href));
                     }
@@ -666,7 +591,6 @@ impl Builder {
                 saved_link,
             });
         } else if let Some(style) = saved_style {
-            // Self-closing inline element styles nothing.
             self.style = style;
             if let Some(link) = saved_link {
                 self.link = link;
@@ -700,8 +624,6 @@ impl Builder {
                         list.counter = list.counter.saturating_add(1);
                         (list.ordered, list.ordered.then_some(list.counter))
                     }
-                    // `<li>` without list: render as bullet, don't drop user's
-                    // text.
                     None => (false, None),
                 };
                 self.pending = Pending::ListItem {
@@ -727,9 +649,6 @@ impl Builder {
             }
             BlockTag::Table => {
                 self.flush();
-                // Nested tables flatten into enclosing one: real nesting
-                // reintroduces unbounded depth; Qt 5.6 has no table rendering
-                // to nest into anyway.
                 self.table_depth = self.table_depth.saturating_add(1);
                 if self.table.is_none() {
                     self.table = Some(TableBuild::default());
@@ -803,8 +722,6 @@ impl Builder {
                 let Some(src) = non_empty_attr(tag, "src").and_then(|s| self.resolve(&s)) else {
                     return;
                 };
-                // §9.3: decided here, before URL reaches UI: QML `Image`
-                // binding to `src` can't contact third-party host.
                 let (src, fetch) = match self.ctx.media.decide(&src) {
                     MediaDecision::Fetch(src) => (src, MediaFetch::Allowed),
                     MediaDecision::NeedsConsent(src) => (src, MediaFetch::NeedsConsent),
@@ -819,21 +736,15 @@ impl Builder {
                     title,
                     fetch,
                     intrinsic: intrinsic_size(tag),
-                    // Read before anything touches it: `flush` above ends text
-                    // block but leaves open `<a>` in force, as `<a><img></a>`
-                    // needs.
                     link: self.link.clone(),
                 });
             }
         }
     }
 
-    /// Resolve attribute value into validated `http(s)` URL.
     fn resolve(&self, raw: &str) -> Option<MediaUrl> {
         match &self.ctx.base_url {
             Some(base) => MediaUrl::parse_relative(raw, base),
-            // No base URL: relative ref unresolvable; guessing origin worse
-            // than dropping.
             None => MediaUrl::parse(raw),
         }
     }
@@ -841,13 +752,10 @@ impl Builder {
     fn end_tag(&mut self, tag: &Tag) {
         let name = tag.name.as_ref().to_ascii_lowercase();
 
-        // Find matching open element, innermost first. Ignore unmatched end
-        // tags, don't unwind whole stack: feed HTML full of stray `</div>`s.
         let Some(index) = self.open.iter().rposition(|el| el.name == name) else {
             return;
         };
 
-        // Close innermost open element down to match.
         while self.open.len() > index {
             let Some(element) = self.open.pop() else {
                 break;
@@ -863,7 +771,6 @@ impl Builder {
 
     fn close_element(&mut self, element: &OpenElement) {
         if self.skip_from.is_some() {
-            // Restore nothing: skipped subtree applied no styling.
             return;
         }
 
@@ -899,25 +806,18 @@ impl Builder {
                             text: owned,
                         });
                     }
-                    // Inline spans before `<pre>` flushed on open; discard
-                    // stray ones.
                     self.spans.clear();
                 }
             }
             Disposition::Block(BlockTag::Table) => {
                 self.flush();
                 self.table_depth = self.table_depth.saturating_sub(1);
-                // Only outermost `</table>` emits block; inner one would
-                // truncate outer table.
                 if self.table_depth == 0 {
                     self.close_table();
                 }
             }
             Disposition::Block(BlockTag::TableRow) => {
                 self.flush();
-                // Cap on BOTH row-commit paths: here (`</tr>`) and
-                // `start_block` flushing previous row on new `<tr>`. Else
-                // well-formed markup unbounded.
                 let max_rows = self.ctx.limits.max_table_rows;
                 let mut hit_cap = false;
                 if let Some(table) = self.table.as_mut() {
@@ -948,8 +848,6 @@ impl TokenSink for Builder {
     type Handle = ();
 
     fn process_token(&mut self, token: Token, _line: u64) -> TokenSinkResult<()> {
-        // Stop work once every cap spent; tokenizer still drains, nothing
-        // allocated.
         if self.at_capacity() && self.truncated.is_some() {
             return TokenSinkResult::Continue;
         }
@@ -960,8 +858,6 @@ impl TokenSink for Builder {
                 TagKind::EndTag => self.end_tag(&tag),
             },
             Token::CharacterTokens(text) => self.push_text(&text),
-            // Comments, doctypes, parse errors, stray NULs: nothing reader
-            // wants.
             Token::CommentToken(_)
             | Token::DoctypeToken(_)
             | Token::NullCharacterToken
@@ -972,8 +868,6 @@ impl TokenSink for Builder {
     }
 }
 
-/// Ask tokenizer to treat element contents as text, so `<script>if (a<b)
-/// {}</script>` can't yield spurious `<b>` start tag.
 fn raw_text_kind(name: &str) -> TokenSinkResult<()> {
     match name {
         "script" => TokenSinkResult::RawData(RawKind::ScriptData),
@@ -982,10 +876,6 @@ fn raw_text_kind(name: &str) -> TokenSinkResult<()> {
     }
 }
 
-/// Branch match above already excluded.
-///
-/// `unreachable!()` would panic; §9.5 forbids reachable panics here. Same
-/// meaning, no panic.
 fn unreachable_disposition() {}
 
 fn is_void(name: &str) -> bool {
@@ -1008,14 +898,6 @@ fn is_void(name: &str) -> bool {
     )
 }
 
-/// `<img>` tag's own `width` and `height`, when both usable.
-///
-/// Plain integer pixel count only: percentage, `calc()`, unit suffix, zero say
-/// nothing about ratio; both needed.
-///
-/// Capped hard: foreign input shaping a rectangle; 4-billion-pixel claim
-/// mustn't become huge reserved space or overflowing division. Cap far above
-/// real images, far below harm.
 fn intrinsic_size(tag: &Tag) -> Option<(u32, u32)> {
     const MAX_DIMENSION: u32 = 20_000;
     let dimension = |name: &str| -> Option<u32> {
@@ -1035,15 +917,10 @@ fn attr(tag: &Tag, wanted: &str) -> Option<String> {
         .map(|a| a.value.to_string())
 }
 
-/// Present-but-empty attribute = absent.
-///
-/// Feeds contain valueless attributes (`<a href>`). Empty `href` resolves to
-/// article itself: link back to current page, worse than no link.
 fn non_empty_attr(tag: &Tag, wanted: &str) -> Option<String> {
     attr(tag, wanted).filter(|v| !v.trim().is_empty())
 }
 
-/// Extract a language hint from `<pre class="language-rust">` / `highlight-rust`.
 fn class_language(tag: &Tag) -> Option<String> {
     let class = attr(tag, "class")?;
     class.split_whitespace().find_map(|c| {
@@ -1059,7 +936,6 @@ fn class_language(tag: &Tag) -> Option<String> {
     })
 }
 
-/// Collapse ASCII whitespace runs to one space.
 fn collapse_whitespace(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_space = false;
@@ -1077,12 +953,10 @@ fn collapse_whitespace(text: &str) -> String {
     out
 }
 
-/// Truncate to ≤ `budget` bytes without splitting a char.
 fn clamp_to_char_boundary(text: &str, budget: usize) -> &str {
     if text.len() <= budget {
         return text;
     }
-    // Char ≤ 4 bytes: boundary ≤ 3 back.
     let cut = (0..=budget)
         .rev()
         .find(|&i| text.is_char_boundary(i))
@@ -1090,8 +964,6 @@ fn clamp_to_char_boundary(text: &str, budget: usize) -> &str {
     text.get(..cut).unwrap_or("")
 }
 
-/// Trim leading/trailing whitespace across span run, remove emptied spans: no
-/// stray padding.
 fn trim_spans(mut spans: Vec<Span>) -> Vec<Span> {
     while let Some(first) = spans.first_mut() {
         let trimmed = first.text.trim_start();
@@ -1127,8 +999,6 @@ mod tests {
         Url::parse("https://miniflux.example/").unwrap()
     }
 
-    /// Context rendering third-party images, so *structure* tests don't also
-    /// test media policy.
     fn lenient_ctx() -> TransformContext {
         TransformContext {
             base_url: Some(Url::parse("https://blog.example/post/").unwrap()),
@@ -1161,8 +1031,6 @@ mod tests {
             .join("\n")
     }
 
-    // ---------------------------------------------------------------- basics
-
     #[test]
     fn paragraphs_and_headings() {
         let doc = transform("<h2>Title</h2><p>Hello <b>world</b>.</p>", &lenient_ctx());
@@ -1177,7 +1045,6 @@ mod tests {
     #[test]
     fn entities_are_decoded_once() {
         let doc = transform("<p>a &amp; b &lt;tag&gt; &#8212; end</p>", &lenient_ctx());
-        // Tokenizer decodes references; transform mustn't decode again.
         assert_eq!(text_of(&doc), "a & b <tag> \u{2014} end");
     }
 
@@ -1273,8 +1140,6 @@ mod tests {
         assert_eq!(body, vec!["a".to_owned(), "b".to_owned()]);
     }
 
-    // ------------------------------------------------------- §9.2 allowlist
-
     #[test]
     fn script_and_style_contents_never_appear() {
         let doc = transform(
@@ -1290,8 +1155,6 @@ mod tests {
 
     #[test]
     fn a_less_than_inside_script_cannot_forge_a_tag() {
-        // Without RawData handling tokenizer reads `<b>` from script body;
-        // following text renders bold.
         let doc = transform("<script>if (a<b) {}</script><p>plain</p>", &lenient_ctx());
         let BlockKind::Paragraph { spans } = doc.blocks.first().map(|b| &b.kind).unwrap() else {
             panic!("expected a paragraph")
@@ -1328,7 +1191,6 @@ mod tests {
                 spans.iter().all(|s| s.link.is_none()),
                 "{href} survived as a tappable link"
             );
-            // Text kept: dropping loses readable content.
             assert_eq!(Span::render_plain_text(spans), "click me");
         }
     }
@@ -1348,11 +1210,6 @@ mod tests {
         );
     }
 
-    /// §the `<img>` tag's own dimensions, carried for layout.
-    ///
-    /// Device: article content jumped while scrolling; UI can't reserve room
-    /// for unknown image. Ratio advisory (shapes rectangle, bounds nothing):
-    /// either trustworthy-looking or absent, never half-parsed.
     #[test]
     fn an_images_own_dimensions_are_carried_when_they_are_usable() {
         let intrinsic_of = |html: &str| -> Option<(u32, u32)> {
@@ -1371,23 +1228,19 @@ mod tests {
             Some((800, 600))
         );
 
-        // Anything not a whole-pixel ratio is no hint, mustn't become wrong
-        // one.
         for html in [
-            r#"<img src="/a.png" width="800">"#,  // height missing
-            r#"<img src="/a.png" height="600">"#, // width missing
-            r#"<img src="/a.png" width="100%" height="50%">"#, // percentages
-            r#"<img src="/a.png" width="800px" height="600px">"#, // units
-            r#"<img src="/a.png" width="0" height="600">"#, // a zero ratio
-            r#"<img src="/a.png" width="-800" height="600">"#, // negative
-            r#"<img src="/a.png" width="abc" height="600">"#, // not a number
-            r#"<img src="/a.png">"#,              // nothing at all
+            r#"<img src="/a.png" width="800">"#,
+            r#"<img src="/a.png" height="600">"#,
+            r#"<img src="/a.png" width="100%" height="50%">"#,
+            r#"<img src="/a.png" width="800px" height="600px">"#,
+            r#"<img src="/a.png" width="0" height="600">"#,
+            r#"<img src="/a.png" width="-800" height="600">"#,
+            r#"<img src="/a.png" width="abc" height="600">"#,
+            r#"<img src="/a.png">"#,
         ] {
             assert_eq!(intrinsic_of(html), None, "{html}");
         }
 
-        // Foreign input: any claimed size; reserved rectangle mustn't follow it
-        // anywhere absurd.
         assert_eq!(
             intrinsic_of(r#"<img src="/a.png" width="4294967295" height="4294967295">"#),
             None,
@@ -1400,10 +1253,6 @@ mod tests {
         );
     }
 
-    /// §an image inside a link carries the link, and only that one.
-    ///
-    /// Article view zooms image on tap, unless feed made it a link (tap = "go
-    /// there"). Block is only place UI learns which.
     #[test]
     fn an_image_knows_the_link_it_sits_in() {
         let link_of = |html: &str| -> Option<String> {
@@ -1422,19 +1271,15 @@ mod tests {
             link_of(r#"<p><a href="https://site.example/full"><img src="/a.png"></a></p>"#),
             Some("https://site.example/full".to_owned())
         );
-        // Relative, resolved like any other link.
         assert_eq!(
             link_of(r#"<a href="../big.png"><img src="/a.png"></a>"#),
             Some("https://blog.example/big.png".to_owned())
         );
-        // Not linked at all.
         assert_eq!(link_of(r#"<p><img src="/a.png"></p>"#), None);
-        // Link that CLOSED before image doesn't leak onto it.
         assert_eq!(
             link_of(r#"<p><a href="https://site.example/">x</a> <img src="/a.png"></p>"#),
             None
         );
-        // §9.2: never-a-link scheme isn't one here either.
         assert_eq!(
             link_of(r#"<a href="javascript:alert(1)"><img src="/a.png"></a>"#),
             None
@@ -1454,8 +1299,6 @@ mod tests {
             "a data: URI became an image"
         );
     }
-
-    // --------------------------------------------------------- §9.3 privacy
 
     #[test]
     fn third_party_images_are_not_fetched_under_the_strict_policy() {
@@ -1479,12 +1322,8 @@ mod tests {
         );
     }
 
-    // ------------------------------------------------------------ §9.2 caps
-
     #[test]
     fn deeply_nested_markup_does_not_overflow_the_stack() {
-        // Case tokenizer-not-DOM exists for: RcDom of this input overflows
-        // stack on *drop*.
         let depth = 50_000;
         let html = format!("{}deep{}", "<div>".repeat(depth), "</div>".repeat(depth));
         let doc = transform(&html, &lenient_ctx());
@@ -1492,8 +1331,6 @@ mod tests {
             text_of(&doc).contains("deep"),
             "content lost under deep nesting"
         );
-        // And structural cap fired. Else test only says "didn't crash", which
-        // design guarantees anyway; depth cap could vanish green.
         assert_eq!(
             doc.truncated,
             Some(Truncation::TooDeep),
@@ -1503,7 +1340,6 @@ mod tests {
 
     #[test]
     fn deeply_nested_unclosed_markup_is_also_survivable() {
-        // No closing tags: open-element stack never unwinds.
         let html = format!("{}tail", "<div><span><em>".repeat(20_000));
         let doc = transform(&html, &lenient_ctx());
         assert!(text_of(&doc).contains("tail"));
@@ -1546,8 +1382,6 @@ mod tests {
 
     #[test]
     fn one_oversized_paragraph_is_truncated_not_erased() {
-        // Regression: block REACHING text cap must be emitted. Single long
-        // `<p>` article must truncate, not render zero blocks.
         let ctx = TransformContext {
             limits: Limits {
                 max_text_bytes: 512,
@@ -1582,8 +1416,6 @@ mod tests {
             },
             ..lenient_ctx()
         };
-        // MANY SMALL paragraphs, not one huge: single 50 KB paragraph gets
-        // dropped whole, rendered text "" passes `<= 600` with or without cap.
         let html = "<p>abcd abcd abcd abcd</p>".repeat(500);
         let doc = transform(&html, &ctx);
         let text = text_of(&doc);
@@ -1635,12 +1467,8 @@ mod tests {
         }));
     }
 
-    // ------------------------------------------------------ malformed input
-
     #[test]
     fn malformed_markup_does_not_panic() {
-        // §9.5: malformed response = handled error, not crash. Fuzz targets
-        // generalise; these are real-feed shapes.
         let cases = [
             "",
             "<",
@@ -1663,18 +1491,12 @@ mod tests {
         ];
         for html in cases {
             let doc = transform(html, &lenient_ctx());
-            // Contract: it returns. Cheap assert so call isn't optimised away.
             let _ = doc.blocks.len();
         }
     }
 
     #[test]
     fn tables_are_bounded_like_everything_else() {
-        // Table = SINGLE block; `max_blocks` doesn't bound it (half a million
-        // empty `<td>`s: 80 MB, one block, no truncation).
-        //
-        // Both commit paths need cap: `</tr>` and next `<tr>`. Well-formed
-        // markup is real feed shape.
         let limits = Limits::default();
 
         let tall = format!("<table>{}</table>", "<tr><td>x</td></tr>".repeat(50_000));
@@ -1700,9 +1522,6 @@ mod tests {
 
     #[test]
     fn a_childless_skip_element_does_not_truncate_the_article() {
-        // Regression: `<meta>`, `<input>`, `<embed>` etc. are skip-listed AND
-        // void; skip mode for them never cleared, discarding everything after.
-        // `<input>` common in feeds.
         for tag in [
             "<meta>",
             "<link>",
@@ -1728,9 +1547,6 @@ mod tests {
 
     #[test]
     fn skipped_content_does_not_leak_past_the_depth_cap() {
-        // Regression: depth cap before skip handling let `<script>` past cap
-        // skip raw-text mode; body rendered as text (`alert('pwned')`).
-        // Allowlist breach.
         let depth = Limits::default().max_depth + 2;
         let html = format!(
             "{}<script>alert('pwned')</script><style>body{{display:none}}</style>{}",
@@ -1750,7 +1566,6 @@ mod tests {
 
     #[test]
     fn stray_end_tags_do_not_destroy_structure() {
-        // Stray `</div>` mustn't unwind whole open-element stack.
         let doc = transform("<p>a</div> b</p>", &lenient_ctx());
         assert_eq!(text_of(&doc), "a b");
     }
@@ -1814,14 +1629,6 @@ mod resource_exhaustion_tests {
 
     #[test]
     fn the_depth_cap_holds_through_a_skipped_subtree() {
-        // Skipped subtree (`<svg>`, `<script>`, …) counts against depth cap
-        // too: else stack unbounded, each unmatched end tag scans all of it
-        // (quadratic). Checked on stack size, not wall clock: timing flakes
-        // under load, stack size doesn't.
-        //
-        // `assert!(doc.blocks.is_empty())` alone says nothing: all inside
-        // skipped `<svg>`, no text, zero blocks either way. Observe stack
-        // itself.
         let limits = Limits {
             max_depth: 8,
             ..Limits::default()

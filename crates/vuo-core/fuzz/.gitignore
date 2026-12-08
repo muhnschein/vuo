@@ -1,6 +1,4 @@
 target/
-# WORKING corpus, grows without bound. Committed starting points in seeds/,
-# copied by scripts/fuzz-seed.sh.
 corpus/
 artifacts/
 coverage/

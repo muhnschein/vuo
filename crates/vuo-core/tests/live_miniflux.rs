@@ -23,8 +23,6 @@
 //! Not re-testing Vuo logic (mock suite covers it). Testing **assumptions Vuo
 //! makes about Miniflux**; each names assumption it protects.
 
-// Test code: see note in vuo-core's lib.rs. unwrap/panic denials guard
-// production foreign-input paths, not test assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -37,11 +35,6 @@ use vuo_core::api::{EntriesQuery, EntryMutation, MinifluxClient, Transport, Tran
 use vuo_core::model::{EntryId, EntryStatus};
 use vuo_core::redact::ApiToken;
 
-/// Client for the instance `VUO_LIVE_BASE_URL` names.
-///
-/// Panics without it, never returns early: these run only when asked for
-/// (feature plus `--ignored`), and early `return` = PASS. `make live-test`
-/// passing having contacted nothing = silent skip module doc forbids.
 fn live_client() -> MinifluxClient {
     let base = std::env::var("VUO_LIVE_BASE_URL")
         .expect("the live tests need VUO_LIVE_BASE_URL and VUO_LIVE_TOKEN");
@@ -53,11 +46,6 @@ fn live_client() -> MinifluxClient {
     MinifluxClient::new(transport)
 }
 
-/// Fail, don't return, when instance can't exercise contract.
-///
-/// Early `return` = PASS. Weekly CI job imports OPML and runs before Miniflux's
-/// poller fetched anything: too few entries. Returning would report green with
-/// nothing asserted.
 macro_rules! require_entries {
     ($have:expr, $need:expr, $what:literal) => {
         assert!(
@@ -71,11 +59,6 @@ macro_rules! require_entries {
     };
 }
 
-/// Id and status of the entry a mutating test owns.
-///
-/// Tests run in parallel against ONE instance: two writing the same entry race
-/// (one's restore lands between other's set and read-back). Each mutating test
-/// takes its own slot in the id-ordered listing.
 async fn own_entry(client: &MinifluxClient, slot: usize, what: &str) -> (EntryId, String) {
     let (page, _) = client
         .entries(&EntriesQuery::keyset(u32::try_from(slot + 1).unwrap()))
@@ -92,24 +75,18 @@ async fn own_entry(client: &MinifluxClient, slot: usize, what: &str) -> (EntryId
     (EntryId(entry.id), entry.status.clone())
 }
 
-/// Slots [`own_entry`] hands out, one per mutating test.
 const SLOT_BULK_UPDATES: usize = 0;
 const SLOT_CHANGED_AT: usize = 1;
 
 #[tokio::test]
 #[ignore = "needs a real Miniflux instance"]
 async fn the_server_reports_a_version_we_can_parse() {
-    // Vuo gates request construction on this. Unparseable version → oldest
-    // supported behaviour: safe, wasteful.
     let client = live_client();
     let version = client.version().await.expect("version");
     eprintln!(
         "server version: {} (parsed {}.{}.{})",
         version.raw, version.major, version.minor, version.patch
     );
-    // Write floor, not just "2.x": below 2.3.2 Vuo refuses entry-state writes
-    // (`ServerVersion::supports_entry_state_writes`); older instance mirrors
-    // but never syncs user actions.
     assert!(
         version.supports_entry_state_writes(),
         "Vuo needs Miniflux 2.3.2+; this instance says {}",
@@ -120,9 +97,6 @@ async fn the_server_reports_a_version_we_can_parse() {
 #[tokio::test]
 #[ignore = "needs a real Miniflux instance"]
 async fn keyset_pagination_returns_strictly_increasing_ids() {
-    // ASSUMPTION: order=id&direction=asc&after_entry_id=N = true keyset cursor,
-    // no ties. Gap-free pull rests on it. Future sort change fails here, not
-    // via users reporting missing articles.
     let client = live_client();
 
     let (first, _) = client
@@ -155,8 +129,6 @@ async fn keyset_pagination_returns_strictly_increasing_ids() {
 #[tokio::test]
 #[ignore = "needs a real Miniflux instance"]
 async fn bulk_status_updates_are_absolute_and_idempotent() {
-    // ASSUMPTION whole outbox design rests on: PUT /v1/entries sets absolute
-    // value; replay = no-op, not toggle.
     let client = live_client();
 
     let (id, status) = own_entry(
@@ -171,7 +143,6 @@ async fn bulk_status_updates_are_absolute_and_idempotent() {
         EntryStatus::Unread
     };
 
-    // Same absolute value twice.
     client
         .update_entries(&[id], EntryMutation::Status(EntryStatus::Read))
         .await
@@ -189,11 +160,6 @@ async fn bulk_status_updates_are_absolute_and_idempotent() {
         "PUT /v1/entries is not idempotent -- the outbox design is invalid"
     );
 
-    // Same for starred (server's other endpoints toggle it). `starred` field of
-    // `PUT /v1/entries` only from 2.3.2; below, body 400s ("invalid entry
-    // status") and outbox would drop intent as malformed. Client refuses below
-    // floor before sending (`outbox_reconciliation` holds that); this holds
-    // absolute-set semantics refusal preserves.
     client
         .update_entries(&[id], EntryMutation::Starred(true))
         .await
@@ -210,7 +176,6 @@ async fn bulk_status_updates_are_absolute_and_idempotent() {
         "the starred field toggled on replay -- absolute-set semantics are gone"
     );
 
-    // Leave instance as found.
     client
         .update_entries(&[id], EntryMutation::Starred(false))
         .await
@@ -224,8 +189,6 @@ async fn bulk_status_updates_are_absolute_and_idempotent() {
 #[tokio::test]
 #[ignore = "needs a real Miniflux instance"]
 async fn an_empty_id_list_is_refused_locally_not_sent() {
-    // Server answers 400. Vuo refuses first: retry classifier never sees
-    // self-inflicted client error.
     let client = live_client();
     let err = client
         .update_entries(&[], EntryMutation::Status(EntryStatus::Read))
@@ -240,13 +203,6 @@ async fn an_empty_id_list_is_refused_locally_not_sent() {
 #[tokio::test]
 #[ignore = "needs a real Miniflux instance"]
 async fn changed_after_is_bumped_by_our_own_writes() {
-    // ASSUMPTION behind pull's echo handling: mutation bumps changed_at, Vuo
-    // sees own writes return. Sync applies them as no-ops; this pins echo as
-    // real and expected.
-    //
-    // Already-read entry → write is no-op, no sane server bumps timestamp. So
-    // set precondition first, then assert; test accepting either answer =
-    // server liveness check, not contract.
     let client = live_client();
     let (id, _) = own_entry(
         &client,
@@ -255,7 +211,6 @@ async fn changed_after_is_bumped_by_our_own_writes() {
     )
     .await;
 
-    // Force opposite status: mutation below is real change.
     client
         .update_entries(&[id], EntryMutation::Status(EntryStatus::Unread))
         .await
@@ -290,8 +245,6 @@ async fn changed_after_is_bumped_by_our_own_writes() {
 #[tokio::test]
 #[ignore = "needs a real Miniflux instance"]
 async fn the_entry_ids_endpoint_matches_its_declared_total() {
-    // Reconcile aborts on mismatch, doesn't delete; checks happy path reachable
-    // on quiet instance.
     let client = live_client();
     let version = client.version().await.expect("version");
     assert!(
@@ -300,9 +253,6 @@ async fn the_entry_ids_endpoint_matches_its_declared_total() {
          instance says {}",
         version.raw
     );
-    // Claim reconcile's deletion guard rests on: `entry_ids.len()` matches
-    // `total`. Server declaring 999 and returning one id = torn listing guard
-    // aborts on. Test named for match checks match.
     const LIMIT: u32 = 1000;
     let ids = client
         .entry_ids(&EntriesQuery::default().with_limit(LIMIT), 0)
@@ -317,7 +267,6 @@ async fn the_entry_ids_endpoint_matches_its_declared_total() {
             "one page holds the whole listing, so the ids must match the declared total"
         );
     } else {
-        // Page through, check union: what reconcile does.
         let mut collected: Vec<i64> = ids.entry_ids.clone();
         let mut offset: u32 = LIMIT;
         while (collected.len() as i64) < ids.total {
