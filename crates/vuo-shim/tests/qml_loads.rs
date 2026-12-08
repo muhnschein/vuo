@@ -39,17 +39,22 @@ use qmetaobject::{CompilationMode, ComponentStatus, QString, QUrl, QmlComponent,
 /// Set on re-executed child, naming the one file to load.
 const CHILD_VAR: &str = "VUO_QML_LOAD_ONE";
 
-/// What child prints once file instantiated; parent reads this INSTEAD OF exit
-/// code.
-///
-/// Different claims. Qt reads images on own thread; `exit` mid-read runs Qt
-/// static destructors under it: "`QMutex`: destroying locked mutex", then
-/// crash, after real work finished. That crash says nothing about QML, but as
-/// exit code looks like failed load (seen on CI runners with second `Image` in
-/// TextArt.qml, never locally). Child announces success when it has it;
-/// teardown not test's business. Crash BEFORE this line still fails (case worth
-/// catching).
+/// What child prints once file instantiated and Qt torn down; parent reads
+/// this, not exit code (Qt warnings never set one).
 const INSTANTIATED: &str = "VUO-QML-INSTANTIATED";
+
+/// Names of this process's running threads.
+///
+/// Qt names its own (`QQmlThread`, `QQuickPixmapRea`…). One alive at `exit`
+/// runs under Qt static destructors: image reader in `QFactoryLoader` crashes;
+/// under `ASan` crash report and exit-time leak check deadlock, child hangs.
+fn thread_names() -> Vec<String> {
+    std::fs::read_dir("/proc/self/task")
+        .expect("/proc/self/task")
+        .filter_map(|t| std::fs::read_to_string(t.ok()?.path().join("comm")).ok())
+        .map(|name| name.trim_end().to_string())
+        .collect()
+}
 
 /// Qt diagnostics meaning binding didn't do what source says.
 ///
@@ -77,6 +82,8 @@ fn repo_root() -> std::path::PathBuf {
 /// Load and INSTANTIATE one file, exit. Child only.
 fn load_one_and_exit(path: &str) -> ! {
     let root = repo_root();
+    // libtest's threads predate Qt; only Qt's must be gone at exit.
+    let before = thread_names();
     vuo_shim::register_qml_types();
 
     let mut engine = QmlEngine::new();
@@ -89,11 +96,9 @@ fn load_one_and_exit(path: &str) -> ! {
         root.join("qml").to_string_lossy().to_string(),
     ));
 
+    let url = QUrl::from(QString::from(format!("file://{path}")));
     let mut component = QmlComponent::new(&engine);
-    component.load_url(
-        QUrl::from(QString::from(format!("file://{path}"))),
-        CompilationMode::PreferSynchronous,
-    );
+    component.load_url(url.clone(), CompilationMode::PreferSynchronous);
     if component.status() == ComponentStatus::Error {
         // Re-load through engine only so Qt prints diagnostics; binding doesn't
         // expose `QQmlComponent::errors()`.
@@ -101,11 +106,31 @@ fn load_one_and_exit(path: &str) -> ! {
         engine.load_file(QString::from(path));
         std::process::exit(2);
     }
-    // Child's point: evaluate every binding.
-    let _ = component.create();
-    // Newline flushes (Rust stdout line-buffered): reaches pipe before
-    // teardown. Stdout on purpose: parent reads child's stdout for it; Qt
-    // writes stderr.
+    drop(component);
+    // Child's point: evaluate every binding. Through engine, not
+    // `component.create()`: engine owns root object, deletes it on drop.
+    engine.load_url(url);
+    // Drop deletes root object, then engine with its threads (joined), then
+    // `QGuiApplication`.
+    drop(engine);
+    // `QThread::wait` returns once `run()` done; OS thread exits just after
+    // (slower under ASan). Wait for that, bounded.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let left = loop {
+        let left: Vec<String> = thread_names()
+            .into_iter()
+            .filter(|name| !before.contains(name))
+            .collect();
+        if left.is_empty() || std::time::Instant::now() > deadline {
+            break left;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    if !left.is_empty() {
+        eprintln!("THREADS-LEFT after engine teardown: {left:?}");
+        std::process::exit(3);
+    }
+    // Stdout on purpose: parent reads child's stdout for it; Qt writes stderr.
     #[allow(clippy::print_stdout)]
     {
         println!("{INSTANTIATED}");
@@ -152,7 +177,9 @@ fn every_qml_file_compiles_and_instantiates_against_the_silica_stubs() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         if !stdout.contains(INSTANTIATED) {
             eprintln!("--- QML errors in {relative} ---\n{stderr}");
-            failures.push(format!("{relative}: failed to compile or instantiate"));
+            failures.push(format!(
+                "{relative}: failed to compile, instantiate or tear down"
+            ));
             continue;
         }
         for line in stderr.lines() {
