@@ -64,8 +64,9 @@ jobs:
       - run: cargo +stable clippy --locked --workspace --all-targets -- -D warnings
 
   # scripts/leak-check.sh: every test under ASan + LSan. Red = leak (log ends in
-  # LeakSanitizer report with allocation stack) or test asserting on clock ASan
-  # slowed. Script says how to run one test alone.
+  # LeakSanitizer report with allocation stack), test asserting on clock ASan
+  # slowed, or hung test (`leak-check: HANG` plus its stacks). Script says how
+  # to run one test alone.
   leak-check:
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -75,11 +76,12 @@ jobs:
           persist-credentials: false
       # Same packages as ci.yml (same tests), plus llvm for llvm-symbolizer:
       # scripts/lsan.supp matches by function name, needs symbolized report.
-      - name: Install Qt and llvm
+      # gdb: leak-check.sh's hang watchdog prints a hung test's stacks.
+      - name: Install Qt, llvm and gdb
         run: >-
           scripts/apt-install.sh --no-install-recommends
           qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools
-          qml-module-qtquick2 llvm
+          qml-module-qtquick2 llvm gdb
       # Nightly scripts/leak-check.sh names. No rust-cache: nothing shared with
       # other jobs, week-old cache = GBs to restore for little.
       - run: rustup toolchain install nightly-2026-10-12 --profile minimal --component rust-src

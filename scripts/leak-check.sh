@@ -84,4 +84,35 @@ fi
 # --tests: unit + integration, not doctests (rustdoc builds without target's
 # sanitizer runtime; doctest leaks nothing tests wouldn't show). --no-fail-fast:
 # one failing binary mustn't hide leaks in rest.
-exec cargo "+$toolchain" test --locked --no-fail-fast --target "$target" --tests "$@"
+cargo "+$toolchain" test --locked --no-fail-fast --target "$target" --tests "$@" &
+cargo_pid=$!
+
+# Hang watchdog. Test process (binary under $CARGO_TARGET_DIR, not build
+# script) alive past LEAK_CHECK_HANG_S: print its threads' stacks (gdb), kill
+# it. Hung test then fails in seconds with stacks in log, not silent job
+# timeout. ptrace_scope 1 lets gdb attach only to descendants: falls back to
+# `sudo -n` (CI runner). No gdb = stacks skipped, kill still happens.
+hang_s=${LEAK_CHECK_HANG_S:-600}
+dump_and_kill() {
+    pid=$1
+    echo "leak-check: HANG pid $pid alive over ${hang_s}s: $(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)" >&2
+    tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | grep '^VUO_' >&2 || true
+    if command -v gdb >/dev/null 2>&1; then
+        gdb -p "$pid" -batch -ex 'thread apply all bt 40' 2>&1 \
+            || sudo -n gdb -p "$pid" -batch -ex 'thread apply all bt 40' 2>&1 \
+            || echo "leak-check: gdb could not attach to $pid" >&2
+    fi >&2
+    kill -9 "$pid" 2>/dev/null || true
+}
+while kill -0 "$cargo_pid" 2>/dev/null; do
+    sleep 15
+    # etimes = seconds since start. `build-script-*` = build scripts, not tests.
+    ps -eo pid=,etimes=,args= | while read -r pid age exe _; do
+        case "$exe" in
+            "$CARGO_TARGET_DIR"/*/build-script-*) ;;
+            "$CARGO_TARGET_DIR"/*)
+                if [ "$age" -gt "$hang_s" ]; then dump_and_kill "$pid"; fi ;;
+        esac
+    done
+done
+wait "$cargo_pid"
