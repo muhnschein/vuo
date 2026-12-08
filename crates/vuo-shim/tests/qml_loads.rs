@@ -113,10 +113,19 @@ fn load_one_and_exit(path: &str) -> ! {
     // Drop deletes root object, then engine with its threads (joined), then
     // `QGuiApplication`.
     drop(engine);
-    let left: Vec<String> = thread_names()
-        .into_iter()
-        .filter(|name| !before.contains(name))
-        .collect();
+    // `QThread::wait` returns once `run()` done; OS thread exits just after
+    // (slower under ASan). Wait for that, bounded.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let left = loop {
+        let left: Vec<String> = thread_names()
+            .into_iter()
+            .filter(|name| !before.contains(name))
+            .collect();
+        if left.is_empty() || std::time::Instant::now() > deadline {
+            break left;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
     if !left.is_empty() {
         eprintln!("THREADS-LEFT after engine teardown: {left:?}");
         std::process::exit(3);
