@@ -4,7 +4,7 @@ name: hang-hunt
 
 on:
   pull_request:
-    paths: [".github/workflows/hang-hunt.yml", "scripts/leak-check.sh"]
+    paths: [".github/workflows/hang-hunt.yml", "scripts/leak-check.sh", "crates/vuo-shim/tests/qml_loads.rs"]
 
 permissions:
   contents: read
