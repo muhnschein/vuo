@@ -399,7 +399,7 @@ impl MinifluxClient {
     pub async fn entries(
         &self,
         query: &EntriesQuery,
-    ) -> Result<(wire::EntriesResponse, Option<chrono::DateTime<chrono::Utc>>)> {
+    ) -> Result<(wire::EntriesResponse, Option<time::UtcDateTime>)> {
         let mut url = self.url("/v1/entries");
         query.apply(&mut url);
         let safe = SafeUrl::from(&url);
