@@ -33,9 +33,18 @@ jobs:
       - run: rustup toolchain install nightly-2026-10-12 --profile minimal --component rust-src
       - name: Full leak check
         run: scripts/leak-check.sh || true
-      - name: Shim tests five more times
+      - name: Shim tests twenty more times
         run: |
-          for i in 1 2 3 4 5; do
-            echo "=== round $i"
-            scripts/leak-check.sh -p vuo-shim 2>&1 | grep -E 'leak-check: HANG|^VUO_|^Thread |^#[0-9]+ |qml_loads|test result' || true
+          fails=0
+          for i in $(seq 1 20); do
+            scripts/leak-check.sh -p vuo-shim >out.txt 2>&1 || true
+            grep -E 'leak-check: HANG' out.txt || true
+            if grep -q 'panicked at crates/vuo-shim/tests/qml_loads' out.txt; then
+              fails=$((fails+1))
+              echo "=== round $i: qml_loads FAILED"
+              sed -n '/Running.*tests\/qml_loads/,/Running.*tests\/qml_row/p' out.txt
+            else
+              echo "=== round $i: qml_loads ok"
+            fi
           done
+          echo "qml_loads failed in $fails of 20 rounds"
