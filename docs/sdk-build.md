@@ -222,7 +222,7 @@ Caused by: feature `edition2024` is required
 
 That is not one unlucky crate. Measured against the committed lockfile:
 
-- **19 locked dependencies use edition2024**, which cargo 1.75 cannot parse.
+- **23 locked dependencies use edition2024**, which cargo 1.75 cannot parse.
   Vendoring — how OBS and SDK builds get their crates — parses *every* vendored
   manifest, so these break the build even though nothing compiles them.
 - The graph's true floor is **1.88**, via `url` → `idna` → the `icu_*` crates.
@@ -290,7 +290,7 @@ measured here.
    advisories` fails on it, and it is a domain-confusion bug in the parser
    §9.1's redirect origin-pinning rests on — the thing that keeps the API token
    from leaving the configured server. That single crate is also the biggest
-   win in the table (it removes the whole ICU subtree, eight of the nineteen
+   win in the table (it removes the whole ICU subtree, eight of the twenty-three
    offending manifests, and the 1.88 floor with it), so there is no version of
    this rollback that skips it.
 

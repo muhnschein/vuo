@@ -182,7 +182,7 @@ pub fn arrival_for(entry: &Entry, cursor: Option<i64>) -> store::Arrival {
         return store::Arrival::Quiet;
     };
     match entry.created_at {
-        Some(created) if created.timestamp() < window_start => store::Arrival::Quiet,
+        Some(created) if created.unix_timestamp() < window_start => store::Arrival::Quiet,
         _ => store::Arrival::Announce,
     }
 }
@@ -256,7 +256,7 @@ pub async fn entries_with_page_cap(
         // Anchor to FIRST response's Date: later pages follow mutations this
         // pass won't see; later clock would skip them.
         if server_now.is_none() {
-            server_now = date.map(|d| d.timestamp());
+            server_now = date.map(time::UtcDateTime::unix_timestamp);
         }
 
         let count = page.entries.len();
@@ -313,8 +313,8 @@ pub async fn entries_with_page_cap(
             // sync.
             .or_else(|| {
                 Some(
-                    chrono::Utc::now()
-                        .timestamp()
+                    time::UtcDateTime::now()
+                        .unix_timestamp()
                         .saturating_sub(CURSOR_SKEW_SECS),
                 )
             })

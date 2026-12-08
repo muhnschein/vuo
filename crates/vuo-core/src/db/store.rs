@@ -19,8 +19,8 @@ use crate::model::{
 };
 use crate::search::MatchKind;
 
-fn ts(t: Option<chrono::DateTime<chrono::Utc>>) -> Option<i64> {
-    t.map(|t| t.timestamp())
+fn ts(t: Option<time::UtcDateTime>) -> Option<i64> {
+    t.map(time::UtcDateTime::unix_timestamp)
 }
 
 /// INTEGER column held as `i32`. SQLite stores 64 bits; out-of-range clamps, no
@@ -29,8 +29,10 @@ fn saturating_i32(v: i64) -> i32 {
     i32::try_from(v).unwrap_or(if v < 0 { i32::MIN } else { i32::MAX })
 }
 
-fn from_ts(secs: Option<i64>) -> Option<chrono::DateTime<chrono::Utc>> {
-    secs.and_then(|s| chrono::DateTime::from_timestamp(s, 0))
+/// Out-of-range seconds (corrupt row) → `None`, not error: one bad date
+/// mustn't hide entry.
+fn from_ts(secs: Option<i64>) -> Option<time::UtcDateTime> {
+    secs.and_then(|s| time::UtcDateTime::from_unix_timestamp(s).ok())
 }
 
 /// Sort key for user-visible name.
@@ -1284,8 +1286,20 @@ mod tests {
     use crate::db::Database;
     use crate::model::{Category, Enclosure, EntryStatus};
 
-    fn ts(secs: i64) -> Option<chrono::DateTime<chrono::Utc>> {
-        chrono::DateTime::from_timestamp(secs, 0)
+    fn ts(secs: i64) -> Option<time::UtcDateTime> {
+        time::UtcDateTime::from_unix_timestamp(secs).ok()
+    }
+
+    #[test]
+    fn stored_seconds_round_trip_and_out_of_range_reads_as_none() {
+        // Mirror column = Unix seconds. Corrupt value must read as "no date",
+        // not panic or error the row.
+        for secs in [0, 1_767_323_045, -62_135_596_800] {
+            assert_eq!(super::ts(from_ts(Some(secs))), Some(secs));
+        }
+        assert_eq!(from_ts(Some(i64::MAX)), None);
+        assert_eq!(from_ts(Some(i64::MIN)), None);
+        assert_eq!(from_ts(None), None);
     }
 
     fn entry_at(id: i64, feed: i64, status: EntryStatus, starred: bool, published: i64) -> Entry {

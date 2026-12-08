@@ -21,8 +21,8 @@
 //!    (`""`, `0`, `false`, Go zero time `"0001-01-01T00:00:00Z"`). First two
 //!    are serde's problem; third handled by [`de_opt_time`].
 
-use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Deserializer, Serialize};
+use time::OffsetDateTime;
 
 /// Go zero `time.Time`, `0001-01-01T00:00:00Z`, as Unix timestamp.
 ///
@@ -32,8 +32,8 @@ const GO_ZERO_TIME_SECS: i64 = -62_135_596_800;
 
 /// Whether `t` is Go zero time (Miniflux's unset-timestamp sentinel).
 #[must_use]
-pub fn is_zero_time(t: &DateTime<FixedOffset>) -> bool {
-    t.timestamp() == GO_ZERO_TIME_SECS
+pub fn is_zero_time(t: &OffsetDateTime) -> bool {
+    t.unix_timestamp() == GO_ZERO_TIME_SECS
 }
 
 /// Deserialise timestamp that may be absent, `null`, or zero sentinel.
@@ -44,11 +44,11 @@ pub fn is_zero_time(t: &DateTime<FixedOffset>) -> bool {
 /// # Errors
 ///
 /// Deserialiser's error when value is neither `null` nor RFC 3339 timestamp.
-pub fn de_opt_time<'de, D>(d: D) -> Result<Option<DateTime<FixedOffset>>, D::Error>
+pub fn de_opt_time<'de, D>(d: D) -> Result<Option<OffsetDateTime>, D::Error>
 where
     D: Deserializer<'de>,
 {
-    let opt = Option::<DateTime<FixedOffset>>::deserialize(d)?;
+    let opt = time::serde::rfc3339::option::deserialize(d)?;
     Ok(opt.filter(|t| !is_zero_time(t)))
 }
 
@@ -120,13 +120,13 @@ pub struct Entry {
     pub language: String,
     /// When the feed says the article was published.
     #[serde(deserialize_with = "de_opt_time")]
-    pub published_at: Option<DateTime<FixedOffset>>,
+    pub published_at: Option<OffsetDateTime>,
     /// When the server first stored the entry.
     #[serde(deserialize_with = "de_opt_time")]
-    pub created_at: Option<DateTime<FixedOffset>>,
+    pub created_at: Option<OffsetDateTime>,
     /// When the server last changed the entry.
     #[serde(deserialize_with = "de_opt_time")]
-    pub changed_at: Option<DateTime<FixedOffset>>,
+    pub changed_at: Option<OffsetDateTime>,
     /// The article body as HTML. Foreign text.
     pub content: String,
     /// The article's author. Foreign text.
@@ -169,10 +169,10 @@ pub struct Feed {
     pub language: String,
     /// When the server last fetched the feed.
     #[serde(deserialize_with = "de_opt_time")]
-    pub checked_at: Option<DateTime<FixedOffset>>,
+    pub checked_at: Option<OffsetDateTime>,
     /// When the server next plans to fetch the feed.
     #[serde(deserialize_with = "de_opt_time")]
-    pub next_check_at: Option<DateTime<FixedOffset>>,
+    pub next_check_at: Option<OffsetDateTime>,
     /// The `ETag` from the feed's last response.
     pub etag_header: String,
     /// The `Last-Modified` from the feed's last response.
@@ -428,11 +428,21 @@ mod tests {
         let e: Entry = serde_json::from_str(json).unwrap();
         let ts = e.published_at.unwrap();
         // 05:06:07+02:00 is 03:06:07Z.
-        assert_eq!(ts.timestamp(), 1_772_593_567);
-        assert_eq!(ts.offset().local_minus_utc(), 2 * 3600);
-        // `timestamp()` truncates: assertion above says nothing about
+        assert_eq!(ts.unix_timestamp(), 1_772_593_567);
+        assert_eq!(ts.offset().whole_seconds(), 2 * 3600);
+        // `unix_timestamp()` truncates: assertion above says nothing about
         // fractional part.
-        assert_eq!(ts.timestamp_subsec_micros(), 123_456);
+        assert_eq!(ts.microsecond(), 123_456);
+    }
+
+    #[test]
+    fn go_nanosecond_timestamps_keep_every_digit() {
+        // Go's JSON encoder writes RFC3339Nano: up to nine fraction digits.
+        let json = r#"{"id":1,"changed_at":"2026-03-04T05:06:07.123456789Z"}"#;
+        let e: Entry = serde_json::from_str(json).unwrap();
+        let ts = e.changed_at.unwrap();
+        assert_eq!(ts.unix_timestamp(), 1_772_600_767);
+        assert_eq!(ts.nanosecond(), 123_456_789);
     }
 
     #[test]

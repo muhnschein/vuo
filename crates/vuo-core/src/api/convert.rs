@@ -7,7 +7,7 @@
 //! `status` = row unrepresentable, row goes. Unparseable `url` = no tappable
 //! link, text still shown.
 
-use chrono::{DateTime, FixedOffset, Utc};
+use time::{OffsetDateTime, UtcDateTime};
 
 use crate::api::wire;
 use crate::content::MediaUrl;
@@ -16,8 +16,10 @@ use crate::model::{
     Category, CategoryId, Enclosure, Entry, EntryId, EntryStatus, Feed, FeedId, IconId,
 };
 
-fn to_utc(t: Option<DateTime<FixedOffset>>) -> Option<DateTime<Utc>> {
-    t.map(|t| t.with_timezone(&Utc))
+/// UTC instant; `None` when it falls outside representable range (year
+/// 9999 with negative offset): checked, `to_utc` panics on foreign input.
+fn to_utc(t: Option<OffsetDateTime>) -> Option<UtcDateTime> {
+    t.and_then(OffsetDateTime::checked_to_utc)
 }
 
 /// Parse URL; `None`, not error.
@@ -262,7 +264,7 @@ mod tests {
         // sort order).
         assert_eq!(
             e.published_at,
-            Some("2026-01-02T03:04:05Z".parse::<DateTime<Utc>>().unwrap())
+            Some(UtcDateTime::from_unix_timestamp(1_767_323_045).unwrap())
         );
         assert_eq!(e.reading_time, 4);
         assert_eq!(e.title, "T");
@@ -279,9 +281,21 @@ mod tests {
         .unwrap();
         assert_eq!(
             e.published_at,
-            Some("2026-01-02T03:04:05Z".parse::<DateTime<Utc>>().unwrap()),
+            Some(UtcDateTime::from_unix_timestamp(1_767_323_045).unwrap()),
             "05:04:05+02:00 is 03:04:05Z"
         );
+    }
+
+    #[test]
+    fn a_date_past_the_utc_range_is_dropped_not_a_panic() {
+        // 9999-12-31T23:59:59-01:00 is year 10000 in UTC: beyond range.
+        // Foreign input; panic here would abort sync.
+        let e = entry(wire_entry(
+            r#"{"id":9,"feed_id":3,"status":"unread","title":"T",
+                "published_at":"9999-12-31T23:59:59-01:00"}"#,
+        ))
+        .unwrap();
+        assert_eq!(e.published_at, None);
     }
 
     #[test]

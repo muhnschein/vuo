@@ -37,7 +37,7 @@ and its evidence are in [docs/sdk-build.md](sdk-build.md).
   `QT_INCLUDE_PATH`/`QT_LIBRARY_PATH` rather than `QMAKE`, with the library path
   at `%{_libdir}` because Qt is in `/usr/lib64` on aarch64.
 - **The blocker is the Rust version.** Vuo's locked graph needs **1.88** (via
-  `url` → `idna` → `icu_*`), and 19 of its dependencies use edition2024, which
+  `url` → `idna` → `icu_*`), and 23 of its dependencies use edition2024, which
   the SDK tooling's cargo 1.75 cannot even parse — and vendoring, which is how
   OBS and SDK builds get their crates, parses every manifest whether or not it
   compiles it.
