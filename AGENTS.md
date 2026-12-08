@@ -6,7 +6,8 @@ How to work on Vuo. What it is: `README.md`, `docs/`. Read `docs/scope.md`, `doc
 
 - Don't know how to proceed → say "I don't know", stop, ask. Mark guesses as guesses. Unknown beats confident wrong.
 - Bugs: find root cause, state it. Symptom fix ≠ fix.
-- Good return on cost. No gold-plating, no unasked refactors.
+- Measure twice, cut once. YAGNI: fight scope creep; meet user's intent minimally, realistically. Good return on cost; no gold-plating, no unasked refactors.
+- Rule here fights task → say so loudly, get user's sign-off before breaking it.
 - Options → lay them out, recommend one with reasons. Implement nothing until user clearly picks.
 - Vuo = UI for Miniflux. Fetching, parsing, full-text extraction, scheduling stay on server. Non-goals: `docs/scope.md` §3.
 - SQLite mirror = UI's single source of truth; UI never waits on network. Mutations go through outbox, replay idempotent. Change that breaks either → stop, ask.
@@ -23,7 +24,9 @@ In this order; later step only once earlier ones hold:
 6. Device: dispatch `.github/workflows/rpm.yml` on PR branch; run RPM on test phone ("Device tests"); give user artifact link and evidence.
 7. With RPM: outline briefly what merging this PR risks and how you mitigated it.
 
-PR opens as draft on first push. Mark ready for review only once steps 1–7 hold and their evidence is in PR body.
+PR opens as draft on first push. Mark ready for review only once steps 1–7 hold and their evidence is posted (visual: project thread; text: PR body).
+
+No phone run when change can't show on phone: docs, comments, CI, build scripts (RPM contents unchanged), tests only. Steps 6–7 skipped; PR says why.
 
 Feature reachable from several places (feed list, article list, article page, search, cover) → all of them.
 
@@ -31,13 +34,18 @@ User tests RPM on phone; that test judges feel, lag, transitions. Say exactly wh
 
 ## Device tests
 
+- QML tests (`crates/vuo-shim/tests`, stubbed Silica) run on host; OS file lookups (Silica QML, theme icons, sailjail profiles): SDK container or Jolla repo RPMs, never phone.
 - Test phone: on the local SFOS test host via the harness's `local/run.sh` (`muhnschein-sfos-harness`, see its `local/README.md`), shared with other apps' agents. Its `AGENTS.md` rules every phone run (running tests, phone lock, no blind taps, costly ops); Vuo specifics: its `apps/vuo.md`. Test accounts only. Never run fork or others' PR code there: any run can root phone.
 - Caller and step names start with `vuo-` (e.g. `SFOS_CALLER=vuo-pr50`, step `vuo-pr50-01`); `local/run.sh` refuses others.
 - Build in: `install_artifact muhnschein/vuo RUN_ID harbour-vuo` (rpm.yml run on PR branch).
 - Server: `miniflux_up` (real Miniflux on the test host, seeded feeds, fresh copy each run), then `vuo_login`; sign-in under test goes through UI instead. Seed and screen map: harness `apps/vuo.md`.
 - Every run starts from named state, recorded in `state.txt` with RPM name and sha256: `clean` (`wipe harbour-vuo`, then install), `fixture:NAME`, `upgrade:FROM` (release plus fixture, then build over it; required when change touches stored data, schema, settings).
 - Footprint (`fs_mark`, `footprint harbour-vuo`): file outside app dirs → add to reset or fail run.
+- Before/after: same start state, same steps, one `local/run.sh` run (both builds, one `launch` each).
+- Build already passed same steps → cite that run, no rerun.
+- Run stopped on own script mistake → fix from its shots, rerun only failed steps.
 - Motion or timing change: launch with `FRAMELOG`, report `frames`. Never measure frames while recording.
+- Privacy: user stays muhnschein, nothing more. Harness output leaves test host only scrubbed, through its `local/publish.sh` (its AGENTS.md "Privacy"). Evidence only from those files (crops, GIFs, charts made from them OK); never type identifiers in: server URLs, user names, tokens included. No passwords, login links, QR codes.
 - Harness proves function and frame timing. Feel, lag, transitions stay user's call on device.
 
 ## Local checks
@@ -49,9 +57,17 @@ User tests RPM on phone; that test judges feel, lag, transitions. Say exactly wh
 - `make check` gates catch device-only breakage (Rust floor, `Cargo.lock` v3, Qt 5.6 QML, packaging, Harbour rules, cargo-deny); reasons in `docs/packaging.md`, `docs/sdk-build.md`. Gate red → fix code, never loosen gate.
 - Foreign input (server JSON, article HTML, images, URLs): rules in `docs/scope.md` §9. New parser path → test plus fuzz target or seed.
 - Miniflux behaviour Vuo relies on: `docs/api-contract.md`. New endpoint or semantics → write it there.
-- Tests wait on signals or conditions, not fixed sleeps or wall-clock asserts (those flake on loaded runners).
 - New dependency must earn its keep: well maintained, widely used, more than someone's pet project, builds at `Cargo.toml` `rust-version`, passes `deny.toml`. Say why in PR.
 - Committed generated files (`translations/*.qm`, `qml/art/`, `store/cover.png`, icons): regenerate with their tool (`docs/packaging.md` "Generated files that are committed"), never hand-edit.
+
+## New tests
+
+Every added or changed test, before push:
+
+- Honest: fails when behaviour its name claims breaks ("Done means" step 3 proves it). No assert that cannot fail: tautology, check of own setup, assert in branch or loop that may not run, discarded result, timeout read as answer.
+- Waits on signal or condition only: one the step under test alone makes, and makes once. No sleep, wall-clock assert (flake on loaded runners). Timeout = hang guard: seconds for work of milliseconds. Fixed wait only for "nothing happens"; test name says so.
+- Parallel-safe: passes alone and among others (`cargo test` runs them in parallel). Own tempdir; no fixed port or path, shared HOME/XDG, env or cwd change, global state across tests.
+- Runner stalls any thread for hundreds of ms: test still passes. Async or timing-sensitive → run it repeatedly on loaded host, or inject stall at race point; say which.
 
 ## UI and words
 
@@ -76,14 +92,15 @@ User tests RPM on phone; that test judges feel, lag, transitions. Say exactly wh
 - Commit and PR titles: Conventional Commits, plain language, say outcome: `fix(article): scroll position survives the image viewer`. Types `feat` `fix` `perf` `refactor` `test` `docs` `ci` `build` `chore`; scope = app area or subsystem (`sync`, `outbox`, `article`, `cover`, `rpm`, …). Body says why, plain prose; brief, to the point.
 - PR body: the problem in a sentence or two, then how you fixed it. End with the model and harness that did the work.
 - Final diff: no debug logging, no leftovers.
-- Evidence shown in PR body, not just described:
+- Evidence shown, not just described (visual: files in project thread; text: PR body):
   - UI → before/after device screenshots.
-  - Transitions, motion, feel, lag → before/after GIF (preferred: plays inline; mp4 by URL shows as link only) or mp4. GIF from harness mp4 via `ffmpeg`.
+  - Transitions, motion, feel, lag → before/after GIF or mp4. GIF from harness mp4 via `ffmpeg`.
   - Performance → before/after chart (image), numbers in table beside it. Frame timing from separate `frames` run: recording slows compositor.
   - Non-visual proof (tests, mutations, logs) → text.
-- Evidence on GitHub, never in tree: push to orphan branch `evidence/pr-N`, embed by URL in PR, delete branch after merge. No PR-only screenshots or assets in `main` or PR branch.
-- Flaky test → find and fix cause. Never add retries. Never re-run CI until green and call it done. Never skip test or loosen assert. One re-run OK only for infra failure before any test ran (runner lost, apt mirror timeout); say so.
+- Evidence never on GitHub: no `evidence/` branches, no uploads to PR, no assets in `main` or PR branch.
+- Flaky test → find and fix cause. Never add retries: pass on second try = defect. Never re-run CI until green and call it done. Never skip test or loosen assert. One re-run OK only for infra failure before any test ran (runner lost, apt mirror timeout); say so.
 - Merge only on user's explicit go. Merge commit, not squash/rebase.
+- Before asking for merge go: `main` moved since PR's last green run → merge `main` in, CI green again. Each PR green alone ≠ merge green.
 
 ## Releases
 
