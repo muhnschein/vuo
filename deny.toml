@@ -7,7 +7,18 @@
 [advisories]
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
-ignore = []
+# Each entry: why not applicable, what clears it. Remove entry once cleared.
+ignore = [
+    # Unmaintained, no vulnerability; no release fixes it. Vuo uses it only
+    # for timestamps: parse server JSON (RFC 3339) and `Date` header
+    # (RFC 2822), Unix seconds, now. Clears by moving to `time` or `jiff`.
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, not vulnerable; migration is own change" },
+    # Needs crafted database plus `-wal` pair written by less trusted party.
+    # Vuo opens only own mirror in app's private data dir (sandboxed); nothing
+    # imports foreign database files. Fix is `libsqlite3-sys` 0.39 = `rusqlite`
+    # 0.41, which declares Rust 1.89: above `rust-version` floor.
+    { id = "RUSTSEC-2026-0459", reason = "only own mirror opened; fix needs rusqlite 0.41, above rust-version floor" },
+]
 
 [licenses]
 # Vuo is GPL-3.0-or-later: permissive dependency licences compatible. Copyleft
