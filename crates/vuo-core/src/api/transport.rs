@@ -37,7 +37,6 @@ use url::Url;
 use crate::error::{Error, Result, TransportKind};
 use crate::redact::{ApiToken, SafeUrl};
 
-/// Miniflux API-key header. Not `Authorization`, hence manual redirects.
 const AUTH_HEADER: &str = "X-Auth-Token";
 
 /// Limits and settings for a [`Transport`]; defaults suit a phone.
@@ -70,8 +69,6 @@ impl Default for TransportConfig {
             connect_timeout: Duration::from_secs(15),
             read_timeout: Duration::from_secs(30),
             request_timeout: Duration::from_secs(120),
-            // Fits page of 500 entries with full content; hostile length can't
-            // exhaust device.
             max_response_bytes: 32 * 1024 * 1024,
             max_redirects: 3,
             extra_ca_pem: None,
@@ -134,20 +131,14 @@ impl Transport {
                 .connect_timeout(config.connect_timeout)
                 .read_timeout(config.read_timeout)
                 .timeout(config.request_timeout)
-                // Redirects resolved by hand; see module docs.
                 .redirect(reqwest::redirect::Policy::none())
         };
 
         let mut api_builder = base();
         if let Some(pem) = &config.extra_ca_pem {
-            // Additive: platform roots stay trusted; private CA disables no
-            // verification.
             let certs = reqwest::Certificate::from_pem_bundle(pem).map_err(|e| {
                 Error::Config(format!("the supplied CA certificate is not valid PEM: {e}"))
             })?;
-            // `from_pem_bundle` returns `Ok(vec![])` for input without PEM
-            // blocks. Without this, typo'd/truncated cert = silently "no extra
-            // CA", opaque TLS failure at sync instead of clear error at setup.
             if certs.is_empty() {
                 return Err(Error::Config(
                     "the supplied CA file contains no certificates".to_owned(),
@@ -162,8 +153,6 @@ impl Transport {
             .build()
             .map_err(|e| Error::Config(format!("could not build the HTTP client: {e}")))?;
 
-        // Media client: no token, no extra CA, for third-party hosts.
-        // Separation keeps API client's private CA host-scoped.
         let media = base()
             .build()
             .map_err(|e| Error::Config(format!("could not build the media HTTP client: {e}")))?;
@@ -194,7 +183,6 @@ impl Transport {
         &self.media
     }
 
-    /// True when `url` is configured instance's origin.
     fn is_configured_origin(&self, url: &Url) -> bool {
         url.scheme() == self.origin.scheme()
             && url.host_str() == self.origin.host_str()
@@ -221,18 +209,11 @@ impl Transport {
     ) -> Result<BoundedResponse> {
         let mut current = url;
         let mut hops = 0usize;
-        // One deadline for whole call, not per hop.
         let started = std::time::Instant::now();
 
         loop {
             let safe = SafeUrl::from(&current);
 
-            // Token attached only for configured origin.
-            //
-            // Belt-and-braces: origin check below refuses off-origin hops, so
-            // condition always true here. Second line of defence if refusal
-            // loosens; unreachable, so no test can observe it (see
-            // `tests::the_token_is_withheld_from_any_origin_but_the_configured_one`).
             let remaining = self.request_timeout.checked_sub(started.elapsed());
             let Some(remaining) = remaining.filter(|r| !r.is_zero()) else {
                 return Err(Error::Transport {
@@ -258,9 +239,6 @@ impl Transport {
             let response = req.send().await.map_err(|e| classify(&e, &safe))?;
             let status = response.status();
 
-            // 304/305/306 are 3xx but not redirects; 304 has no Location. Vuo
-            // sends no conditional headers, so 304 = misbehaving server/proxy:
-            // say that, not "redirect without a Location header".
             if matches!(status.as_u16(), 304..=306) {
                 return Err(Error::Http {
                     status: status.as_u16(),
@@ -293,7 +271,6 @@ impl Transport {
                     detail: format!("redirect Location is not a valid URL: {e}"),
                 })?;
 
-                // Refuse downgrade to plaintext (§9.1).
                 if current.scheme() == "https" && next.scheme() != "https" {
                     return Err(Error::Transport {
                         endpoint: safe,
@@ -302,9 +279,6 @@ impl Transport {
                     });
                 }
 
-                // Refuse leaving configured origin at all, stricter than
-                // dropping token: API redirecting off-instance is misconfigured
-                // or hostile. User gets actionable error about server URL.
                 if !self.is_configured_origin(&next) {
                     return Err(Error::Transport {
                         endpoint: safe,
@@ -325,8 +299,6 @@ impl Transport {
                 .and_then(|s| chrono::DateTime::parse_from_rfc2822(s).ok())
                 .map(|d| d.with_timezone(&chrono::Utc));
 
-            // Reject on declared length before reading, enforce again while
-            // reading: Content-Length is foreign, may be absent or lie.
             if let Some(len) = response.content_length() {
                 if len > self.config_max_bytes as u64 {
                     return Err(Error::Transport {
@@ -346,10 +318,6 @@ impl Transport {
         }
     }
 
-    /// Read body incrementally, abandon once over cap.
-    ///
-    /// §9.1: bound every response, cap body, read incrementally. `bytes()` then
-    /// length check = allocation already made.
     async fn read_bounded(&self, response: reqwest::Response, safe: &SafeUrl) -> Result<Vec<u8>> {
         let mut out: Vec<u8> = Vec::new();
         let mut stream = response.bytes_stream();
@@ -368,18 +336,8 @@ impl Transport {
     }
 }
 
-/// Turn `reqwest::Error` into ours **without** keeping it as source.
-///
-/// Its `Display` embeds failing URL; chaining leaks base-URL userinfo past
-/// [`crate::redact`]. Keep classification only; detail string fixed, nothing
-/// foreign.
 fn classify(e: &reqwest::Error, endpoint: &SafeUrl) -> Error {
-    // `is_connect` FIRST: reqwest sets `is_timeout` on connect timeouts too.
-    // "Nothing answered" (network/VPN) and "accepted then stalled" (server)
-    // need different user actions.
     let kind = if e.is_connect() {
-        // reqwest folds TLS failures into connect errors. Split them: "check
-        // certificate" vs "check network" are different actions.
         if format!("{e:?}").contains("certificate") || format!("{e:?}").contains("Tls") {
             TransportKind::Tls
         } else {
@@ -388,15 +346,12 @@ fn classify(e: &reqwest::Error, endpoint: &SafeUrl) -> Error {
     } else if e.is_timeout() {
         TransportKind::Timeout
     } else {
-        // Body and decode failures not split: callers act on retry class; both
-        // = "response unusable".
         TransportKind::Other
     };
 
     Error::Transport {
         endpoint: endpoint.clone(),
         kind,
-        // Fixed string per class, not `e.to_string()`.
         detail: match kind {
             TransportKind::Timeout => "the server did not respond in time",
             TransportKind::Tls => "the server's certificate could not be verified",
@@ -421,11 +376,6 @@ mod tests {
 
     #[tokio::test]
     async fn an_unreachable_server_says_so_rather_than_just_timing_out() {
-        // Connect timeout sets BOTH `is_timeout` and `is_connect`; must
-        // classify as connect (network/VPN), not vague "timed out".
-        //
-        // 203.0.113.0/24 = TEST-NET-3 (RFC 5737), routed nowhere: connects to
-        // nothing whether runner has network or not.
         let config = TransportConfig {
             connect_timeout: Duration::from_millis(250),
             request_timeout: Duration::from_secs(5),
@@ -473,7 +423,6 @@ mod tests {
         let t = transport("https://miniflux.example/").unwrap();
         assert!(t.is_configured_origin(&Url::parse("https://miniflux.example/v1/me").unwrap()));
         assert!(t.is_configured_origin(&Url::parse("https://miniflux.example:443/v1").unwrap()));
-        // Different host = different origin even if similar.
         assert!(!t.is_configured_origin(&Url::parse("https://miniflux.example.evil/v1").unwrap()));
         assert!(!t.is_configured_origin(&Url::parse("http://miniflux.example/v1").unwrap()));
         assert!(!t.is_configured_origin(&Url::parse("https://miniflux.example:8443/v1").unwrap()));
@@ -498,13 +447,6 @@ mod tests {
 
     #[test]
     fn the_token_is_withheld_from_any_origin_but_the_configured_one() {
-        // Origin comparison behind off-origin redirect refusal. Accepting other
-        // port, scheme, or suffix like `miniflux.example.evil.invalid` = key
-        // leak; integration test exercises only one foreign origin.
-        //
-        // Not covered, can't be: conditional at attach site (`if
-        // self.is_configured_origin(&current)`). `current` only advances past
-        // refusal, so always configured origin; belt-and-braces, unobservable.
         let t = Transport::new(
             Url::parse("https://miniflux.example:8080/").unwrap(),
             ApiToken::new("t"),
@@ -517,21 +459,12 @@ mod tests {
         ));
 
         for foreign in [
-            // a different port
             "https://miniflux.example:8443/v1/entries",
-            // scheme's default port, NOT 8080
             "https://miniflux.example/v1/entries",
-            // a different scheme
             "http://miniflux.example:8080/v1/entries",
-            // a different host
             "https://evil.invalid:8080/v1/entries",
-            // SUBDOMAIN. `ends_with` accepts it: classic suffix-check
-            // credential leak; anyone with a host under the domain gets token.
             "https://evil.miniflux.example:8080/v1/entries",
-            // Host merely ending in same chars; careless suffix check accepts
-            // it.
             "https://notminiflux.example:8080/v1/entries",
-            // Other direction: longer host starting the same.
             "https://miniflux.example.evil.invalid:8080/v1/entries",
             "https://miniflux.example.co:8080/v1/entries",
         ] {
@@ -544,10 +477,6 @@ mod tests {
 
     #[test]
     fn there_is_no_way_to_disable_verification() {
-        // Guard against later "trust invalid certs" toggle. §9.1: no setting.
-        //
-        // Scans WHOLE crate, not just this file: `reqwest` is a workspace
-        // dependency, any module can build a `ClientBuilder`.
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         collect_rs(&root, &mut files);
@@ -556,13 +485,10 @@ mod tests {
             "found too few sources to be scanning the crate"
         );
 
-        // Needles assembled at runtime so this test's text lacks the forbidden
-        // literals.
         let needles = [
             ["danger_accept", "_invalid_certs"].concat(),
             ["danger_accept", "_invalid_hostnames"].concat(),
             ["tls_built_in", "_root_certs"].concat(),
-            // Hands whole verifier to caller-supplied one.
             ["use_preconfigured", "_tls"].concat(),
             ["dangerous", "()"].concat(),
             ["cookie", "_store"].concat(),
@@ -570,7 +496,6 @@ mod tests {
 
         for file in files {
             let source = std::fs::read_to_string(&file).unwrap_or_default();
-            // This test module holds the needles.
             let source = source.split("#[cfg(test)]").next().unwrap_or("").to_owned();
             for needle in &needles {
                 assert!(
@@ -582,7 +507,6 @@ mod tests {
         }
     }
 
-    /// Every `.rs` file under a directory.
     fn collect_rs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;

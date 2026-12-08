@@ -2,34 +2,13 @@ import QtQuick 2.6
 import Sailfish.Silica 1.0
 import "../components"
 
-/*
- * The first thing a new install shows: the texture the cover wears, filling
- * the page, and in the middle the app's name, a line about it, and the one
- * thing to do -- go and set up the Miniflux instance.
- *
- * Shown by the root window while no account is stored. Continue hands over to
- * SetupDialog, which is where the flow ends: setup moves forward the whole
- * way, and this page steps aside for it rather than waiting underneath.
- *
- * It used to wait underneath, watching its own `status` to notice the user
- * coming back from Settings with an account saved, and then navigating
- * forward from inside that handler. Qt reported that as a binding loop on
- * `status`; the user saw the welcome screen flash past on the way to the
- * article list. Backward navigation cannot mean "done" without reading as a
- * glitch, so setup is accepted rather than swiped away from.
- *
- * No skip and no dismiss, since there is nothing to show without a server.
- */
 Page {
     id: page
 
-    /// User ready to set up account. Root window takes over.
     signal continued()
 
     allowedOrientations: Orientation.All
 
-    // Cover texture at page density: same pattern painted much finer (only
-    // difference between masks). Middle cleared for words.
     TextArt {
         id: art
         objectName: "textArt"

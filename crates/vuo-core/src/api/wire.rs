@@ -24,10 +24,6 @@
 use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// Go zero `time.Time`, `0001-01-01T00:00:00Z`, as Unix timestamp.
-///
-/// Miniflux sends this for unset timestamps instead of omitting or null.
-/// Treating it as real date corrupts sort order.
 const GO_ZERO_TIME_SECS: i64 = -62_135_596_800;
 
 /// Whether `t` is Go zero time (Miniflux's unset-timestamp sentinel).
@@ -147,7 +143,6 @@ pub struct Entry {
     pub tags: Vec<String>,
 }
 
-// Miniflux's own shape, field for field: bools are server's.
 /// A subscribed feed, from `GET /v1/feeds` or embedded in an [`Entry`].
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -358,8 +353,6 @@ pub struct ApiError {
     pub error_message: String,
 }
 
-// ---------------------------------------------------------------- requests
-
 /// Body of `PUT /v1/entries`: only idempotent entry-state write.
 ///
 /// Both fields absolute sets, not deltas: outbox replay safe. Independent;
@@ -387,8 +380,6 @@ mod tests {
 
     #[test]
     fn entry_survives_a_completely_empty_object() {
-        // Point of container-level `default`: server omitting everything still
-        // deserialises.
         let e: Entry = serde_json::from_str("{}").unwrap();
         assert_eq!(e.id, 0);
         assert_eq!(e.enclosures.len(), 0);
@@ -397,7 +388,6 @@ mod tests {
 
     #[test]
     fn unknown_fields_are_ignored() {
-        // Newer server always sends keys this client predates.
         let json = r#"{"id":1,"title":"x","some_field_from_2027":{"nested":true},"tags":["a"]}"#;
         let e: Entry = serde_json::from_str(json).unwrap();
         assert_eq!(e.id, 1);
@@ -427,11 +417,8 @@ mod tests {
         let json = r#"{"id":1,"published_at":"2026-03-04T05:06:07.123456+02:00"}"#;
         let e: Entry = serde_json::from_str(json).unwrap();
         let ts = e.published_at.unwrap();
-        // 05:06:07+02:00 is 03:06:07Z.
         assert_eq!(ts.timestamp(), 1_772_593_567);
         assert_eq!(ts.offset().local_minus_utc(), 2 * 3600);
-        // `timestamp()` truncates: assertion above says nothing about
-        // fractional part.
         assert_eq!(ts.timestamp_subsec_micros(), 123_456);
     }
 
@@ -444,8 +431,6 @@ mod tests {
 
     #[test]
     fn a_retired_status_value_does_not_fail_the_page() {
-        // Pre-2.3 servers still send "removed"; enum would reject whole
-        // response.
         let e: Entry = serde_json::from_str(r#"{"id":1,"status":"removed"}"#).unwrap();
         assert_eq!(e.status, "removed");
     }

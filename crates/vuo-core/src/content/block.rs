@@ -88,8 +88,6 @@ impl Span {
     pub fn render_styled_text(spans: &[Span]) -> String {
         let mut out = String::new();
         for span in spans {
-            // Order only for readable output; tags balanced since closed in
-            // reverse.
             let mut open: Vec<&str> = Vec::new();
             if let Some(link) = &span.link {
                 out.push_str("<a href=\"");
@@ -103,8 +101,6 @@ impl Span {
                 (span.style.strike, "s"),
                 (span.style.superscript, "sup"),
                 (span.style.subscript, "sub"),
-                // Qt `StyledText` has no `<code>`; delegate picks font, so
-                // `code` emits no tag, exposed to QML via style flags.
             ] {
                 if on {
                     out.push('<');
@@ -134,10 +130,6 @@ impl Span {
     }
 }
 
-/// Escape text for Qt `StyledText` (HTML subset).
-///
-/// `&` safe since handled in same pass; quotes escaped so safe inside attribute
-/// value (as `href` above uses it).
 pub(crate) fn escape_into(raw: &str, out: &mut String) {
     for ch in raw.chars() {
         match ch {
@@ -372,7 +364,6 @@ mod tests {
 
     #[test]
     fn code_style_emits_no_tag() {
-        // Qt `StyledText` has no `<code>`; flag surfaced to QML instead.
         let spans = vec![Span {
             text: "x".into(),
             style: SpanStyle {

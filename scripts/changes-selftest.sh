@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Prove scripts/changes.sh skips code jobs for docs alone, never for anything else.
-#
-# Costly mistake: a code change read as docs-only, CI green without running a
-# test. Most cases guard that side.
 set -u
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -16,7 +12,6 @@ fi
 status=0
 cases=0
 
-# says <want> <why> <file names, one per line>
 says() {
     local want=$1 why=$2 files=$3
     cases=$((cases + 1))
@@ -42,8 +37,6 @@ says true "third_party docs run them (check-vendored.sh diffs them)" \
 says true "a file only named like docs runs them" "README.md.orig"
 says true "an empty list runs them" ""
 
-# Whole script on own repo: last commit touches docs alone, so only the event
-# can make it run everything.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git_() {
@@ -54,7 +47,6 @@ git_ init -q
 echo a >"$work/main.rs"
 git_ add . && git_ commit -qm code
 
-# event <want> <why> <EVENT>: script run in $work.
 event() {
     local want=$1 why=$2 got
     cases=$((cases + 1))

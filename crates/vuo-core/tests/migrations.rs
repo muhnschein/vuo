@@ -15,8 +15,6 @@
 //! re-fetchable. Pending user actions exist *only* on device; losing them
 //! silently undoes marks and stars user believes made.
 
-// Test code: see note in vuo-core's lib.rs. unwrap/panic denials guard
-// production foreign-input paths, not test assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -29,7 +27,6 @@ use vuo_core::db::outbox::{self, DesiredValue};
 use vuo_core::db::Database;
 use vuo_core::model::{EntryId, EntryStatus};
 
-/// Build a database at the current schema, populated the way a real one is.
 fn populated(path: &std::path::Path) {
     let mut db = Database::open(path).expect("open");
     db.with_tx(|tx| {
@@ -44,7 +41,6 @@ fn populated(path: &std::path::Path) {
                 [i],
             )?;
         }
-        // Pending user actions: must survive at all costs.
         outbox::queue(tx, EntryId(1), DesiredValue::Status(EntryStatus::Read), 100)?;
         outbox::queue(tx, EntryId(2), DesiredValue::Starred(true), 101)?;
         Ok(())
@@ -69,8 +65,6 @@ fn reopening_a_populated_database_preserves_everything() {
     let path = dir.path().join("vuo.sqlite");
     populated(&path);
 
-    // Re-open: re-runs migration path on already-migrated file. Every launch
-    // after first.
     let db = Database::open(&path).expect("reopen");
     let entries: i64 = db
         .conn()
@@ -80,14 +74,8 @@ fn reopening_a_populated_database_preserves_everything() {
     assert_eq!(outbox::len(db.conn()).expect("outbox"), 2);
 }
 
-// "Later migration preserves outbox" exercised in `db::migrations` unit tests
-// (synthetic second step) and `db::tests` over real `MIGRATIONS`. Rewinding
-// `user_version` here would test scenario that can't occur.
-
 #[test]
 fn a_database_from_a_newer_vuo_is_refused_rather_than_corrupted() {
-    // Downgrade unsupported; writing schema this build doesn't understand could
-    // destroy newer build's data. Refuse with actionable message.
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("vuo.sqlite");
     populated(&path);
@@ -109,7 +97,6 @@ fn a_database_from_a_newer_vuo_is_refused_rather_than_corrupted() {
     );
 }
 
-/// Every object in a database's schema, normalised for comparison.
 fn schema_of(conn: &Connection) -> Vec<String> {
     let mut stmt = conn
         .prepare(
@@ -122,8 +109,6 @@ fn schema_of(conn: &Connection) -> Vec<String> {
             let kind: String = r.get(0)?;
             let name: String = r.get(1)?;
             let sql: Option<String> = r.get(2)?;
-            // Whitespace differs between CREATE today and same CREATE by older
-            // release; shape must not.
             let sql = sql
                 .unwrap_or_default()
                 .split_whitespace()
@@ -140,11 +125,6 @@ fn schema_of(conn: &Connection) -> Vec<String> {
 
 #[test]
 fn fixtures_upgrade_without_data_loss() {
-    // §8.3: "Test each migration against a fixture database from the previous
-    // version." REAL on-disk databases, committed, frozen at shape a release
-    // produced; scripts/make-schema-fixture.py regenerates one deliberately.
-    //
-    // Must be able to fail: asserts fixtures were actually found and run.
     let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/schema");
     let mut found: Vec<i64> = Vec::new();
 
@@ -157,7 +137,6 @@ fn fixtures_upgrade_without_data_loss() {
             continue;
         }
 
-        // Copy: migrating mutates; fixture stays pristine.
         let dir = tempfile::tempdir().expect("tempdir");
         let working = dir.path().join("fixture.sqlite");
         std::fs::copy(&path, &working).expect("copy fixture");
@@ -211,9 +190,6 @@ fn fixtures_upgrade_without_data_loss() {
             path.display()
         );
 
-        // Upgraded database indistinguishable from fresh. Only FROZEN fixture
-        // can check this: upgrade from v1 skips migration 1, so migration 1
-        // edited in place (cardinal mistake) diverges here, nowhere else.
         let fresh_dir = tempfile::tempdir().expect("tempdir");
         let fresh_path = fresh_dir.path().join("fresh.sqlite");
         let fresh = Database::open(&fresh_path).expect("fresh database");

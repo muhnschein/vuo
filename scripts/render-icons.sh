@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Render four Harbour icon sizes from icons/harbour-vuo.svg.
-#
-# SVG = source; PNGs = committed build output (RPM installs them, packaging path
-# has no SVG renderer). Regenerate, never edit PNG, or they drift and phone
-# shows one nobody looks at.
-#
-# Harbour requires EXACTLY these four sizes; `scripts/check-harbour.sh` reads
-# dimensions back from each IHDR.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -1,12 +1,5 @@
 import QtQuick 2.6
 
-// Silica swipeable pager (C++ type: "Sailfish.Silica/PagedView 1.0" in
-// plugins.qmltypes).
-//
-// Repeater = point of stub. Bare Item resolves type but never instantiates
-// delegate, so every binding in entry list (all of
-// components/EntryListView.qml) goes unchecked by `make qml-load`. All
-// instantiated at once: wrong geometry, right for load test.
 Item {
     id: root
 

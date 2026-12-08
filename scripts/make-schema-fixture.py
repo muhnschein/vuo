@@ -1,25 +1,4 @@
 #!/usr/bin/env python3
-"""Regenerate a shipped-schema fixture for crates/vuo-core/tests/fixtures/schema/.
-
-§8.3: "Test each migration against a fixture database from the previous
-version." A fixture is an on-disk database as some released version of Vuo left
-it, populated with data an upgrade must not lose. `cargo test` never writes
-these -- they are committed and stay frozen at the shape that release produced.
-
-Freezing them is the point. It is what lets
-tests/migrations.rs::fixtures_upgrade_without_data_loss notice a SHIPPED
-MIGRATION BEING EDITED IN PLACE: a database upgraded from the frozen v1 skips
-migration 1 entirely, so if migration 1's text has changed, the upgraded schema
-no longer matches a freshly created one. No in-memory test can see that,
-because an in-memory fixture is built from the edited migration too.
-
-The DDL is read from the version's own entry in MIGRATIONS, so regenerating a
-fixture for a version whose migration has since been edited reproduces the edit
-rather than the release. That is why regeneration is a deliberate act with this
-script rather than something the test suite does.
-
-Usage: scripts/make-schema-fixture.py <version>
-"""
 import os
 import re
 import sqlite3

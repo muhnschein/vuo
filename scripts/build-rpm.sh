@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Build SailfishOS RPM with Sailfish SDK.
-#
-# Rust needs SDK **Docker** build engine; VirtualBox engine can't (§7). First
-# build slow.
-#
-# Usage: scripts/build-rpm.sh [aarch64|armv7hl|i486] [extra sfdk args...]
 set -euo pipefail
 
 ARCH="${1:-aarch64}"
@@ -33,8 +27,6 @@ cd "$ROOT"
 TARGET="SailfishOS-latest-${ARCH}"
 echo "== building harbour-vuo for ${ARCH} (target ${TARGET}) =="
 
-# No --with vendor: local SDK build has network, vendoring only slows it. OBS
-# forces it via spec.
 sfdk -c target="$TARGET" build "$@"
 
 echo

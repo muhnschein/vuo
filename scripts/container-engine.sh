@@ -1,14 +1,4 @@
 #!/bin/sh
-# shellcheck disable=SC2154 # prog: set by caller.
-# Sourced, not run: container engine for build-in-container.sh and
-# verify-release.sh. Caller sets `prog` (message prefix).
-#
-# pick_engine sets:
-#   engine    docker | podman
-#   rootless  1 when container root = calling user, else 0
-#
-# VUO_ENGINE=docker|podman forces one. Else Docker if daemon answers
-# (podman-docker shim counts as Podman), else Podman.
 
 pick_engine() {
     engine=${VUO_ENGINE:-}
@@ -41,8 +31,6 @@ pick_engine() {
     return 0
 }
 
-# `run` with engine's defaults. Podman: SELinux labels off (Fedora otherwise
-# denies bind-mounted tree); Docker has no such default.
 ctr_run() {
     if [ "$engine" = podman ]; then
         podman run --rm --security-opt label=disable "$@"
@@ -52,9 +40,6 @@ ctr_run() {
     return
 }
 
-# Flags that run container as calling user, so files it writes in mounts are
-# ours. Rootless Docker: container root is us. Rootless Podman keeps own uid
-# via keep-id.
 ctr_as_me() {
     if [ "$rootless" = 0 ]; then
         echo "--user $(id -u):$(id -g)"
@@ -66,7 +51,6 @@ ctr_as_me() {
     return 0
 }
 
-# Pulls unless present. Rootless Podman failing on ids: say what fixes it.
 ctr_pull() {
     ref=$1
     "$engine" image inspect "$ref" >/dev/null 2>&1 && return 0

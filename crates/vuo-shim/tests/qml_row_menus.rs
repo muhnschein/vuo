@@ -8,8 +8,6 @@
 //!
 //! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
 
-// Test code: panic denials guard production foreign-input paths, not test
-// assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -95,7 +93,6 @@ fn repo_root() -> std::path::PathBuf {
         .to_path_buf()
 }
 
-/// One test: `QmlEngine::new()` builds `QApplication`; one per process.
 #[test]
 fn row_menus_are_built_on_long_press_only() {
     vuo_shim::register_qml_types();

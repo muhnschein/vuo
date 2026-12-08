@@ -1,26 +1,4 @@
 #!/usr/bin/env bash
-# Regenerate qml/art/ texture masks from tools/textart/.
-#
-# App ships pattern as image, doesn't paint it (qml/components/TextArt.qml says
-# why); this turns painter into what ships. Run when painter, strokes or
-# densities change; COMMIT result. Like compiled translations, masks generated
-# but tracked: build needs no GPU or display.
-#
-#     scripts/render-textart.sh                 # everything
-#     scripts/render-textart.sh cover           # the cover's set only
-#     scripts/render-textart.sh cover:42,99+    # two of the cover's masters
-#     scripts/render-textart.sh cover:none      # the cover with nothing unread
-#     scripts/render-textart.sh onboarding      # the page's one master
-#
-# Cover set = one mask per unread count, 1 to 99 and "99+", in qml/art/cover/:
-# count is negative space, whole background depends on number. "none" = cover
-# with nothing unread, no number. Partial run (cover:42) overwrites those,
-# leaves rest; full cover run replaces dir.
-#
-# Needs GL-context QML runtime. Headless: `xvfb-run` supplies one; script finds
-# it or says what to install. Cover digits in Fira Sans ExtraBold (SIL OFL),
-# fetched once into gitignored font dir like render-store-cover.sh's;
-# VUO_FONT_DIR overrides.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -31,7 +9,6 @@ if [[ -z "$QMLSCENE" ]] || [[ ! -x "$QMLSCENE" ]]; then
     exit 1
 fi
 
-# Which sets to paint; for cover which counts.
 sets=()
 keys=()
 if [[ $# -eq 0 ]]; then
@@ -57,10 +34,6 @@ if [[ " ${sets[*]} " == *" cover "* ]] && [[ ${#keys[@]} -eq 0 ]]; then
     full_cover=1
 fi
 
-# Digit face. Sail Sans Pro not redistributable; digits only silhouette, weight
-# matters more than face. ExtraBold = heaviest where counter of 4 still holds
-# text line. TLS only like store cover fonts: -L follows redirects,
-# --proto-redir keeps unchosen hop off plain http (§9.1).
 FONT_DIR=${VUO_FONT_DIR:-"$ROOT/.fonts"}
 DIGITS="$FONT_DIR/FiraSans-ExtraBold.ttf"
 TLS_ONLY=(--proto '=https' --proto-redir '=https')
@@ -76,15 +49,6 @@ if [[ ! -f "$DIGITS" ]]; then
     curl -sSfL "${TLS_ONLY[@]}" "$url" -o "$DIGITS"
 fi
 
-# Painter reads Theme for font family; needs QML tests' Silica stubs.
-#
-# FONT NOT DEVICE'S. Sail Sans Pro not redistributable; non-phone renders with
-# whatever fontconfig maps name to (default sans). At these sizes letters are
-# texture, pattern same, but only respect shipped art differs from device's own.
-# Device face for filler if copy at hand. Never fetched (not redistributable):
-# copy /usr/share/fonts/sail-sans-pro/SailSansPro-Light.ttf off phone into font
-# dir by hand; masks then in device font. Without it: caveat in
-# docs/packaging.md.
 FILLER="$FONT_DIR/SailSansPro-Light.ttf"
 
 work=$(mktemp -d)
@@ -118,8 +82,6 @@ else
     exit 1
 fi | tee "$work/painted.log"
 
-# Ring traced twice = text over text. Painter counts it; refuse master, don't
-# ship.
 if grep -q "^qml: OVERLAPS" "$work/painted.log"; then
     if grep "^qml: OVERLAPS" "$work/painted.log" | grep -qv " 0$"; then
         echo "FAIL: the painter drew over itself:" >&2
@@ -141,7 +103,6 @@ if [[ ${#painted[@]} -eq 0 ]]; then
     exit 1
 fi
 if [[ $full_cover -eq 1 ]]; then
-    # Full set replaces dir: no-longer-painted count can't linger as stale mask.
     rm -f qml/art/cover/*.png
 fi
 mkdir -p qml/art/cover

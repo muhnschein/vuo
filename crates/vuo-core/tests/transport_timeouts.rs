@@ -25,18 +25,14 @@ use vuo_core::error::TransportKind;
 use vuo_core::redact::ApiToken;
 use vuo_core::Error;
 
-/// Timeout no test reaches: only deadline under test can end request.
 const NEVER: Duration = Duration::from_secs(3600);
 
-/// Turns hang into failure. Not a timing claim: deadlines under test are
-/// 100x shorter; error KIND says which fired.
 const WATCHDOG: Duration = Duration::from_secs(60);
 
 fn transport(origin: &str, c: &TransportConfig) -> Transport {
     Transport::new(Url::parse(origin).unwrap(), ApiToken::new("SECRET"), c).unwrap()
 }
 
-/// Server that sends headers then dribbles one byte every `gap`, forever.
 fn dribble_server(gap: Duration) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
@@ -58,7 +54,6 @@ fn dribble_server(gap: Duration) -> String {
     format!("http://{addr}")
 }
 
-/// Server that accepts and never says anything.
 fn silent_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
@@ -73,7 +68,6 @@ fn silent_server() -> String {
     format!("http://{addr}")
 }
 
-/// GET `base`/v1/me; fails test if it hangs past [`WATCHDOG`].
 async fn get(
     t: &Transport,
     base: &str,
@@ -113,7 +107,6 @@ async fn read_timeout_on_silent_server() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn total_timeout_during_slow_body() {
-    // Dribbles below the read timeout forever: only a TOTAL deadline stops it.
     let base = dribble_server(Duration::from_millis(50));
     let t = transport(
         &base,

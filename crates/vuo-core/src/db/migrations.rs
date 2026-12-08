@@ -17,14 +17,12 @@ use rusqlite::Connection;
 
 use crate::error::{Error, Result};
 
-/// One schema step. `version` = `user_version` afterwards.
 struct Migration {
     version: i64,
     name: &'static str,
     sql: &'static str,
 }
 
-/// Ordered schema history. Append; never edit.
 const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 1,
@@ -245,26 +243,14 @@ pub fn migrate(conn: &mut Connection) -> Result<()> {
     apply(conn, MIGRATIONS)
 }
 
-/// Migration machinery, parameterised over step list.
-///
-/// Separate so tests drive it with synthetic set: ordering, atomicity, data
-/// survival, without a second real migration.
 fn apply(conn: &mut Connection, migrations: &[Migration]) -> Result<()> {
     let target = migrations.last().map_or(0, |m| m.version);
 
-    // Version read INSIDE write transaction, not before.
-    //
-    // Mirror opened twice at start-up (UI thread, worker thread), same moment.
-    // Read-then-transact races: both see 0, both run migration 1, loser fails on
-    // `CREATE TABLE ... already exists`. `BEGIN IMMEDIATE` serialises; re-read
-    // inside lets loser see winner's version and exit cleanly.
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     let from = current_version(&tx)?;
 
     if from > target {
         drop(tx);
-        // Newer Vuo already upgraded this database. Refuse: this build doesn't
-        // know newer schema; writing could destroy data.
         return Err(Error::Migration {
             version: from,
             reason: format!(
@@ -284,10 +270,6 @@ fn apply(conn: &mut Connection, migrations: &[Migration]) -> Result<()> {
                 reason: format!("{} failed: {e}", migration.name),
             })?;
     }
-    // `PRAGMA user_version = ?` not bindable in any SQLite client; rusqlite's
-    // `pragma_update` renders value into statement text (`execute_batch`). Fine
-    // only because `target` is i64 from this file's MIGRATIONS, never server.
-    // Not an escaping helper.
     tx.pragma_update(None, "user_version", target)?;
     tx.commit()?;
     Ok(())
@@ -327,7 +309,6 @@ mod tests {
 
     #[test]
     fn versions_are_unique_and_ascending() {
-        // Guards against append reusing or reordering a version number.
         let mut previous = 0;
         for m in MIGRATIONS {
             assert!(
@@ -339,7 +320,6 @@ mod tests {
         }
     }
 
-    /// Queue two rows and read back, any schema version.
     fn seed_outbox(conn: &Connection) {
         conn.execute(
             "INSERT INTO outbox (entry_id, field, value, queued_at) VALUES (?1, ?2, ?3, ?4)",
@@ -365,24 +345,16 @@ mod tests {
 
     #[test]
     fn the_real_migrations_run_forward_over_a_populated_outbox() {
-        // §9.4: migrations preserve outbox. Mirror re-fetchable; queued marks
-        // and stars aren't.
-        //
-        // Runs REAL `MIGRATIONS` (not synthetic list) forward from every
-        // shipped version over populated queue. `no_migration_drops_the_outbox`
-        // is text scan only; can't see `DELETE FROM main.outbox`.
         for k in 1..MIGRATIONS.len() {
             let stopped_at = MIGRATIONS[k - 1].version;
             let mut conn = Connection::open_in_memory().unwrap();
 
-            // Database as release that shipped `stopped_at` left it.
             apply(&mut conn, &MIGRATIONS[..k]).unwrap();
             assert_eq!(current_version(&conn).unwrap(), stopped_at);
             seed_outbox(&conn);
             let before = read_outbox(&conn);
             assert_eq!(before.len(), 2, "the fixture must actually queue something");
 
-            // Then upgrade like user's phone.
             migrate(&mut conn).unwrap();
 
             assert_eq!(
@@ -401,11 +373,7 @@ mod tests {
 
     #[test]
     fn no_migration_drops_the_outbox() {
-        // Cheap text scan on top of behavioural test above: catches unqualified
-        // forms at review. NOT the guarantee: schema-qualified names pass it.
         for m in MIGRATIONS {
-            // Normalise whitespace: multi-line statements or quoted identifiers
-            // can't slip past.
             let sql = m
                 .sql
                 .to_ascii_lowercase()
@@ -418,9 +386,6 @@ mod tests {
                 "drop table if exists outbox",
                 "delete from outbox",
                 "truncate outbox",
-                // SQLite shape change = rename-create-copy-drop; forgetting
-                // copy loses queue. So rename must be deliberate and reviewed
-                // here.
                 "alter table outbox rename",
             ] {
                 assert!(
@@ -454,7 +419,6 @@ mod tests {
         .unwrap();
     }
 
-    /// Synthetic second migration: test machinery before a real one exists.
     const SYNTHETIC: &[Migration] = &[
         Migration {
             version: 1,
@@ -470,7 +434,6 @@ mod tests {
 
     #[test]
     fn a_later_migration_preserves_existing_data_and_the_outbox() {
-        // §9.4 rule exercised against real machinery, not asserted.
         let mut conn = Connection::open_in_memory().unwrap();
         apply(&mut conn, &SYNTHETIC[..1]).unwrap();
         conn.execute("INSERT INTO feeds (id, title) VALUES (1, 'f')", [])
@@ -504,8 +467,6 @@ mod tests {
 
     #[test]
     fn a_failing_migration_leaves_the_database_untouched() {
-        // Whole set in one transaction: half-upgraded, no-way-back state can't
-        // occur.
         const BROKEN: &[Migration] = &[
             Migration {
                 version: 1,
@@ -548,8 +509,6 @@ mod tests {
     #[test]
     fn the_outbox_key_collapses_repeated_intents() {
         let conn = fresh();
-        // Two intents for same (entry, field) leave one row: offline
-        // star/unstar/star converges.
         conn.execute(
             "INSERT INTO outbox (entry_id, field, value, queued_at) VALUES (1,'starred','true',0)",
             [],

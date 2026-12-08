@@ -93,10 +93,6 @@ impl Serialize for MediaUrl {
 }
 
 impl<'de> Deserialize<'de> for MediaUrl {
-    /// Re-validates on the way in.
-    ///
-    /// Deserialisation is a construction path; skipping scheme check would make
-    /// guarantee partial.
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(d)?;
         MediaUrl::parse(&raw).ok_or_else(|| {
@@ -194,8 +190,6 @@ impl MediaPolicy {
                 extra_trusted,
                 fallback,
             } => {
-                // Classify by parsed ORIGIN, never "/proxy/" in path: any host
-                // can serve that path.
                 let trusted = url.is_same_origin_as(instance)
                     || extra_trusted.iter().any(|o| url.is_same_origin_as(o));
                 if trusted {
@@ -246,13 +240,11 @@ mod tests {
     fn accepts_http_and_https() {
         assert!(MediaUrl::parse("http://example.com/a.png").is_some());
         assert!(MediaUrl::parse("https://example.com/a.png").is_some());
-        // Leading/trailing whitespace common in feed markup.
         assert!(MediaUrl::parse("  https://example.com/a.png\n").is_some());
     }
 
     #[test]
     fn deserialize_revalidates_the_scheme() {
-        // Guarantee survives storage round trip, not just `parse`.
         let err = serde_json::from_str::<MediaUrl>("\"javascript:alert(1)\"");
         assert!(
             err.is_err(),
@@ -273,7 +265,6 @@ mod tests {
     #[test]
     fn relative_resolution_cannot_escape_into_another_scheme() {
         let base = Url::parse("https://blog.example/p/").unwrap();
-        // Absolute `javascript:` ref rejected even against https base.
         assert!(MediaUrl::parse_relative("javascript:alert(1)", &base).is_none());
     }
 
@@ -330,8 +321,6 @@ mod tests {
 
     #[test]
     fn a_third_party_proxy_path_is_not_trusted() {
-        // `MEDIA_PROXY_CUSTOM_URL` tempts path detection; that would trust any
-        // host serving /proxy/.
         let instance = Url::parse("https://miniflux.example/").unwrap();
         let policy = MediaPolicy::default_for(instance);
         let impostor = MediaUrl::parse("https://evil.example/proxy/sig/aHR0cA==").unwrap();
@@ -375,10 +364,8 @@ mod tests {
     #[test]
     fn origin_comparison_respects_port_and_scheme() {
         let instance = Url::parse("https://host.example/").unwrap();
-        // Same host, other scheme: not same origin.
         let plaintext = MediaUrl::parse("http://host.example/x.png").unwrap();
         assert!(!plaintext.is_same_origin_as(&instance));
-        // Explicit default port: same origin.
         let explicit = MediaUrl::parse("https://host.example:443/x.png").unwrap();
         assert!(explicit.is_same_origin_as(&instance));
     }

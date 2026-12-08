@@ -16,8 +16,6 @@
 //! Both silent: no error, no log, only "starring doesn't work" months later.
 //! Asserts PERSISTED STATE and SEQUENCE of pass: only place either shows.
 
-// Test code: see note in vuo-core's lib.rs. unwrap/panic denials guard
-// production foreign-input paths, not test assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -34,11 +32,6 @@ use vuo_core::sync::{self, SyncOptions};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// Server answering every endpoint one pass touches, at `version`.
-///
-/// Version load-bearing: 2.2.0 takes legacy branches (no id listing, no
-/// deletion reconcile), 2.3.3 modern ones. Id listing mounted either way:
-/// version bump can't fail by 404.
 async fn server_with_version(version: &str) -> MockServer {
     let server = MockServer::start().await;
     mount_version(&server, version).await;
@@ -46,7 +39,6 @@ async fn server_with_version(version: &str) -> MockServer {
     server
 }
 
-/// Every endpoint a pass touches except the version.
 async fn mount_pass_endpoints(server: &MockServer) {
     Mock::given(method("GET"))
         .and(path("/v1/entries/ids"))
@@ -77,7 +69,6 @@ async fn mount_pass_endpoints(server: &MockServer) {
         .and(path("/v1/entries"))
         .respond_with(
             ResponseTemplate::new(200)
-                // Fri, 02 Jan 2026 03:04:05 GMT == 1767323045
                 .insert_header("Date", "Fri, 02 Jan 2026 03:04:05 GMT")
                 .set_body_json(entries_response(vec![entry_json(1, 1, "unread", false)], 1)),
         )
@@ -90,14 +81,10 @@ async fn mount_pass_endpoints(server: &MockServer) {
         .await;
 }
 
-/// Legacy fixture: pre-2.3.2 server. Vuo refuses entry-state writes below
-/// floor: only empty-outbox passes here.
 async fn quiet_server() -> MockServer {
     server_with_version("2.2.0").await
 }
 
-/// Server Vuo writes to: 2.3.2+, `PUT /v1/entries` honours absolute sets. Tests
-/// queueing user actions use this.
 async fn modern_server() -> MockServer {
     server_with_version("2.3.3").await
 }
@@ -134,7 +121,6 @@ async fn a_pass_persists_the_cursor_and_bumps_the_generation() {
     );
     assert_eq!(after.server_version.as_deref(), Some("2.2.0"));
 
-    // Second pass moves it on again, doesn't start over.
     sync::sync(&mut db, &client, SyncOptions::default())
         .await
         .expect("second sync");
@@ -144,8 +130,6 @@ async fn a_pass_persists_the_cursor_and_bumps_the_generation() {
 
 #[tokio::test]
 async fn a_pass_sends_the_users_queued_actions_before_pulling() {
-    // Order matters: replay first, so pull's echo of own write carries value
-    // already set; pull can't overwrite unsent intent.
     let server = modern_server().await;
     let client = client_for(&server);
     let mut db = Database::open_in_memory().expect("mirror");
@@ -196,8 +180,6 @@ async fn a_pass_sends_the_users_queued_actions_before_pulling() {
 
 #[tokio::test]
 async fn an_auth_failure_stops_the_pass_rather_than_pulling_anyway() {
-    // Pull would fail identically; credential problem buried under network
-    // error makes "sync does nothing" unreportable.
     let server = MockServer::start().await;
     mount_version(&server, "2.3.3").await;
     Mock::given(method("PUT"))
@@ -230,7 +212,6 @@ async fn an_auth_failure_stops_the_pass_rather_than_pulling_anyway() {
         "and must not have dropped the user's action"
     );
 
-    // Mirror state untouched: next pass starts where this would have.
     let state = store::sync_state(db.conn()).expect("state");
     assert_eq!(
         state.sync_generation, 0,
@@ -238,14 +219,8 @@ async fn an_auth_failure_stops_the_pass_rather_than_pulling_anyway() {
     );
 }
 
-/// §the retention window is applied by the pass, and only when it is set.
-///
-/// Only step shrinking mirror (else file grows forever), so also step that can
-/// lose reader's articles if run unasked.
 #[tokio::test]
 async fn a_pass_prunes_only_when_a_retention_window_is_set() {
-    // Two local articles server doesn't list, published January, read long ago.
-    // One favourite.
     fn seeded() -> Database {
         let mut db = Database::open_in_memory().expect("mirror");
         db.with_tx(|tx| {
@@ -264,7 +239,6 @@ async fn a_pass_prunes_only_when_a_retention_window_is_set() {
     let server = quiet_server().await;
     let client = client_for(&server);
 
-    // Off by default: what install that never opened Settings means.
     let mut db = seeded();
     let report = sync::sync(&mut db, &client, SyncOptions::default())
         .await
@@ -276,7 +250,6 @@ async fn a_pass_prunes_only_when_a_retention_window_is_set() {
         "the two seeded articles and the one the pull brought"
     );
 
-    // On, window closed months ago.
     let mut db = seeded();
     let options = SyncOptions {
         retention_secs: Some(30 * 24 * 60 * 60),
@@ -300,11 +273,6 @@ async fn a_pass_prunes_only_when_a_retention_window_is_set() {
     );
 }
 
-/// §the server version is asked for once, not once per pass.
-///
-/// Version gates two request rules and one endpoint, pass needs it; but changes
-/// on Miniflux upgrade only, and every request re-arms radio for tail timer.
-/// Hourly ask for yearly-changing answer = cheapest request to remove.
 #[tokio::test]
 async fn a_recorded_server_version_is_not_asked_for_again_next_pass() {
     let server = quiet_server().await;
@@ -335,8 +303,6 @@ async fn a_recorded_server_version_is_not_asked_for_again_next_pass() {
         "the second pass must reuse the recorded version rather than asking again"
     );
 
-    // Cache expires: zero TTL = "trust nothing", what upgrade between passes
-    // needs.
     sync::sync(
         &mut db,
         &client,
@@ -354,10 +320,6 @@ async fn a_recorded_server_version_is_not_asked_for_again_next_pass() {
     );
 }
 
-/// Failed version check keeps last recorded version.
-///
-/// Oldest-supported fallback would, for one pass, skip due reconcile and record
-/// pre-2.3 era for unchanged server, over one failed request.
 #[tokio::test]
 async fn a_failed_version_check_keeps_the_recorded_version() {
     let server = modern_server().await;
@@ -400,20 +362,12 @@ async fn a_failed_version_check_keeps_the_recorded_version() {
     );
 }
 
-/// §the counters request is not spent when nothing could read its answer.
-///
-/// ONLY evidence server-side deletion leaves (cursor blind): survives quiet
-/// pass. Needn't survive pass whose reconcile is due anyway.
-///
-/// Server with id listing (2.3.3): there `due` alone decides. Pre-2.3 server
-/// skips counters every pass, so skip there proves nothing about `due`.
 #[tokio::test]
 async fn the_counters_request_is_skipped_when_a_reconcile_is_due_anyway() {
     let server = modern_server().await;
     let client = client_for(&server);
     let mut db = Database::open_in_memory().expect("mirror");
 
-    // Fresh mirror never reconciled: first pass always due.
     let report = sync::sync(&mut db, &client, SyncOptions::default())
         .await
         .expect("sync");
@@ -429,7 +383,6 @@ async fn the_counters_request_is_skipped_when_a_reconcile_is_due_anyway() {
          whose answer is ignored"
     );
 
-    // Just reconciled: next pass not due, counters its only deletion signal.
     sync::sync(&mut db, &client, SyncOptions::default())
         .await
         .expect("second sync");
@@ -441,7 +394,6 @@ async fn the_counters_request_is_skipped_when_a_reconcile_is_due_anyway() {
     );
 }
 
-/// How many times the mock server was asked for the feed counters.
 async fn counters_requests(server: &MockServer) -> usize {
     server
         .received_requests()
@@ -452,7 +404,6 @@ async fn counters_requests(server: &MockServer) -> usize {
         .count()
 }
 
-/// How many times the mock server was asked for its version.
 async fn version_requests(server: &MockServer) -> usize {
     server
         .received_requests()

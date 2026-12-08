@@ -20,10 +20,6 @@ fn to_utc(t: Option<DateTime<FixedOffset>>) -> Option<DateTime<Utc>> {
     t.map(|t| t.with_timezone(&Utc))
 }
 
-/// Parse URL; `None`, not error.
-///
-/// Every foreign URL field. `javascript:` or malformed = "no link": only safe
-/// rendering, better than dropping entry.
 fn lenient_url(raw: &str) -> Option<MediaUrl> {
     if raw.trim().is_empty() {
         return None;
@@ -42,12 +38,9 @@ fn lenient_url(raw: &str) -> Option<MediaUrl> {
 pub fn entry(w: wire::Entry) -> Result<Entry> {
     let id = EntryId(w.id);
 
-    // Status: only field whose absence makes row unrepresentable.
     let status = match w.status.as_str() {
         "unread" => EntryStatus::Unread,
         "read" => EntryStatus::Read,
-        // Pre-2.3 servers send this for deleted entries. Not a mirrored state:
-        // row shouldn't exist locally. Reject = sync skips it.
         "removed" => {
             return Err(Error::item(
                 "entry",
@@ -77,7 +70,6 @@ pub fn entry(w: wire::Entry) -> Result<Entry> {
         published_at: to_utc(w.published_at),
         created_at: to_utc(w.created_at),
         changed_at: to_utc(w.changed_at),
-        // Negative reading time is nonsense; clamp, don't reject.
         reading_time: w.reading_time.max(0),
         tags: w.tags,
         enclosures: w.enclosures.into_iter().map(|e| enclosure(e, id)).collect(),
@@ -109,7 +101,6 @@ pub fn feed(w: wire::Feed) -> Result<Feed> {
         title: w.title,
         site_url: lenient_url(&w.site_url),
         feed_url: lenient_url(&w.feed_url),
-        // `icon` present-and-null = no icon; `icon_id` 0 same.
         icon_id: w
             .icon
             .as_ref()
@@ -157,12 +148,6 @@ pub struct Page {
 /// Convert page of entries: usable, deleted, bad.
 #[must_use]
 pub fn entries(page: Vec<wire::Entry>) -> Page {
-    // Removals collected FIRST, and win.
-    //
-    // Page can carry same id twice (content + `removed`). In both lists,
-    // outcome would depend on caller's apply order. "Shouldn't exist" is
-    // stronger claim and safe direction: worst case next sync brings entry
-    // back, never a deleted one reappearing.
     let removed: std::collections::BTreeSet<i64> = page
         .iter()
         .filter(|w| w.status == "removed")
@@ -194,10 +179,6 @@ mod tests {
         serde_json::from_str(json).expect("wire types must accept any object")
     }
 
-    /// Page that both describes and deletes an entry deletes it.
-    ///
-    /// Exact `entry_deserialise` fuzz input: id 41 unread AND later `removed`
-    /// in same page. Property: nothing both usable and deleted.
     #[test]
     fn an_id_that_is_also_removed_never_arrives_as_valid() {
         let page: wire::EntriesResponse = serde_json::from_str(
@@ -221,7 +202,6 @@ mod tests {
         );
     }
 
-    /// Order irrelevant: removal wins first or last.
     #[test]
     fn a_removal_wins_from_either_end_of_the_page() {
         let parse = |json: &str| -> wire::EntriesResponse {
@@ -258,8 +238,6 @@ mod tests {
             e.url.map(|u| u.as_str().to_owned()),
             Some("https://x.example/a".to_owned())
         );
-        // Covers `to_utc`: returning `None` would wipe every entry date (list
-        // sort order).
         assert_eq!(
             e.published_at,
             Some("2026-01-02T03:04:05Z".parse::<DateTime<Utc>>().unwrap())
@@ -270,8 +248,6 @@ mod tests {
 
     #[test]
     fn a_non_utc_offset_is_converted_not_dropped() {
-        // Wire keeps server offset; domain is UTC. Ignoring offset puts non-UTC
-        // server's entries hours out of place.
         let e = entry(wire_entry(
             r#"{"id":8,"feed_id":3,"status":"unread","title":"T",
                 "published_at":"2026-01-02T05:04:05+02:00"}"#,
@@ -308,8 +284,6 @@ mod tests {
 
     #[test]
     fn a_missing_status_is_rejected_not_defaulted() {
-        // `wire::Entry` defaults status to "", must not become "unread": would
-        // resurrect read entries.
         let err = entry(wire_entry(r#"{"id":9}"#)).unwrap_err();
         assert!(err.is_item_local());
     }
@@ -340,7 +314,6 @@ mod tests {
     fn a_feed_without_an_icon_has_no_icon_id() {
         let f: wire::Feed = serde_json::from_str(r#"{"id":1,"title":"F","icon":null}"#).unwrap();
         assert!(feed(f).unwrap().icon_id.is_none());
-        // `icon_id` 0 = same statement.
         let f: wire::Feed =
             serde_json::from_str(r#"{"id":1,"icon":{"feed_id":1,"icon_id":0}}"#).unwrap();
         assert!(feed(f).unwrap().icon_id.is_none());
@@ -348,7 +321,6 @@ mod tests {
 
     #[test]
     fn negative_ids_round_trip() {
-        // §9.2: ids chosen by someone else, not assumed positive.
         let e = entry(wire_entry(r#"{"id":-3,"feed_id":-1,"status":"read"}"#)).unwrap();
         assert_eq!(e.id, EntryId(-3));
         assert_eq!(e.feed_id, FeedId(-1));
@@ -361,8 +333,6 @@ mod removed_status_tests {
 
     #[test]
     fn a_removed_entry_is_reported_as_a_deletion_not_a_reject() {
-        // Pre-2.3 server: ONLY deletion signal. Retention job flips status to
-        // 'removed', `changed_after` reports it. Must delete from mirror.
         let page = entries(vec![
             serde_json::from_str(r#"{"id":1,"status":"read"}"#).unwrap(),
             serde_json::from_str(r#"{"id":2,"status":"removed"}"#).unwrap(),

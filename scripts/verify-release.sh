@@ -1,34 +1,4 @@
 #!/bin/sh
-# Rebuilds a release from its source, checks it against published RPM.
-#
-#     scripts/verify-release.sh [--podman | --docker] [--rpm <file>]
-#                               [--no-download] [--ref <ref>] [--save <file>]
-#                               [--rebuilt <file>] [<version>]
-#
-#   <version>       release to check, e.g. 1.2.0; default: latest
-#   --rpm <file>    check this file too (e.g. one copied off a phone); version
-#                   from its name unless given
-#   --no-download   don't check GitHub's copy; only --rpm's
-#   --ref <ref>     build this tag, branch or commit, not v<version> (rpm.yml
-#                   checks a release before it is published)
-#   --podman, --docker  engine to use; default: Docker if running, else Podman
-#   --save <file>   keep rebuilt RPM there; with --no-download and no --rpm,
-#                   only rebuild (rpm.yml: rebuild beside release build)
-#   --rebuilt <file>  don't rebuild: compare against this earlier rebuild
-#
-# Needs git, curl, sha256sum, Podman or Docker. First run: ~5 GB pull, ~30 min
-# build. Builds in fresh clone under VUO_WORKDIR, never in this tree; needs
-# ~4 GB free there (checks).
-#
-# Exit, worst of copies checked: 0 same file, byte for byte; 1 same files
-# inside, different packaging; 2 files differ; 3 couldn't check.
-#
-# Environment, all optional:
-#   VUO_REPO     where to clone from; default GitHub
-#   VUO_KEEP     1: keep clone and build
-#   VUO_WORKDIR  where to clone and build; default ~/.cache/vuo-verify (not
-#                $TMPDIR: /tmp often RAM disk, small and shared)
-#   build-in-container.sh's VUO_* pass through, except VUO_RELEASE (always 1).
 
 set -eu
 
@@ -63,13 +33,11 @@ while [ $# -gt 0 ]; do
 done
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-# shellcheck source=scripts/container-engine.sh
 . "$here/scripts/container-engine.sh"
 pick_engine
 
 fail() { echo "$prog: $*" >&2; exit 3; }
 
-# Before 30 min of build, not during.
 need_gb=4
 parent=${VUO_WORKDIR:-${XDG_CACHE_HOME:-$HOME/.cache}/vuo-verify}
 mkdir -p "$parent" || fail "can't create $parent"
@@ -77,7 +45,6 @@ free_gb=$(df -Pk "$parent" | awk 'NR == 2 { print int($4 / 1048576) }')
 [ "${free_gb:-0}" -ge "$need_gb" ] ||
     fail "$parent: ${free_gb:-?} GB free, build needs $need_gb GB; set VUO_WORKDIR to a roomier disk"
 work=$(mktemp -d "$parent/run.XXXXXX")
-# shellcheck disable=SC2317,SC2329 # run by the trap.
 cleanup() {
     if [ "${VUO_KEEP:-0}" = 1 ]; then
         echo "kept: $work"
@@ -88,7 +55,6 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$work/cmp"
 
-# What to check against: GitHub's copy, --rpm's, or both; none: rebuild only.
 [ "$download" = 1 ] || [ -n "$rpm" ] || [ -n "$save" ] ||
     fail "--no-download: nothing to check; give --rpm, or --save to only rebuild"
 [ -z "$rebuilt" ] || [ -f "$rebuilt" ] || fail "no such file: $rebuilt"
@@ -103,7 +69,6 @@ if [ -n "$rpm" ]; then
     fi
 fi
 if [ "$download" = 1 ]; then
-    # https only, redirects too.
     get() { curl -sSfL --proto '=https' --proto-redir '=https' "$@"; }
     if [ -z "$version" ]; then
         version=$(get "https://api.github.com/repos/$github/releases/latest" |
@@ -123,10 +88,8 @@ ref=${ref:-v$version}
 if [ -n "$rebuilt" ]; then
     echo ">> comparing against the rebuild in $rebuilt"
     cp "$rebuilt" "$work/cmp/rebuilt.rpm"
-    # Image to unpack in: this tree's pin (rpm.yml: same commit).
     src=$here
 else
-    # Fresh clone: nothing uncommitted from anywhere gets in.
     echo ">> cloning $ref"
     src="$work/vuo"
     if printf '%s\n' "$ref" | grep -Eq '^[0-9a-f]{7,40}$'; then
@@ -140,8 +103,6 @@ else
     [ -f "$src/scripts/build-in-container.sh" ] ||
         fail "$ref predates reproducible releases; nothing to rebuild it with"
 
-    # Source's own recipe. Commit time from clone, never caller's; crates into
-    # work dir, not caller's cache.
     unset SOURCE_DATE_EPOCH
     VUO_RELEASE=1 VUO_CARGO_HOME="$work/cargo" sh "$src/scripts/build-in-container.sh" ||
         fail "the build failed"
@@ -170,15 +131,11 @@ if [ ! -f "$work/cmp/github.rpm" ] && [ ! -f "$work/cmp/local.rpm" ]; then
     exit 0
 fi
 
-# Inside view from rpm itself, in clone's build image (has rpm; host may not):
-# per file path, size, digest, mode, owner, link target. mtime (field 3) left
-# out: that's packaging.
 rust=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$src/rust-toolchain.toml")
 build_image=localhost/vuo-build:$(sha256sum "$src/rpm/Containerfile" | cut -c1-12)-rust$rust
 chmod 755 "$work/cmp"
 chmod 644 "$work/cmp"/*.rpm
 
-# One copy against rebuild: 0 same file, 1 same files inside, 2 differ.
 check() {
     copy=$1
     [ "$(sum "$copy")" != "$ours" ] || {
@@ -186,13 +143,11 @@ check() {
         return 0
     }
     echo ">> $copy: file differs; comparing what's inside"
-    # --rebuilt: rebuild ran elsewhere; image may not be here yet.
     "$engine" image inspect "$build_image" >/dev/null 2>&1 ||
         "$engine" build -q -t "$build_image" --build-arg RUST_VERSION="$rust" \
             -f "$src/rpm/Containerfile" "$src/rpm" >/dev/null ||
         fail "can't build $build_image to compare in"
     rc=0
-    # shellcheck disable=SC2016 # expanded by the container's shell.
     ctr_run -v "$work/cmp:/cmp:ro" "$build_image" sh -c '
         for s in "$1" rebuilt; do
             rpm -qp --dump "/cmp/$s.rpm" | awk "{ \$3 = \"\"; print }" | sort > "/tmp/$s" || exit 3

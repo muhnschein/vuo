@@ -313,12 +313,8 @@ impl ServerVersion {
     }
 }
 
-/// Version string with no leading number (e.g. unbuilt "development" build)
-/// read as oldest supported version.
 impl Default for ServerVersion {
     fn default() -> Self {
-        // Server won't say → assume oldest supported behaviour. Newest would
-        // call endpoints that 404.
         ServerVersion {
             raw: "unknown".to_owned(),
             major: 2,
@@ -340,8 +336,6 @@ mod tests {
 
     #[test]
     fn ids_may_be_zero_or_negative() {
-        // §9.2: server ids not assumed well-behaved. Type must not exclude
-        // values server can legitimately send.
         assert_eq!(EntryId(0).get(), 0);
         assert_eq!(EntryId(-5).get(), -5);
         assert!(EntryId(-5) < EntryId(0), "ordering must still be total");
@@ -384,11 +378,6 @@ mod tests {
 
     #[test]
     fn unknown_version_assumes_the_oldest_supported_behaviour() {
-        // Assert DEFAULT, not one consequence. `ServerVersion` gates three
-        // behaviours: has_entry_ids_endpoint() and
-        // supports_entry_state_writes() at >= 2.3.2, enforces_entry_limit_cap()
-        // at >= 2.3.0. Checking only first lets default in [2.3.0, 2.3.2) pass
-        // while flipping others. Guessing high calls endpoints that 404.
         let v = ServerVersion::default();
         assert_eq!((v.major, v.minor, v.patch), (2, 0, 0));
         assert!(!v.has_entry_ids_endpoint());

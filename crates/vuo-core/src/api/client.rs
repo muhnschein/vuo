@@ -79,7 +79,6 @@ pub enum SortDirection {
 
 impl SortDirection {
     fn as_str(self) -> &'static str {
-        // Lowercase only: "ASC" = 400.
         match self {
             SortDirection::Asc => "asc",
             SortDirection::Desc => "desc",
@@ -189,7 +188,6 @@ impl EntriesQuery {
             q.append_pair("changed_after", &secs.to_string());
         }
         if let Some(starred) = self.starred {
-            // Exactly "true"/"false": /v1/entries/ids 400s otherwise.
             q.append_pair("starred", if starred { "true" } else { "false" });
         }
         if let Some(id) = self.feed_id {
@@ -216,11 +214,6 @@ pub enum EntryMutation {
 #[derive(Debug, Clone)]
 pub struct MinifluxClient {
     transport: Transport,
-    /// Server version once known. Written by [`MinifluxClient::version`], read
-    /// by entry-write floor (see `write_capable_version`).
-    ///
-    /// Lock, not `OnceLock`: `version` must REPLACE answer when instance
-    /// upgrades past write floor while Vuo runs.
     server_version: std::sync::Arc<std::sync::Mutex<Option<ServerVersion>>>,
 }
 
@@ -242,8 +235,6 @@ impl MinifluxClient {
     }
 
     fn url(&self, path: &str) -> Url {
-        // `join` on base without trailing slash replaces last segment:
-        // normalise base. Matters for instances under sub-path.
         let mut base = self.transport.origin().clone();
         let base_path = base.path().trim_end_matches('/').to_owned();
         base.set_path(&format!("{base_path}/{}", path.trim_start_matches('/')));
@@ -263,8 +254,6 @@ impl MinifluxClient {
     ) -> Result<T> {
         Self::check_status(response, safe)?;
         serde_json::from_slice(&response.body).map_err(|e| {
-            // Parse error message can quote foreign response bytes; keep only
-            // position.
             Error::Protocol(format!(
                 "could not decode the response at line {} column {}",
                 e.line(),
@@ -277,8 +266,6 @@ impl MinifluxClient {
         if (200..300).contains(&response.status) {
             return Ok(());
         }
-        // Miniflux errors are `{"error_message": "..."}`. Message is foreign:
-        // plain text only.
         let message = serde_json::from_slice::<wire::ApiError>(&response.body)
             .ok()
             .map(|e| e.error_message)
@@ -289,8 +276,6 @@ impl MinifluxClient {
             message,
         })
     }
-
-    // ------------------------------------------------------------ discovery
 
     /// `GET /v1/version`. Request-building rules branch on answer;
     /// [`Self::update_entries`] checks it before writing.
@@ -313,19 +298,12 @@ impl MinifluxClient {
         Ok(version)
     }
 
-    /// Cache behind `version`. Poisoned lock still holds a whole version: read
-    /// it.
     fn cached_version(&self) -> std::sync::MutexGuard<'_, Option<ServerVersion>> {
         self.server_version
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Version entry-state writes are checked against.
-    ///
-    /// Known (sync pass asked)? Use it. Else ask now: floor is data-loss guard,
-    /// never guesses past unknown server. Failed fetch propagates (transient):
-    /// intent stays queued, next flush retries.
     async fn write_capable_version(&self) -> Result<ServerVersion> {
         let known = self.cached_version().clone();
         match known {
@@ -334,11 +312,6 @@ impl MinifluxClient {
         }
     }
 
-    /// Refuse entry-state write server can't apply as absolute set.
-    ///
-    /// `Error::Config` on purpose: not transient (retry replays refusal), not
-    /// permanent payload rejection (payload fine, SERVER too old), so outbox
-    /// keeps intent queued. See `ServerVersion::supports_entry_state_writes`.
     async fn refuse_entry_writes_before_floor(&self) -> Result<()> {
         let version = self.write_capable_version().await?;
         if version.supports_entry_state_writes() {
@@ -361,8 +334,6 @@ impl MinifluxClient {
     pub async fn me(&self) -> Result<wire::User> {
         self.get_json(self.url("/v1/me")).await
     }
-
-    // -------------------------------------------------------------- reading
 
     /// `GET /v1/categories`: every category user has.
     ///
@@ -483,8 +454,6 @@ impl MinifluxClient {
             .await
     }
 
-    // -------------------------------------------------------------- writing
-
     /// `PUT /v1/entries`: only idempotent entry-state write.
     ///
     /// `status` and `starred` are absolute sets: outbox replay safe after
@@ -514,8 +483,6 @@ impl MinifluxClient {
     /// - [`Error::Http`] on non-2xx status.
     pub async fn update_entries(&self, ids: &[EntryId], mutation: EntryMutation) -> Result<()> {
         if ids.is_empty() {
-            // Hard 400 server-side; refuse locally so outbox retry classifier
-            // doesn't call it server fault.
             return Err(Error::Config(
                 "refusing to send an empty entry id list".to_owned(),
             ));
@@ -582,8 +549,6 @@ impl MinifluxClient {
         let response = self.transport.send(reqwest::Method::PUT, url, None).await?;
         Self::check_status(&response, &safe)
     }
-
-    // ------------------------------------------------ subscriptions
 
     /// `POST /v1/feeds`: subscribe. §3 keeps add/remove in scope; rewrite
     /// rules, scraper rules, blocklists stay in web UI.
@@ -715,11 +680,6 @@ mod tests {
         url.query().unwrap_or_default().to_owned()
     }
 
-    /// One query param, PARSED.
-    ///
-    /// Substring check passes under the widening it guards against:
-    /// `limit=1000` matches `limit=10000`, `order=id` matches
-    /// `order=id_something`.
     fn param(q: &EntriesQuery, key: &str) -> Option<String> {
         let mut url = Url::parse("https://h.example/v1/entries").unwrap();
         q.apply(&mut url);
@@ -730,7 +690,6 @@ mod tests {
 
     #[test]
     fn limit_can_never_be_zero_or_unbounded() {
-        // 2.2.x: limit=0 = UNLIMITED, full corpus into phone.
         assert_eq!(
             param(&EntriesQuery::keyset(0), "limit").as_deref(),
             Some("1")
@@ -748,7 +707,6 @@ mod tests {
 
     #[test]
     fn direction_is_lowercase() {
-        // "ASC" = 400.
         assert_eq!(
             param(&EntriesQuery::keyset(10), "direction").as_deref(),
             Some("asc")
@@ -757,7 +715,6 @@ mod tests {
 
     #[test]
     fn the_sync_query_paginates_on_id() {
-        // Other orders unstable: paging silently skips rows.
         let q = EntriesQuery::keyset(500);
         assert_eq!(param(&q, "order").as_deref(), Some("id"));
         assert_eq!(param(&q, "direction").as_deref(), Some("asc"));
@@ -765,7 +722,6 @@ mod tests {
 
     #[test]
     fn an_unset_cursor_omits_the_parameter_entirely() {
-        // changed_after=0 would mean "since 1970".
         assert!(
             !query_string(&EntriesQuery::keyset(10).changed_after(None)).contains("changed_after")
         );

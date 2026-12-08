@@ -1,29 +1,12 @@
-# cargo-deny configuration.
-#
-# Runs inside `make check`, not separate nightly ritual. Rationale:
-# docs/scope.md §8.3; SailfishOS Rust floor constrains upgrades, so learning
-# early that an advisory hits an unbumpable version beats learning at release.
-
 [advisories]
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "deny"
-# Each entry: why not applicable, what clears it. Remove entry once cleared.
 ignore = [
-    # Unmaintained, no vulnerability; no release fixes it. Vuo uses it only
-    # for timestamps: parse server JSON (RFC 3339) and `Date` header
-    # (RFC 2822), Unix seconds, now. Clears by moving to `time` or `jiff`.
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, not vulnerable; migration is own change" },
-    # Needs crafted database plus `-wal` pair written by less trusted party.
-    # Vuo opens only own mirror in app's private data dir (sandboxed); nothing
-    # imports foreign database files. Fix is `libsqlite3-sys` 0.39 = `rusqlite`
-    # 0.41, which declares Rust 1.89: above `rust-version` floor.
     { id = "RUSTSEC-2026-0459", reason = "only own mirror opened; fix needs rusqlite 0.41, above rust-version floor" },
 ]
 
 [licenses]
-# Vuo is GPL-3.0-or-later: permissive dependency licences compatible. Copyleft
-# deps not automatically a problem, but deliberate decision, not transitive-bump
-# accident.
 version = 2
 allow = [
     "Apache-2.0",
@@ -39,14 +22,10 @@ allow = [
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "Zlib",
-    # Vuo's own crates. SPDX id is "-or-later" form, distinct from bare
-    # "GPL-3.0"; allowing only latter rejects workspace's own members.
     "GPL-3.0-or-later",
 ]
 confidence-threshold = 0.9
 exceptions = []
-# Unused allowance warns by default. List slightly wider than today's graph on
-# purpose: says which licences acceptable, not which present this week.
 unused-allowed-license = "allow"
 
 [[licenses.clarify]]
@@ -55,32 +34,18 @@ expression = "MIT AND ISC AND OpenSSL"
 license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
 
 [bans]
-# "deny", not "warn": Makefile and §8.3 name duplicate crates as gate subject;
-# "warn" never turns `make check` red. `skip` list below makes NEW duplicate
-# visible: existing ones outside project control, each added deliberately.
 multiple-versions = "deny"
 wildcards = "deny"
-# Vuo's crates depend on each other by path, no version requirement: normal in
-# workspace, not supply-chain hazard `wildcards` catches.
 allow-wildcard-paths = true
 highlight = "all"
 deny = [
-    # §9.1: TLS verification not optional, no toggle. Dependency pulling second
-    # TLS stack is way for one to appear.
     { name = "openssl" },
     { name = "openssl-sys" },
     { name = "native-tls" },
 ]
-# Today's duplicates, each transitive pull nothing in Vuo chooses. Listed
-# individually on purpose: NEW duplicate (introduced by our change) isn't here,
-# turns `make check` red. Removing resolved entry = one line; adding one =
-# deliberate note why unavoidable.
 skip = [
-    # rusqlite (0.15) and indexmap/others (0.16) disagree.
     "hashbrown",
-    # proc-macro crates spanning syn 1 and syn 2; build-time only.
     "syn",
-    # Pulled at different versions by tokio/rustls-native-certs.
     "windows-sys",
 ]
 skip-tree = []

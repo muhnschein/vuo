@@ -22,11 +22,6 @@
 /// it: compiles to nothing there, no link failure.
 #[cfg(target_env = "gnu")]
 pub fn release_free_memory() {
-    // Only hand-written (not generated) `unsafe` in crate; see crate docs.
-    // `malloc_trim` takes bytes to leave untrimmed at heap top, returns whether
-    // it freed anything. Touches only allocator bookkeeping, no program-owned
-    // memory, takes each arena lock, only failure mode = doing nothing: no
-    // precondition to get wrong, no caller-observable state.
     unsafe {
         malloc_trim(0);
     }
@@ -34,7 +29,6 @@ pub fn release_free_memory() {
 
 #[cfg(target_env = "gnu")]
 extern "C" {
-    /// `int malloc_trim(size_t pad)` from glibc's `malloc.h`.
     fn malloc_trim(pad: usize) -> std::os::raw::c_int;
 }
 

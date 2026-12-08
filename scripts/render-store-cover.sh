@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# Render store/cover.png: 1080x540 banner on Vuo's Harbour Store page.
-#
-# Not app part, not installed. Onboarding screen laid out landscape, so Store
-# page and app look like one thing; tools/textart/store-cover.qml = composition,
-# this places pieces.
-#
-# Needs same GL-context QML runtime as `make textart`, plus two fonts. Sail Sans
-# Pro ships with SailfishOS, not redistributable; wordmark = Fira Sans (SIL
-# OFL). VUO_FONT_DIR → dir with FiraSans-Light.ttf and FiraSans-Regular.ttf, or
-# fetched from Google Fonts once.
-#
-# Result COMMITTED, like qml/art/ masks: Store wants file.
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -27,9 +15,6 @@ BOOK="$FONT_DIR/FiraSans-Regular.ttf"
 if [[ ! -f "$LIGHT" ]] || [[ ! -f "$BOOK" ]]; then
     echo "== fetching Fira Sans (SIL OFL) into $FONT_DIR =="
     mkdir -p "$FONT_DIR"
-    # Resolved via CSS API, not hardcoded versioned path (Google rotates).
-    # --proto/--proto-redir: -L follows redirects; without these redirect could
-    # drop to plain http. §9.1: TLS never given up, incl. hop nobody chose.
     css=$(curl -sSfL --proto '=https' --proto-redir '=https' \
         "https://fonts.googleapis.com/css2?family=Fira+Sans:wght@300;400&display=swap") || {
         echo "could not reach Google Fonts; set VUO_FONT_DIR to a directory holding the two files." >&2

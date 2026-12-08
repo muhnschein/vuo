@@ -19,38 +19,14 @@ use crate::worker::{Account, AppPaths, Command, Event, Worker};
 pub struct AppContext {
     db: Rc<RefCell<Database>>,
     commands: std::sync::mpsc::Sender<Command>,
-    /// The configured Miniflux origin, for the content transform's media policy.
     instance: url::Url,
-    /// User's Images setting (`settings::MEDIA_*`).
-    ///
-    /// Here because both interested objects are QML-constructed and can't reach
-    /// each other: `Settings` writes on save, `ArticleModel` reads when
-    /// building transform context (§9.3), mapping it to the core's type
-    /// itself.
     media_policy: std::cell::Cell<i32>,
-    /// User's "mark read when opened" setting (`settings::MARK_READ_*`).
-    ///
-    /// Here for same reason as `media_policy`: `Settings` and `ArticleModel`
-    /// both QML-constructed, can't reach each other.
     mark_read_delay_index: std::cell::Cell<i32>,
-    /// Bumped by the worker when the mirror changes; polled by the models.
     signal: std::sync::Arc<SyncSignal>,
-    /// Which stored account context was built for; see [`fingerprint`].
-    ///
-    /// Worker captures server URL and API key at spawn; context outlives
-    /// credentials. How save decides whether running worker still right.
     fingerprint: u64,
-    /// Feed names and icons, shared by every list drawing them.
-    ///
-    /// Here, not per model, same reason as `media_policy`. Four `EntryModel`s
-    /// alive, all reload on same generation bump; per-model cache re-reads
-    /// every icon blob and re-encodes base64 (~56 encodes per model per bump)
-    /// for set changing only when sync brings new feed or icon. One cache, one
-    /// encode.
     chrome: RefCell<Option<CachedChrome>>,
 }
 
-/// Feed chrome cache, and generation built at.
 struct CachedChrome {
     generation: u64,
     feeds: Rc<std::collections::HashMap<i64, FeedChrome>>,
@@ -74,11 +50,6 @@ pub struct FeedChrome {
     pub icon_uri: qmetaobject::QString,
 }
 
-/// The one worker thread, and signal it publishes through.
-///
-/// Both process-wide, outlive any account. Signal especially: models compare
-/// last seen generation to read one; signal replaced with account could hand
-/// model lower generation than already spent.
 struct SharedWorker {
     worker: Worker,
     signal: std::sync::Arc<SyncSignal>,
@@ -92,13 +63,6 @@ impl std::fmt::Debug for AppContext {
 
 impl AppContext {
     #[must_use]
-    /// Context for one account, talking to the one worker thread.
-    ///
-    /// Worker NOT owned here: single thread created at start-up by
-    /// [`start_worker`], handed each account in turn. Owning one would mean
-    /// retiring it on account change (detaching thread mid-request) and
-    /// starting another: device won't tolerate that once UI up. See
-    /// [`Worker::spawn`].
     fn new(db: Database, instance: url::Url, worker: &SharedWorker, fingerprint: u64) -> Rc<Self> {
         Rc::new(AppContext {
             db: Rc::new(RefCell::new(db)),
@@ -220,14 +184,10 @@ impl AppContext {
                 )
             })
             .collect();
-        // Failed borrow costs rebuild next time, nothing else: same rule as
-        // `read` and `write`.
         let Ok(mut slot) = self.chrome.try_borrow_mut() else {
             return Rc::new(built);
         };
         let feeds = match slot.take() {
-            // Same feeds as last time: keep map every list holds; none sees it
-            // move.
             Some(held) if *held.feeds == built => held.feeds,
             _ => Rc::new(built),
         };
@@ -239,22 +199,11 @@ impl AppContext {
     }
 }
 
-/// Wrap image bytes as `data:` URI for QML `Image.source`.
-///
-/// MIME from mirror = format DETERMINED FROM BYTES, not server's claim: server
-/// labelling script `image/png` can't get label back out.
 fn data_uri(mime: &str, bytes: &[u8]) -> qmetaobject::QString {
     use base64::Engine as _;
-    // SVG excluded: document, not bitmap; Qt renderer follows external
-    // references, leaking device IP to feed operator's host on list scroll.
-    // Raster formats pass even where device may lack handler (ships only
-    // libqjpeg.so plugin; ICO, GIF gamble); delegate hides failed Image: wrong
-    // guess = missing favicon, not broken glyph.
     if mime == "image/svg+xml" {
         return qmetaobject::QString::default();
     }
-    // Converted to `QString` once here, refcount-shared after. See
-    // [`FeedChrome`].
     qmetaobject::QString::from(format!(
         "data:{};base64,{}",
         mime,
@@ -263,23 +212,10 @@ fn data_uri(mime: &str, bytes: &[u8]) -> qmetaobject::QString {
 }
 
 thread_local! {
-    /// Single application context.
-    ///
-    /// Installed at start-up when an account exists, and again by settings
-    /// screen on save or change (first run: see [`refresh`]).
-    ///
-    /// Thread-local, not `static`: every reader is `QObject` on Qt thread;
-    /// thread-local makes that structural. Background thread reaching for
-    /// mirror finds nothing, no race.
-    ///
-    /// Exists because QML instantiates models (`EntryModel {}` in .qml): Rust
-    /// has no handle to pass context through. Alternative singleton QObject
-    /// reached via QML = more machinery, same one global.
     static CURRENT: RefCell<Option<Rc<AppContext>>> = const { RefCell::new(None) };
 }
 
 thread_local! {
-    /// The one worker thread. See [`start_worker`].
     static WORKER: RefCell<Option<Rc<SharedWorker>>> = const { RefCell::new(None) };
 }
 
@@ -295,10 +231,6 @@ pub fn start_worker() {
     let _ = shared_worker();
 }
 
-/// Worker, starting it on first ask.
-///
-/// Lazy path for tests (no `main` calling [`start_worker`]). On device always
-/// present.
 fn shared_worker() -> Option<Rc<SharedWorker>> {
     let existing = WORKER.with(|w| w.try_borrow().ok().and_then(|slot| slot.clone()));
     if existing.is_some() {
@@ -337,12 +269,6 @@ pub fn current() -> Option<Rc<AppContext>> {
     CURRENT.with(|c| c.try_borrow().ok().and_then(|slot| slot.clone()))
 }
 
-/// Identify account without second copy of credentials.
-///
-/// Save changing nothing must not restart worker; changed server or key must
-/// (worker captures both at spawn). Hashing keeps token out of one more live
-/// object: change detection, not authentication; non-cryptographic hash right
-/// tool.
 fn fingerprint(account: &Account) -> u64 {
     use std::hash::{Hash as _, Hasher as _};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -352,48 +278,24 @@ fn fingerprint(account: &Account) -> u64 {
     hasher.finish()
 }
 
-/// Where worker's events go.
-///
-/// Logging only, NOT wrapped in `queued_callback`: touches no `QObject`;
-/// `tracing` callable from any thread. Marshalling to Qt thread buys nothing,
-/// ties every context rebuild to live Qt event loop (start-up has one, settings
-/// screen can't promise). Results UI must *show* travel via [`SyncSignal`]; see
-/// why poll there.
 fn log_event(event: &Event) {
     match event {
         Event::SyncFinished { unread, .. } => tracing::info!(unread, "sync finished"),
         Event::AuthFailed => tracing::warn!("the server rejected the API key"),
-        // `error =`, not bare `%message`: literal below is `tracing`'s own
-        // `message` field; second field of that name collides, subscriber shows
-        // one, dropping the half saying what went wrong.
         Event::SyncFailed { message } => tracing::warn!(error = %message, "sync failed"),
         other => tracing::debug!(?other, "sync event"),
     }
 }
 
-/// Settings screen text when stored address won't parse.
-///
-/// Doesn't echo address: user's own, text reaches log too, URL may carry
-/// userinfo. Naming missing part more useful: `10.77.0.1:8083` natural to type,
-/// not URL.
 const NOT_A_URL: &str =
     "the server address is not a URL. It needs a scheme, as in https://miniflux.example.com/";
 
-/// Build context for `account` without installing; [`refresh`] installs.
-///
-/// Here, not in untested app binary (mostly unbuilt by `make check`), so
-/// first-run path is tested.
 fn build_from(paths: &AppPaths, account: Account) -> vuo_core::Result<Rc<AppContext>> {
     let server = url::Url::parse(&account.server_url).map_err(|e| {
-        // Why parse failed, for log; address stays out.
         tracing::warn!(error = %e, "the stored server address does not parse");
         vuo_core::Error::Config(NOT_A_URL.to_owned())
     })?;
     let config = crate::worker::transport_config_for(paths, &account)?;
-    // Steps logged one by one on purpose. Only Vuo part running BOTH at
-    // start-up and inside QML tap; latter has ended device process with signal,
-    // not error: no Rust diagnostic, only last line reached. See
-    // docs/testing.md.
     tracing::info!("opening the mirror");
     let db = Database::open(&paths.database)?;
     let fingerprint = fingerprint(&account);
@@ -404,8 +306,6 @@ fn build_from(paths: &AppPaths, account: Account) -> vuo_core::Result<Rc<AppCont
         vuo_core::Error::Config("the sync worker thread is not running".to_owned())
     })?;
     tracing::info!("handing the account to the sync worker");
-    // Worker stopping between lookup above and here takes account nowhere;
-    // every later sync silently does nothing.
     let configured =
         worker
             .worker
@@ -422,18 +322,12 @@ fn build_from(paths: &AppPaths, account: Account) -> vuo_core::Result<Rc<AppCont
     }
 
     let ctx = AppContext::new(db, server, &worker, fingerprint);
-    // Seed Images setting from stored account: first article opened honours it,
-    // not Ask fallback.
     ctx.set_media_policy(account.media_policy);
     ctx.set_mark_read_delay_index(account.mark_read_delay_index);
-    // And worker's cadence: syncs on own from here, at account's interval,
-    // scheduled from last known sync.
     ctx.send(Command::SetSyncInterval {
         minutes: sync_interval,
     });
-    // And retention window, applied at end of each pass.
     ctx.send(Command::SetRetention { seconds: retention });
-    // And whether it may use metered connection on own.
     ctx.send(Command::SetWifiOnly {
         enabled: account.wifi_only,
     });
@@ -478,10 +372,6 @@ pub fn refresh(paths: &AppPaths) -> vuo_core::Result<Rc<AppContext>> {
     Ok(ctx)
 }
 
-/// Context over `db` and `instance`, against shared worker.
-///
-/// For crate tests: one place knows how worker starts; none reaches network or
-/// cares which account.
 #[cfg(test)]
 pub(crate) fn context_for_test(db: Database, instance: url::Url) -> Rc<AppContext> {
     let worker = shared_worker().expect("the worker thread starts");
@@ -514,28 +404,8 @@ pub fn refresh_current() -> Option<Rc<AppContext>> {
 pub struct SyncSignal {
     generation: std::sync::atomic::AtomicU64,
     running: std::sync::atomic::AtomicBool,
-    /// Bumped when USER asks for fresh list (pulley Refresh, cover action), vs
-    /// mirror merely changing.
-    ///
-    /// Entry lists built on this: row no longer matching list (read, on Unread)
-    /// stays through mirror changes, leaves only when this moves. One counter
-    /// for all models, not flag on pulled one: refresh asked of app, not tab;
-    /// pull on Unread then swipe to Favourites mustn't find unstarred row still
-    /// there.
     refresh_epoch: std::sync::atomic::AtomicU64,
-    /// One-shot result UI must SHOW, not merely reload for.
-    ///
-    /// Generation counter says "mirror changed"; can't carry server's answer to
-    /// "test connection" or error text from rejected feed URL. Without this
-    /// slot "Test connection" looks dead either way.
     notice: std::sync::Mutex<Option<Notice>>,
-    /// Result of latest "fetch original content", addressed to entry asked for.
-    ///
-    /// NOT on `generation`: "generation moved while fetching" ≠ "my scrape
-    /// landed"; mark-read-after-N-seconds bumps in between, would clear
-    /// `fetching` and re-read mirror before scrape wrote (old body,
-    /// dead-looking menu item). Addressed slot can't be stolen by unrelated
-    /// bump or consumed by article that didn't ask.
     fetch_outcome: std::sync::Mutex<Option<FetchOutcome>>,
 }
 
@@ -676,12 +546,9 @@ mod tests {
 
     #[test]
     fn there_is_no_context_before_startup() {
-        // QML-constructed models before install() degrade, no panic.
-        // (Per-thread slot: not order-dependent.)
         assert!(current().is_none());
     }
 
-    /// Context over temp mirror, pointed at origin nothing answers on.
     fn test_context(dir: &tempfile::TempDir) -> Rc<AppContext> {
         let db = Database::open(&dir.path().join("mirror.sqlite")).expect("mirror");
         context_for_test(
@@ -692,18 +559,12 @@ mod tests {
 
     #[test]
     fn a_reentrant_borrow_returns_none_rather_than_panicking() {
-        // §9.5: panic here unwinds into Qt C++ = UB; every mirror borrow
-        // fallible. `try_borrow` → `borrow` must fail here (recoverable `None`
-        // turned UB).
         let dir = tempfile::tempdir().expect("tempdir");
         let ctx = test_context(&dir);
 
-        // Plain borrow succeeds.
         assert!(ctx.read(|_| ()).is_some());
         assert!(ctx.write(|_| ()).is_some());
 
-        // Write inside read, read inside write: how it happens for real (model
-        // reading mirror for row, calling something that writes).
         let nested_write = ctx.read(|_| ctx.write(|_| ()));
         assert_eq!(
             nested_write,
@@ -717,7 +578,6 @@ mod tests {
             "a read inside a write must be refused, not panic"
         );
 
-        // Refusal temporary: borrow released afterwards.
         assert!(ctx.write(|_| ()).is_some());
     }
 
@@ -728,10 +588,6 @@ mod tests {
             &Account {
                 server_url: server.to_owned(),
                 token: "k".to_owned(),
-                // "Manual only", not real default hourly: no sync of its own.
-                // Tests build REAL workers; Test connection really dials, so
-                // callers pass loopback discard port (§8.1: checks touch no
-                // network).
                 sync_interval_index: 0,
                 ..Account::default()
             },
@@ -742,11 +598,7 @@ mod tests {
 
     #[test]
     fn refresh_installs_a_context_for_a_stored_account() {
-        // First-run path: `main` builds context once before any account; this
-        // call must work afterwards.
         let dir = tempfile::tempdir().expect("tempdir");
-        // Plain http, as WireGuard-only deployment uses. Transport accepts it;
-        // nothing here may quietly require TLS.
         let paths = account_at(&dir, "http://127.0.0.1:9/");
         assert!(current().is_none());
 
@@ -760,16 +612,12 @@ mod tests {
         let installed = current().expect("and it must be installed, not just returned");
         assert!(Rc::ptr_eq(&ctx, &installed));
 
-        // Idempotent: same account returns same context, no worker restart per
-        // save.
         let again = refresh(&paths).expect("a context");
         assert!(Rc::ptr_eq(&ctx, &again));
     }
 
     #[test]
     fn refresh_reports_an_address_that_is_not_a_url_rather_than_swallowing_it() {
-        // `10.77.0.1:8083` natural to type, not URL. Saves fine, so failure
-        // lands here; must surface to user, not vanish into filtered log line.
         let dir = tempfile::tempdir().expect("tempdir");
         let paths = account_at(&dir, "10.77.0.1:8083");
 
@@ -783,9 +631,6 @@ mod tests {
 
     #[test]
     fn changing_the_account_does_not_start_a_second_worker() {
-        // Thread created once at start-up, given each account in turn. Creating
-        // later kills process on device (`Worker::spawn`): "user edited server
-        // address" must not route back to `thread::Builder::spawn`.
         let dir = tempfile::tempdir().expect("tempdir");
         let first = refresh(&account_at(&dir, "http://127.0.0.1:9/")).expect("a context");
         let worker = shared_worker().expect("a worker");
@@ -805,12 +650,6 @@ mod tests {
         );
     }
 
-    /// Rule `take_fetch_outcome` documents.
-    ///
-    /// Scrape result for one article not consumed by another: user may open
-    /// second article while first fetching; going back still shows result. Slot
-    /// one-shot too (second take finds nothing), else stale result reappears
-    /// every poll.
     #[test]
     fn a_scrape_result_is_only_taken_by_the_article_that_asked_for_it() {
         let signal = SyncSignal::default();
@@ -838,10 +677,6 @@ mod tests {
 
     #[test]
     fn the_sync_signal_counts_generations() {
-        // Models poll this to decide reload. `bump` not incrementing → UI never
-        // refreshes after sync, shows stale articles; poll not comparing →
-        // every model reloads from SQLite twice a second forever. Both
-        // directions tested.
         let signal = SyncSignal::default();
         assert_eq!(signal.generation(), 0);
         signal.bump();
@@ -849,8 +684,6 @@ mod tests {
         signal.bump();
         assert_eq!(signal.generation(), 2, "two bumps must advance by two");
 
-        // Observable from other thread, only real use: worker bumps, Qt thread
-        // polls.
         let shared = std::sync::Arc::new(SyncSignal::default());
         let writer = std::sync::Arc::clone(&shared);
         std::thread::spawn(move || {

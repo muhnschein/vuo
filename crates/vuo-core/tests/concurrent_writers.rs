@@ -9,7 +9,6 @@
 //! `SQLITE_BUSY_SNAPSHOT` if timer commits between. `busy_timeout` can't rescue
 //! (needs rollback and retry): user's action lost.
 
-// Test code: see note in vuo-core's lib.rs.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -37,31 +36,16 @@ fn seed(db: &mut Database, entries: i64) {
 
 #[test]
 fn a_mark_feed_read_is_not_lost_to_a_concurrent_sync() {
-    // Interleaving that matters; "commit first, then act" test does NOT
-    // reproduce it:
-    //
-    //     UI: BEGIN ... read the unread ids
-    //     timer:                              BEGIN ... write ... COMMIT
-    //     UI: ... write the outbox rows ... COMMIT
-    //
-    // BEGIN DEFERRED: UI snapshot at read, timer commit invalidates it, UI
-    // write fails "database is locked", mark lost. BEGIN IMMEDIATE: UI holds
-    // write lock from start, timer waits.
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("mirror.sqlite");
 
     let mut ui = Database::open(&path).expect("ui connection");
     seed(&mut ui, 5);
 
-    // Both connections opened BEFORE UI takes lock: opening inside would
-    // contend for lock itself, muddling measurement.
     let mut timer = Database::open(&path).expect("timer connection");
-    // No wait: UI holds lock to its COMMIT, so waiting can't change outcome.
-    // DEFERRED regression: timer commits at once, UI write fails.
     timer.conn().busy_timeout(Duration::ZERO).expect("timeout");
 
     let result = ui.with_tx(|tx| {
-        // Read half of "mark feed read".
         let unread: i64 = tx.query_row(
             "SELECT COUNT(*) FROM entries WHERE status = 'unread'",
             [],
@@ -69,15 +53,11 @@ fn a_mark_feed_read_is_not_lost_to_a_concurrent_sync() {
         )?;
         assert_eq!(unread, 5);
 
-        // Background sync tries commit here. IMMEDIATE: UI holds write lock,
-        // this side refused at BEGIN. Correct: background refresh retryable;
-        // user action can't be re-invented.
         let _ = timer.with_tx(|t| {
             t.execute("UPDATE entries SET title = 'pulled' WHERE id = 1", [])?;
             Ok(())
         });
 
-        // Write half: fails under DEFERRED.
         outbox::queue_mark_feed_read(tx, 1, 100)
     });
 
@@ -89,8 +69,6 @@ fn a_mark_feed_read_is_not_lost_to_a_concurrent_sync() {
 
 #[test]
 fn writers_interleave_without_losing_either_side() {
-    // Alternating writers, each through real API, no coordination beyond SQLite
-    // locking.
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("mirror.sqlite");
 
@@ -129,11 +107,6 @@ fn writers_interleave_without_losing_either_side() {
 
 #[test]
 fn a_second_writer_queues_at_begin_rather_than_mid_transaction() {
-    // BEGIN IMMEDIATE: first writer holds lock; second refused at BEGIN, where
-    // busy_timeout waits (default pinned by
-    // `an_opened_database_carries_a_busy_timeout`). DEFERRED: second BEGIN
-    // succeeds, reads stale snapshot, write fails mid-transaction: nothing to
-    // wait for. Both error; WHERE tells apart: did the body run?
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("mirror.sqlite");
 
@@ -141,7 +114,6 @@ fn a_second_writer_queues_at_begin_rather_than_mid_transaction() {
     let mut timer = Database::open(&path).expect("timer");
     seed(&mut ui, 1);
 
-    // No wait: lock held to end of test step, waiting can't change outcome.
     timer.conn().busy_timeout(Duration::ZERO).expect("timeout");
 
     let held = ui
@@ -152,8 +124,6 @@ fn a_second_writer_queues_at_begin_rather_than_mid_transaction() {
     let mut body_ran = false;
     let blocked = timer.with_tx(|tx| {
         body_ran = true;
-        // Read first, like real callers ("mark feed read"): DEFERRED takes
-        // snapshot here.
         let _: i64 = tx.query_row("SELECT COUNT(*) FROM entries", [], |r| r.get(0))?;
         tx.execute("UPDATE entries SET title = 'x' WHERE id = 1", [])?;
         Ok(())
@@ -174,7 +144,6 @@ fn a_second_writer_queues_at_begin_rather_than_mid_transaction() {
         .expect("the lock holder's write must succeed");
     held.commit().expect("commit");
 
-    // Once lock free, other writer succeeds.
     timer
         .with_tx(|tx| {
             tx.execute("UPDATE entries SET title = 'x' WHERE id = 1", [])?;
@@ -185,9 +154,6 @@ fn a_second_writer_queues_at_begin_rather_than_mid_transaction() {
 
 #[test]
 fn an_opened_database_carries_a_busy_timeout() {
-    // `Database::configure` 5-second busy_timeout: difference between working
-    // app and one failing to launch when timer fires. Every other test sets own
-    // timeout; this pins the default.
     let dir = tempfile::tempdir().expect("tempdir");
     let db = Database::open(&dir.path().join("mirror.sqlite")).expect("open");
     let timeout: i64 = db
@@ -203,16 +169,11 @@ fn an_opened_database_carries_a_busy_timeout() {
 
 #[test]
 fn two_processes_can_open_a_fresh_mirror_at_once() {
-    // `migrate` reads `user_version` INSIDE its transaction. Read before: two
-    // connections opening together both see 0, both run migration 1, loser
-    // fails "table already exists" on healthy database. UI thread and worker
-    // really open it at same moment on start-up.
     use std::sync::{Arc, Barrier};
 
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("fresh.sqlite");
 
-    // Several rounds: race timing-dependent.
     for _ in 0..5 {
         let _ = std::fs::remove_file(&path);
         let barrier = Arc::new(Barrier::new(4));

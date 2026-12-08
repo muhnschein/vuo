@@ -1,14 +1,10 @@
 //! (Some fixtures used by only one integration test binary.)
-// Test code: see note in vuo-core's lib.rs. unwrap/panic denials guard
-// production foreign-input paths, not test assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing
 )]
-// Compiled separately into each integration-test binary: items one uses look
-// unreachable from others.
 #![allow(unreachable_pub)]
 #![allow(dead_code)]
 
@@ -76,7 +72,6 @@ pub fn entry_json(id: i64, feed_id: i64, status: &str, starred: bool) -> serde_j
     })
 }
 
-// By value: call builds page inline with `vec![...]`.
 #[allow(clippy::needless_pass_by_value)]
 pub fn entries_response(entries: Vec<serde_json::Value>, total: i64) -> serde_json::Value {
     serde_json::json!({ "total": total, "entries": entries })

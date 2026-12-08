@@ -13,20 +13,13 @@ authors.workspace = true
 name = "harbour-vuo"
 path = "src/main.rs"
 
-# §9.5 (no unwinding into Qt's C++ frames, UB) applies MOST to crates touching
-# Qt. `unsafe_code` allowed here (qmetaobject macros need it, reviewed line by
-# line); panic denials stay. Not `[lints] workspace = true`: needs `unsafe_code`
-# allowed, workspace denies it. `warnings` restated, not via `RUSTFLAGS`
-# (vendored qmetaobject can't take that). See workspace manifest.
 [lints.rust]
 warnings = "deny"
-# Workspace table says why each.
 unused_qualifications = "deny"
 trivial_casts = "deny"
 missing_docs = "deny"
 
 [lints.clippy]
-# Workspace table says why each.
 pedantic = { level = "deny", priority = -1 }
 too_many_lines = "allow"
 items_after_statements = "allow"
@@ -36,7 +29,6 @@ panic = "deny"
 indexing_slicing = "deny"
 todo = "deny"
 unimplemented = "deny"
-# Workspace table says why each; crate root denies the rest.
 significant_drop_in_scrutinee = "deny"
 redundant_clone = "deny"
 needless_collect = "deny"
@@ -55,20 +47,12 @@ url = "2.5"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
 
-# `cpp!` macro for main.rs SailfishApp glue. `qmetaobject` re-exports it only
-# privately, so device build names it itself (see main.rs). Optional, pulled in
-# by `sailfishapp`: host build needs no C++ toolchain.
 cpp = { version = "0.5", optional = true }
 
 [build-dependencies]
 cpp_build = { version = "0.5", optional = true }
 
 [features]
-# Default = DESKTOP harness: plain QmlEngine, no SDK, runs on dev machine and CI
-# against Silica stubs. Bring-up and debugging, not shipping.
 default = []
 
-# Device build. SailfishApp::application()/createView() for correct Wayland,
-# booster, theme; QmlEngine's QtWidgets QApplication wrong for Silica. Needs
-# sailfishapp headers: SDK only. rpm/harbour-vuo.spec passes it.
 sailfishapp = ["dep:cpp", "dep:cpp_build"]

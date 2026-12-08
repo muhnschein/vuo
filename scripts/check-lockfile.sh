@@ -1,19 +1,8 @@
 #!/usr/bin/env bash
-# Lockfile constraints SailfishOS SDK cares about, host builds miss
-# (docs/sdk-build.md):
-#
-# 1. Lockfile FORMAT. v4 since cargo 1.78; SDK tooling ships 1.75, can't read
-#    it; any `cargo update` on modern host rewrites silently. Hard failure;
-#    cheap to keep right.
-# 2. Dependency EDITIONS. `cargo vendor` (OBS and SDK crate source) parses EVERY
-#    vendored manifest, incl. never-compiled ones. edition2024 dependency breaks
-#    device build while registry path (parses only what it builds) stays green.
-#    Reported, not enforced: see note below.
 set -euo pipefail
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 
-# --- 1. lockfile format: enforced -------------------------------------------
 version=$(grep -E '^version = [0-9]+$' Cargo.lock | head -1 | tr -cd '0-9')
 if [[ "${version:-}" != "3" ]]; then
     echo "FAIL: Cargo.lock is v${version:-unknown}; the SDK's cargo 1.75 reads only v3." >&2
@@ -22,11 +11,6 @@ if [[ "${version:-}" != "3" ]]; then
 fi
 echo "  Cargo.lock is v3 (readable by the SDK tooling's cargo 1.75)"
 
-# --- 2. the SDK gap: reported ------------------------------------------------
-# NOT failure on purpose. Gap real, known, unclosable here: needs newer `rust`
-# in build target or dependency tree rolled back to 2023 (drags TLS stack).
-# Never- passing gate teaches ignoring output; prints number, docs/status.md
-# tracks decision.
 sdk_cargo=1.75
 declared=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 echo "  declared rust-version: $declared   SDK 5.0.0.43 tooling ships: $sdk_cargo"

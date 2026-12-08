@@ -62,13 +62,9 @@ pub const SEARCH_FIRST_PAGE: usize = 5;
 /// rest: reader that deep is after something not near top.
 pub const SEARCH_LOAD_STEPS: [usize; 2] = [10, 20];
 
-/// What one group of search results shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SearchGroup {
-    /// How many of group shown: [`SEARCH_FIRST_PAGE`] at start, `usize::MAX`
-    /// once reader asked for all.
     shown: usize,
-    /// How many times the reader has asked for more.
     loads: u8,
 }
 
@@ -82,7 +78,6 @@ impl Default for SearchGroup {
 }
 
 impl SearchGroup {
-    /// How many the next "Load more" adds, or `None` when it loads the rest.
     fn next_load(self) -> Option<usize> {
         SEARCH_LOAD_STEPS.get(usize::from(self.loads)).copied()
     }
@@ -96,7 +91,6 @@ impl SearchGroup {
     }
 }
 
-/// The three groups of a search, one per [`MatchKind`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct SearchGroups {
     title: SearchGroup,
@@ -121,8 +115,6 @@ impl SearchGroups {
         }
     }
 
-    /// Matches list shows: first [`SearchGroup::shown`] of each group, in found
-    /// order.
     fn pick(&self, found: &[store::SearchMatch]) -> Vec<store::SearchMatch> {
         let mut room = *self;
         found
@@ -138,7 +130,6 @@ impl SearchGroups {
     }
 }
 
-/// The group a QML `matchKind` names.
 fn match_kind_from_qml(kind: &str) -> Option<MatchKind> {
     match kind {
         "title" => Some(MatchKind::Title),
@@ -238,7 +229,6 @@ pub struct EntryRow {
 }
 
 impl EntryRow {
-    /// Search result row: list row, plus why found, marked up for reader.
     fn found(hit: &store::SearchHit, query: Option<&SearchQuery>) -> Self {
         let mut row = EntryRow::from(&hit.row);
         row.match_kind = match hit.kind {
@@ -260,20 +250,11 @@ impl EntryRow {
 }
 
 impl EntryRow {
-    /// FEED a search found by name: row in `feed` group, drawn as feed list
-    /// draws feed, opens that feed, not article.
-    ///
-    /// `id` = feed id NEGATED. Row id is what reload tells rows apart by (see
-    /// [`publish_rows`]); feeds and articles numbered separately; article id
-    /// never below one. Nothing reads it as article: list offers feed row
-    /// neither article menu nor page.
     fn feed_found(feed: &store::FeedMatch, query: Option<&SearchQuery>) -> Self {
         EntryRow {
             id: feed.id.get().saturating_neg(),
             feed_id: feed.id.get(),
             title: feed.title.clone(),
-            // Feed not read or unread; drawn like unread row, full strength, as
-            // in feed list.
             unread: true,
             match_kind: "feed",
             title_styled: query.map(|q| q.highlight(&feed.title)).unwrap_or_default(),
@@ -300,11 +281,6 @@ impl From<&store::EntryListRow> for EntryRow {
     }
 }
 
-/// List model re-reading rows from mirror wholesale, swapping result in.
-///
-/// Both models work so; both must keep reader's place when re-read finds held
-/// list. Rule subtle enough to live in exactly one place: [`publish_rows`],
-/// reason this trait exists.
 trait RowList: QAbstractListModel + Sized {
     /// `PartialEq`: re-read unchanged row told from moved one.
     type Row: PartialEq;
@@ -318,29 +294,10 @@ trait RowList: QAbstractListModel + Sized {
     fn emit_count_changed(&mut self);
 }
 
-/// Swap freshly read rows in, resetting model ONLY when held rows actually
-/// changed.
-///
-/// `begin_reset_model` re-lays view from scratch; plain `ListView` returns to
-/// top, throwing reader off scroll position. `dataChanged` keeps layout and
-/// scroll, only re-reads roles.
-///
-/// Reader's own bump makes this matter: row's "Mark as read" patches row at tap
-/// ([`EntryModel::mark_row`]), sends [`Command::FlushOutbox`]; worker bumps
-/// generation when server confirms (for settings page's pending count, nothing
-/// lists show). Poll then re-reads same rows; resetting would jump list to top
-/// under thumb.
-///
-/// Test = ids in order, NOT equal rows: row whose STATE changed (read or
-/// starred elsewhere, or by sync) redrawn in place, as [`EntryModel::mark_row`]
-/// does locally. Rows arriving, leaving, moving = different list, resets.
-///
-/// Returns true when model RESET (what costs reader their place).
 fn publish_rows<M: RowList>(model: &mut M, fresh: Vec<M::Row>) -> bool {
     publish_rows_as(model, fresh, Publish::Reset)
 }
 
-/// How [`publish_rows_as`] tells view about different row set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Publish {
     /// Model reset, as every list but search.
@@ -356,8 +313,6 @@ enum Publish {
     Search,
 }
 
-/// [`publish_rows`], told how different rows reach view. Inserted range from
-/// [`inserted_run`], tested separately.
 fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) -> bool {
     let held_ids: Vec<i64> = model.rows_held().iter().map(M::row_id).collect();
     let fresh_ids: Vec<i64> = fresh.iter().map(M::row_id).collect();
@@ -373,7 +328,6 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
             .and_then(|end| end.checked_sub(1))
             .and_then(|end| i32::try_from(end).ok());
         if let (Some(first), Some(last)) = (first, last) {
-            // Whether already-held row changed state, as same-rows case below.
             let held_after = fresh
                 .get(..at)
                 .into_iter()
@@ -408,13 +362,9 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
             .all(|(held, new)| M::row_id(held) == M::row_id(new));
 
     if same_rows {
-        // Announced only when something moved. Entry delegate rebuilds detail
-        // line from font metrics every `dataChanged`; this runs every bump.
         let redraw = model.rows_held() != fresh.as_slice();
         *model.rows_held_mut() = fresh;
         if redraw {
-            // No-op on empty model: `row_index` of absent row isn't index view
-            // can be told.
             if let Some(last) = model
                 .rows_held()
                 .len()
@@ -426,15 +376,11 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
                 model.data_changed(first, last);
             }
         }
-        // Emitted either way: `unreadTotal` is mirror's, can move while every
-        // row here stays.
         model.emit_count_changed();
         return false;
     }
 
     if how == Publish::Search {
-        // Out, then in: two changes view applies to held rows, where reset
-        // starts over.
         if let Some(last) = held_ids
             .len()
             .checked_sub(1)
@@ -464,9 +410,6 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
     true
 }
 
-/// Where `fresh` = `held` plus one run, nothing else changed: run's start index
-/// in `fresh` and length. `None` otherwise (rows left, moved, arrived in
-/// several places) and for no change.
 fn inserted_run(held: &[i64], fresh: &[i64]) -> Option<(usize, usize)> {
     let added = fresh.len().checked_sub(held.len()).filter(|&n| n > 0)?;
     let before = held.iter().zip(fresh).take_while(|(a, b)| a == b).count();
@@ -500,8 +443,6 @@ pub enum Scope {
 }
 
 impl Scope {
-    /// Store filter for scope. `None` for search: not a column filter, has own
-    /// query.
     fn to_filter(self) -> Option<store::EntryFilter> {
         match self {
             Scope::Unread => Some(store::EntryFilter::Unread),
@@ -529,8 +470,6 @@ impl Scope {
 }
 
 /// Entry list: rows of one [`Scope`], re-read when worker changes mirror.
-// Bools are `qt_property!`s, each own setting/state QML binds by name; bitfield
-// hides them from QML.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(QObject, Default)]
 pub struct EntryModel {
@@ -538,44 +477,17 @@ pub struct EntryModel {
 
     count: qt_property!(i32; READ row_count NOTIFY countChanged),
     countChanged: qt_signal!(),
-    /// True once scope set: when `count` starts meaning something. "Nothing to
-    /// read" placeholder reads this; gated on `count` alone it shows at
-    /// construction (every model empty) then fades over rows arriving a moment
-    /// later.
     ready: qt_property!(bool; READ is_ready NOTIFY countChanged),
 
-    /// Set scope, load fresh list. `kind`: 0 unread, 1 starred, 2 all, 3 feed
-    /// (id), 4 category (id).
     setScope: qt_method!(fn(&mut self, kind: i32, id: i64)),
-    /// Re-read the mirror, keeping the rows on screen. See [`reload`].
     refresh: qt_method!(fn(&mut self)),
     entryIdAt: qt_method!(fn(&self, row: i32) -> i64),
 
-    /// Mark entry at `row` read or unread.
-    ///
-    /// Applied to mirror at once and queued for server: works offline, list
-    /// updates same frame as tap.
     setRead: qt_method!(fn(&mut self, row: i32, read: bool)),
-    /// Mark many entries read or unread at once, by id.
-    ///
-    /// One transaction, one outbox flush for lot (selection mode); forty
-    /// `setRead`s = forty transactions, bumps, flush commands. Ids, not rows:
-    /// selection = set of articles; rows shift under reload. Ids not in mirror
-    /// skipped; held rows patched in place like `setRead`, list doesn't scroll
-    /// away.
     setReadMany: qt_method!(fn(&mut self, ids: QVariantList, read: bool)),
     setStarred: qt_method!(fn(&mut self, row: i32, starred: bool)),
-    /// Ask worker for NETWORK sync. MANUAL REFRESH: only thing taking finished
-    /// row off list.
-    ///
-    /// Distinct from `refresh` (re-reads local mirror only). Only UI sender of
-    /// `Command::Sync`.
     requestSync: qt_method!(fn(&mut self)),
-    /// Total unread across mirror, for cover. NOT `count` (rows this model
-    /// shows, capped by page size).
     unreadTotal: qt_property!(i32; READ unread_total NOTIFY countChanged),
-    /// True while sync in flight. Read from worker's signal, not set locally:
-    /// clears when worker actually finishes.
     syncing: qt_property!(bool; READ is_syncing NOTIFY syncingChanged),
     syncingChanged: qt_signal!(),
 
@@ -592,23 +504,8 @@ pub struct EntryModel {
     /// then: server phrasing for bad key not actionable.
     pub syncErrorIsAuth: qt_property!(bool; NOTIFY syncStateChanged),
     syncStateChanged: qt_signal!(),
-    /// Poll for worker activity. From QML Timer.
-    ///
-    /// Poll, not push: QML owns objects, Rust has no live-model list;
-    /// cross-thread pointer registry untestable without device. Returns true if
-    /// anything reloaded.
     pollSync: qt_method!(fn(&mut self) -> bool),
-    /// Mark everything in current scope read.
-    ///
-    /// Expanded locally into entry ids, not server bulk endpoint (`published_at
-    /// < now()` cut-off at request time would mark entries user never saw).
     markAllRead: qt_method!(fn(&mut self)),
-    /// Mark everything in EXPLICIT scope read.
-    ///
-    /// `markAllRead` reads scope model is in when remorse countdown FIRES, not
-    /// when user tapped. Swiping tabs re-scopes without page change: arming on
-    /// Unread, swiping to All within countdown would mark whole mirror. Scope
-    /// passed in binds action to tab showing when armed.
     markAllReadIn: qt_method!(fn(&mut self, kind: i32, id: i64)),
     /// True when mirror holds more rows in scope than loaded.
     ///
@@ -616,79 +513,32 @@ pub struct EntryModel {
     /// does nothing at end.
     pub hasMore: qt_property!(bool; NOTIFY hasMoreChanged),
     hasMoreChanged: qt_signal!(),
-    /// Extend window by another [`PAGE_SIZE`].
-    ///
-    /// From list when reader reaches loaded end. No-op when nothing more:
-    /// over-eager binding costs comparison, not query.
     loadMore: qt_method!(fn(&mut self)),
-    /// Set what [`Scope::Search`] model looks for.
-    ///
-    /// Kept whatever scope, applied at once when searching. Same text = no-op:
-    /// re-firing binding costs comparison, not query.
     setSearch: qt_method!(fn(&mut self, text: QString)),
-    /// Results per group ([`MatchKind`]) across whole mirror, not only loaded
-    /// rows: articles in `title` and `text`, feeds in `feed`. Group header
-    /// text. Zero outside search.
     titleMatches: qt_property!(i32; READ title_matches NOTIFY matchesChanged),
     feedMatches: qt_property!(i32; READ feed_matches NOTIFY matchesChanged),
     textMatches: qt_property!(i32; READ text_matches NOTIFY matchesChanged),
-    /// How many of each group list shows: header's "5 of 40". See
-    /// [`SEARCH_FIRST_PAGE`].
     titleShown: qt_property!(i32; READ title_shown NOTIFY matchesChanged),
     feedShown: qt_property!(i32; READ feed_shown NOTIFY matchesChanged),
     textShown: qt_property!(i32; READ text_shown NOTIFY matchesChanged),
-    /// How many group's next "Load more" adds (button text); 0 when it loads
-    /// rest. See [`SEARCH_LOAD_STEPS`].
     titleNextLoad: qt_property!(i32; READ title_next_load NOTIFY matchesChanged),
     feedNextLoad: qt_property!(i32; READ feed_next_load NOTIFY matchesChanged),
     textNextLoad: qt_property!(i32; READ text_next_load NOTIFY matchesChanged),
     matchesChanged: qt_signal!(),
-    /// Show more of one search group: `title`, `feed`, `text` as `matchKind`
-    /// names. Shown rows stay; new ones inserted under, only they read.
     loadMoreIn: qt_method!(fn(&mut self, kind: QString)),
 
     rows: Vec<EntryRow>,
-    /// Every match of last search, by id: shown rows picked from these, read
-    /// when shown. See [`store::search_matches`].
     search_found: Vec<store::SearchMatch>,
-    /// Every feed last search found by name. Held whole: name and count each,
-    /// few dozen feeds. See [`store::search_feeds`].
     search_feeds: Vec<store::FeedMatch>,
-    /// See `titleMatches`: counted once per search, not per read.
     matches: store::SearchCounts,
-    /// How much of each group shown. Back to one page each on new search.
     groups: SearchGroups,
     scope: Option<Scope>,
-    /// What a [`Scope::Search`] model looks for. See [`EntryModel::setSearch`].
     search: String,
-    /// Rows model currently asked to hold.
-    ///
-    /// Zero until first reload (`Default`), hence
-    /// [`window`](EntryModel::window) reads it, not field directly. Grows by
-    /// [`PAGE_SIZE`] per [`loadMore`](EntryModel::loadMore); back to one page
-    /// on any reload starting list over (new scope, manual refresh).
     limit: i64,
-    /// The worker generation this model last reloaded at.
     seen_generation: u64,
-    /// Manual-refresh epoch rows loaded under. Reload under newer one starts
-    /// from nothing, doesn't keep rows on screen; see
-    /// [`reload`](EntryModel::reload).
     seen_refresh_epoch: u64,
-    /// Feed name and icon URI per feed id, shared with every list.
-    ///
-    /// Handle on [`AppContext::feed_chrome`] (map built ≤ once per generation
-    /// for all four models). Held, not fetched in `data`: `data` is `&self`,
-    /// called per role per visible delegate.
     feed_chrome: std::rc::Rc<HashMap<i64, crate::context::FeedChrome>>,
-    /// Spinner state last told to QML.
-    ///
-    /// `syncing` is READ + NOTIFY: QML re-evaluates only on `syncingChanged`.
-    /// Failure clearing flag without changing mirror must still reach binding;
-    /// tracking here fires signal on transition itself, whatever generation
-    /// did.
     seen_running: bool,
-    /// `None` until [`EntryModel::attach`] called from Rust; QML never
-    /// constructs this.
     ctx: Option<std::rc::Rc<AppContext>>,
 }
 
@@ -700,8 +550,6 @@ impl EntryModel {
         self.reload();
     }
 
-    /// App context: explicitly attached (tests), else global installed at
-    /// start-up. QML constructs these: no constructor to pass it through.
     fn context(&self) -> Option<std::rc::Rc<AppContext>> {
         self.ctx.clone().or_else(crate::context::current)
     }
@@ -723,16 +571,12 @@ impl EntryModel {
         if applied {
             self.mark_row(id, Some(!read), None);
             self.announce_local_change(&ctx);
-            // Send opportunistically: no signal → intent stays in outbox, next
-            // sync carries it.
             ctx.send(Command::FlushOutbox);
         }
     }
 
     fn setReadMany(&mut self, ids: QVariantList, read: bool) {
         let Some(ctx) = self.context() else { return };
-        // JS numbers arrive as doubles; id past 2^53 never issued by Miniflux;
-        // non-numbers dropped, not guessed.
         let ids: Vec<EntryId> = (&ids)
             .into_iter()
             .filter_map(|v| i64::from_qvariant(v.clone()))
@@ -777,55 +621,27 @@ impl EntryModel {
         }
     }
 
-    /// Tell OTHER models this one changed mirror.
-    ///
-    /// One model per scope tab, all reading same entries. Mark read on Unread
-    /// must reach All's copy of row, else swiping shows it unread until next
-    /// network sync.
-    ///
-    /// Generation bumped, then this model's cursor moved PAST bump. Else
-    /// mutating model reloads itself next poll: full reset, list scrolls to top
-    /// under tapping finger. `mark_row` already patched own row; bump is for
-    /// everyone else.
     fn announce_local_change(&mut self, ctx: &AppContext) {
         ctx.signal().bump();
         self.seen_generation = ctx.signal().generation();
     }
 
     fn requestSync(&mut self) {
-        // `or_else`, not bare `context()`: context built at start-up from
-        // stored account; first run has none. Without second chance, pulley
-        // Refresh does nothing all session in which account first configured.
         let Some(ctx) = self.context().or_else(crate::context::refresh_current) else {
             return;
         };
-        // New attempt supersedes whatever last one said.
         if !self.syncError.to_string().is_empty() || self.syncErrorIsAuth {
             self.syncError = QString::from(String::new());
             self.syncErrorIsAuth = false;
             self.syncStateChanged();
         }
-        // Reader asked for fresh list: give it NOW, before network answers.
-        // Read rows leave at pull; sync results land on already-honest list.
-        // Every other list starts over too (epoch says so, bump makes them
-        // look). Own cursor moved past bump, as `announce_local_change`, else
-        // next poll resets just-reset list.
         ctx.signal().mark_refreshed();
         self.reload_fresh();
         self.announce_local_change(&ctx);
-        // Set before sending: worker clears flag when command finishes; fast
-        // failure can beat us. Setting after leaves spinner running forever.
         ctx.signal().set_running(true);
         if !ctx.send(Command::Sync) {
-            // Worker gone: nothing will clear flag.
             ctx.signal().set_running(false);
         }
-        // Record what QML was told, else spinner never stops.
-        //
-        // `pollSync` reports change by comparing flag with `seen_running`.
-        // Raising flag and emitting WITHOUT recording leaves `seen_running`
-        // false: worker lowering flag compares false to false, no transition,
-        // no emit; `syncing` is READ + NOTIFY so QML keeps last value.
         self.seen_running = ctx.signal().is_running();
         self.syncingChanged();
     }
@@ -839,17 +655,12 @@ impl EntryModel {
             return false;
         };
 
-        // Spinner first, BEFORE generation guard. Failed refresh changes
-        // running flag without necessarily changing mirror.
         let running = ctx.signal().is_running();
         if running != self.seen_running {
             self.seen_running = running;
             self.syncingChanged();
         }
 
-        // Then anything worker left for user to read. Drained here in one
-        // app-wide poll, not per-page Timer: several EntryListPages alive (feed
-        // views); per-page timers race for one-notice slot.
         self.drain_notice(ctx.signal());
 
         let generation = ctx.signal().generation();
@@ -857,10 +668,6 @@ impl EntryModel {
             return false;
         }
         self.seen_generation = generation;
-        // `reload`'s own answer (whether it RESET list) deliberately not this
-        // one. QML polls every model per tick, uses result to decide whether to
-        // poll feed list too: turns on MIRROR moving, not how gently this list
-        // absorbed it.
         self.reload();
         true
     }
@@ -899,7 +706,6 @@ impl EntryModel {
         i32::try_from(self.matches.text).unwrap_or(i32::MAX)
     }
 
-    /// Results shown for group: what page allows, or all when fewer.
     fn shown_in(&self, kind: MatchKind) -> i32 {
         let shown = self.groups.get(kind).shown.min(self.matches.get(kind));
         i32::try_from(shown).unwrap_or(i32::MAX)
@@ -917,7 +723,6 @@ impl EntryModel {
         self.shown_in(MatchKind::Text)
     }
 
-    /// See `titleNextLoad`.
     fn next_load_in(&self, kind: MatchKind) -> i32 {
         self.groups
             .get(kind)
@@ -946,16 +751,11 @@ impl EntryModel {
         }
         let Some(ctx) = self.context() else { return };
         self.groups.get_mut(kind).load_more();
-        // From matches already found: more of a group ≠ new search; mirror not
-        // rescanned.
         let rows = self.search_rows(&ctx);
         publish_rows_as(self, rows, Publish::Search);
         self.matchesChanged();
     }
 
-    /// Rows search shows: articles [`SearchGroups::pick`] picks from matches,
-    /// read and marked up, feeds it found between two article groups, in
-    /// [`MatchKind`] order.
     fn search_rows(&self, ctx: &AppContext) -> Vec<EntryRow> {
         let picked = self.groups.pick(&self.search_found);
         let search = &self.search;
@@ -1003,14 +803,7 @@ impl EntryModel {
                 .ok()
                 .flatten()
                 .is_some(),
-            // Unread/Starred/All have no single server-side scope: expand over
-            // every entry in scope, NOT `self.rows` (only current page; would
-            // mark ≤ PAGE_SIZE, leave rest unread while UI reports success).
             _ => {
-                // Ids only. Full entries for whole scope would haul every
-                // title, URL, BODY to read one integer each (54 MB single
-                // allocation on reported corpus). Search has no filter; list
-                // doesn't offer it "mark all as read".
                 let Some(filter) = scope.to_filter() else {
                     return;
                 };
@@ -1025,9 +818,6 @@ impl EntryModel {
             }
         };
         if done {
-            // Fresh, not retained: "mark all as read" = reader done with
-            // everything here; list full of dimmed rows would look like nothing
-            // happened.
             self.reload_fresh();
             self.announce_local_change(&ctx);
             ctx.send(Command::FlushOutbox);
@@ -1047,7 +837,6 @@ impl EntryModel {
 
     fn setScope(&mut self, kind: i32, id: i64) {
         self.scope = Some(Scope::from_qml(kind, id));
-        // New scope = new list; nothing from old belongs.
         self.reload_fresh();
     }
 
@@ -1062,7 +851,6 @@ impl EntryModel {
         }
         self.search = text;
         if self.scope == Some(Scope::Search) {
-            // New query = new list, like new scope.
             self.reload_fresh();
         }
     }
@@ -1093,20 +881,11 @@ impl EntryModel {
         self.reload_keeping(true)
     }
 
-    /// Re-read rows, show exactly what matches scope.
-    ///
-    /// Also resets window to one page. Path when list starts over (new scope,
-    /// manual refresh, "mark all as read"): reader paged to 400 rows in
-    /// previous scope mustn't open next at 400.
     fn reload_fresh(&mut self) -> bool {
         self.limit = PAGE_SIZE;
         self.reload_keeping(false)
     }
 
-    /// Rows to ask mirror for.
-    ///
-    /// `Default` leaves `limit` zero, QML constructs these: floor applied here,
-    /// field not trusted.
     fn window(&self) -> i64 {
         if self.limit < PAGE_SIZE {
             PAGE_SIZE
@@ -1120,8 +899,6 @@ impl EntryModel {
             return;
         }
         self.limit = self.window().saturating_add(PAGE_SIZE);
-        // `reload`, not `reload_fresh`: paging down isn't starting over; rows
-        // on screen are what reader looks at.
         self.reload();
     }
 
@@ -1133,9 +910,6 @@ impl EntryModel {
             return false;
         };
 
-        // Manual refresh anywhere (pulley on another tab, cover action) starts
-        // every list over. Epoch is how this model learns it happened
-        // elsewhere.
         let epoch = ctx.signal().refresh_epoch();
         let keep_shown = keep_shown && epoch == self.seen_refresh_epoch;
         self.seen_refresh_epoch = epoch;
@@ -1154,14 +928,8 @@ impl EntryModel {
                 .read(|db| {
                     let mut entries =
                         store::list_entries(db.conn(), filter, window, 0).unwrap_or_default();
-                    // Before kept rows appended: those are finished rows scope
-                    // no longer matches; counting them makes part-full window
-                    // look full.
                     full_window = i64::try_from(entries.len()).unwrap_or(i64::MAX) >= window;
                     let listed: HashSet<i64> = entries.iter().map(|e| e.id.get()).collect();
-                    // One statement per kept row, not built `IN (...)`, as
-                    // outbox (§9.4). Handful (rows finished since last
-                    // refresh), not a page.
                     for id in shown {
                         if listed.contains(&id) {
                             continue;
@@ -1174,19 +942,9 @@ impl EntryModel {
                 })
                 .unwrap_or_default();
             let mut rows: Vec<EntryRow> = entries.iter().map(EntryRow::from).collect();
-            // Back into mirror order, newest first: kept row sits where it was,
-            // not at bottom. Stable sort over already-sorted fresh rows: only
-            // kept ones move.
             rows.sort_by_key(|r| (std::cmp::Reverse(r.published), std::cmp::Reverse(r.id)));
             rows
         } else {
-            // Search keeps nothing: reading doesn't stop match, results in
-            // search order (grouped by match) which date sort would undo. No
-            // whole-list paging: `hasMore` false, each group has own "Load
-            // more" (`loadMoreIn`).
-            //
-            // Searched again each reload (mirror may have changed); fresh one
-            // restarts every group.
             if !keep_shown {
                 self.groups = SearchGroups::default();
             }
@@ -1206,22 +964,15 @@ impl EntryModel {
             self.matchesChanged();
         }
 
-        // Chrome not in row: row diff can't see renamed feed or new icon. Take
-        // shared map first, note if different; unchanged rows still need redraw
-        // then.
         let chrome = ctx.feed_chrome();
         let chrome_moved = !std::rc::Rc::ptr_eq(&self.feed_chrome, &chrome);
         self.feed_chrome = chrome;
 
-        // Window mirror filled completely may have more. One row short proves
-        // not: common case, no extra query.
         if full_window != self.hasMore {
             self.hasMore = full_window;
             self.hasMoreChanged();
         }
 
-        // Reset only if rows differ from held ones, else reader loses place for
-        // nothing. See `publish_rows` (rule for both models).
         let how = if scope == Scope::Search {
             Publish::Search
         } else {
@@ -1234,20 +985,10 @@ impl EntryModel {
         reset
     }
 
-    /// Feed name and icon row is drawn with: what [`EntryModel::data`] hands
-    /// QML for `feedName` and `feedIcon`.
-    ///
-    /// Borrowed from shared map, not copied into row (see [`EntryRow`]).
-    /// Unknown feed draws with neither: what just-unsubscribed feed's entry
-    /// looks like between two reloads.
     fn chrome_for(&self, feed_id: i64) -> Option<&crate::context::FeedChrome> {
         self.feed_chrome.get(&feed_id)
     }
 
-    /// Announce every row needs re-reading, moving none.
-    ///
-    /// No-op on empty model: `row_index` of absent row isn't index view can be
-    /// told.
     fn redraw_all_rows(&mut self) {
         let Some(last) = self
             .rows
@@ -1278,10 +1019,6 @@ impl EntryModel {
         let Ok(i) = i32::try_from(index) else { return };
         let model_index = QAbstractListModel::row_index(self, i);
         QAbstractListModel::data_changed(self, model_index, model_index);
-        // Read/unread change moves `unreadTotal` (cover shows it).
-        // `countChanged` = its only NOTIFY: must fire here too, else cover
-        // badge stale until next reload (glaring when opening article marks it
-        // read).
         if unread.is_some() {
             self.countChanged();
         }
@@ -1320,8 +1057,6 @@ impl QAbstractListModel for EntryModel {
     }
 
     fn data(&self, index: QModelIndex, role: i32) -> QVariant {
-        // Bounds-checked, not indexed: Qt calls with any index delegate asks;
-        // `clippy::indexing_slicing` denied for exactly this shape.
         let Ok(i) = usize::try_from(index.row()) else {
             return QVariant::default();
         };
@@ -1339,9 +1074,6 @@ impl QAbstractListModel for EntryModel {
             ROLE_PUBLISHED => row.published.into(),
             ROLE_READING_TIME => row.reading_time.into(),
             ROLE_URL => QString::from(row.url.clone()).into(),
-            // Looked up, not held per row (see [`EntryRow`]), CLONED not
-            // rebuilt: `QString`s in shared map, clone = refcount bump. Runs
-            // per visible row per repaint.
             ROLE_FEED_NAME => self
                 .chrome_for(row.feed_id)
                 .map(|c| c.name.clone())
@@ -1382,8 +1114,6 @@ impl QAbstractListModel for EntryModel {
         names
     }
 }
-
-// ------------------------------------------------------------------- feeds
 
 /// Model roles for [`FeedModel`], one per [`FeedRow`] field; reuses [`ROLE_ID`]
 /// for feed id.
@@ -1445,20 +1175,10 @@ pub struct FeedModel {
     countChanged: qt_signal!(),
     refresh: qt_method!(fn(&mut self)),
     feedIdAt: qt_method!(fn(&self, row: i32) -> i64),
-    /// See `EntryModel::pollSync`.
     pollSync: qt_method!(fn(&mut self) -> bool),
-    /// Mark every unread entry in the feed at `row` as read.
     markFeedRead: qt_method!(fn(&mut self, row: i32)),
-    /// Subscribe. *Server* discovers and fetches feed; Vuo never downloads one
-    /// (§3).
     subscribe: qt_method!(fn(&mut self, feed_url: QString)),
     unsubscribe: qt_method!(fn(&mut self, row: i32)),
-    /// Save feed settings to server, then mirror.
-    ///
-    /// Flat argument list, not JS object: `QVariantMap` across this boundary in
-    /// qmetaobject 0.2.10 loses bool type info. Passing `title` unchanged =
-    /// "don't rename": shim diffs against mirror, sends only what moved;
-    /// untouched field never transmitted (see `FeedPatch`).
     updateFeed: qt_method!(
         fn(
             &mut self,
@@ -1494,8 +1214,6 @@ impl FeedModel {
         self.reload();
     }
 
-    /// App context: explicitly attached (tests), else global installed at
-    /// start-up. QML constructs these: no constructor to pass it through.
     fn context(&self) -> Option<std::rc::Rc<AppContext>> {
         self.ctx.clone().or_else(crate::context::current)
     }
@@ -1504,9 +1222,6 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        // BEFORE generation early-return. Rejected save changes nothing in
-        // mirror, generation stays; drain after early-return could never report
-        // failure (answer edit page most needs).
         self.drain_update_notice(ctx.signal());
         let generation = ctx.signal().generation();
         if generation == self.seen_generation {
@@ -1582,8 +1297,6 @@ impl FeedModel {
         let title = title.to_string();
         let trimmed = title.trim();
         let mut update = vuo_core::api::client::FeedPatch::default();
-        // Empty title = rejection, not instruction: Miniflux would accept,
-        // leaving nameless row user can't identify to fix.
         if !trimmed.is_empty() && trimmed != current.title {
             update.title = Some(trimmed.to_owned());
         }
@@ -1608,7 +1321,6 @@ impl FeedModel {
         })
     }
 
-    /// Pick up the worker's answer to the last `updateFeed`.
     fn drain_update_notice(&mut self, signal: &crate::context::SyncSignal) {
         match signal.take_notice() {
             Some(crate::context::Notice::FeedUpdated { ok, message }) => {
@@ -1617,8 +1329,6 @@ impl FeedModel {
                 self.updateSerial = self.updateSerial.wrapping_add(1);
                 self.updateStateChanged();
             }
-            // Not ours. Put back for waiting page; dropping makes "Test
-            // connection" look dead.
             Some(other) => signal.post(other),
             None => {}
         }
@@ -1641,9 +1351,6 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        // Same shared map entry lists draw from: can't disagree about feed
-        // look, encode paid once. Taken outside `read`, which would hold mirror
-        // borrowed while cache build borrows again.
         let chrome = ctx.feed_chrome();
         let rows: Vec<FeedRow> = ctx
             .read(|db| {
@@ -1661,9 +1368,6 @@ impl FeedModel {
                         crawler: f.crawler,
                         disabled: f.disabled,
                         hide_globally: f.hide_globally,
-                        // Held per row, not looked up per delegate like entry
-                        // list: tens of rows, one icon each. Clone = `QString`
-                        // refcount bump onto shared buffer.
                         icon_uri: chrome
                             .get(&f.id.get())
                             .map(|c| c.icon_uri.clone())
@@ -1673,9 +1377,6 @@ impl FeedModel {
             })
             .unwrap_or_default();
 
-        // Same rule as entry list, own reason: reloads on every bump entry
-        // models report; unread count moves per finished article; without
-        // `publish_rows` reading one article scrolls Feeds page to top.
         publish_rows(self, rows)
     }
 
@@ -1752,10 +1453,6 @@ mod tests {
     use super::*;
     use crate::context::{Notice, SyncSignal};
 
-    /// Model on an empty mirror whose worker has no account.
-    ///
-    /// Worker without account drops `Sync` without touching spinner: flag stays
-    /// where `requestSync` put it until test plays worker's part. No race.
     fn attached() -> (tempfile::TempDir, std::rc::Rc<AppContext>, EntryModel) {
         let dir = tempfile::tempdir().expect("tempdir");
         let db = vuo_core::db::Database::open(&dir.path().join("m.sqlite")).expect("mirror");
@@ -1769,11 +1466,6 @@ mod tests {
         (dir, ctx, model)
     }
 
-    /// §a failed refresh reaches the screen, and stops the spinner.
-    ///
-    /// Timed-out refresh must stop spinning AND say something. `syncing` is
-    /// READ + NOTIFY; both must be handled above `pollSync`'s generation
-    /// early-return: failure clears running flag without changing mirror.
     #[test]
     fn a_failure_that_changed_nothing_still_repaints_and_still_speaks() {
         let (_dir, ctx, mut model) = attached();
@@ -1781,8 +1473,6 @@ mod tests {
         model.requestSync();
         assert!(model.seen_running, "the pull raised the spinner");
 
-        // As worker guard does on failed refresh: mirror unchanged, generation
-        // stays.
         let before = ctx.signal().generation();
         ctx.signal().set_running(false);
         ctx.signal().post(Notice::SyncFailed {
@@ -1806,8 +1496,6 @@ mod tests {
         assert_eq!(model.syncError.to_string(), "could not reach the server");
         assert!(!model.syncErrorIsAuth);
 
-        // Rejected key reported as such, no server text: page supplies own
-        // translated line.
         ctx.signal().post(Notice::SyncFailed {
             auth: true,
             message: String::new(),
@@ -1817,11 +1505,6 @@ mod tests {
         assert_eq!(model.syncError.to_string(), "");
     }
 
-    /// §the spinner stops after the refresh that started it.
-    ///
-    /// `requestSync` raises running flag, tells QML, and records that it did;
-    /// else later true→false compares false to false, never reported, spinner
-    /// stops only if poll lands mid-sync.
     #[test]
     fn the_spinner_stops_even_when_no_poll_lands_mid_sync() {
         let (_dir, ctx, mut model) = attached();
@@ -1829,7 +1512,6 @@ mod tests {
         model.requestSync();
         assert!(ctx.signal().is_running(), "the pull raised the spinner");
 
-        // Worker finishes before any poll runs.
         ctx.signal().set_running(false);
 
         assert_ne!(
@@ -1842,7 +1524,6 @@ mod tests {
         assert!(!model.seen_running, "and it reports it");
     }
 
-    /// A notice this model does not own is left for the page that does.
     #[test]
     fn a_notice_for_another_page_is_put_back() {
         let signal = SyncSignal::default();
@@ -1870,13 +1551,11 @@ mod row_decoration_tests {
     use super::*;
     use vuo_core::model::{Entry, EntryStatus, Feed, FeedId, Icon, IconId, ImageFormat};
 
-    /// Mirror with one feed, one icon, one entry, and context on it.
     fn seeded() -> (tempfile::TempDir, std::rc::Rc<AppContext>) {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("m.sqlite");
         let mut db = vuo_core::db::Database::open(&path).expect("mirror");
 
-        // One-pixel PNG: mirror's format sniffing exercised, not bypassed.
         let png: Vec<u8> = vec![
             0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
             0x44, 0x52,
@@ -1940,10 +1619,6 @@ mod row_decoration_tests {
         (dir, ctx)
     }
 
-    /// §an entry row carries the feed it came from.
-    ///
-    /// Row shows feed name and icon, not just age; else every row looks like it
-    /// came from nowhere.
     #[test]
     fn an_entry_row_carries_its_feed_name_and_icon() {
         let (_dir, ctx) = seeded();
@@ -1953,12 +1628,6 @@ mod row_decoration_tests {
 
         assert_eq!(model.row_count(), 1, "the seeded entry is unread");
 
-        // Via `chrome_for` (what `data` calls), NOT off row: chrome looked up
-        // by feed id when delegate asks (see `EntryRow`).
-        //
-        // Not via `data` itself: needs `QModelIndex`, only obtainable from
-        // model's C++ side, which a model never handed to QML lacks; every
-        // index invalid, every role null.
         let row = model.rows().first().expect("one row");
         let chrome = model.chrome_for(row.feed_id).cloned().unwrap_or_default();
         assert_eq!(
@@ -1972,8 +1641,6 @@ mod row_decoration_tests {
             "and carry its icon as a data URI, got {icon:?}"
         );
 
-        // Names = half the contract: delegate reaches these by bare word; role
-        // present in Rust but unnamed here is `undefined` in QML.
         let names = <EntryModel as QAbstractListModel>::role_names(&model);
         for (role, name) in [(ROLE_FEED_NAME, "feedName"), (ROLE_FEED_ICON, "feedIcon")] {
             assert_eq!(
@@ -1984,15 +1651,6 @@ mod row_decoration_tests {
         }
     }
 
-    /// §one encode of the feed chrome, not one per list.
-    ///
-    /// Four `EntryModel`s and a `FeedModel` alive, all reload on same bump.
-    /// Per-model re-read and re-encode of every icon wasteful for set changing
-    /// only on new feed or icon. Cache on context: only thing QML-constructed
-    /// models share.
-    ///
-    /// `Rc::ptr_eq` assertion: only check telling shared map from identical
-    /// copy; identical copy is the bug.
     #[test]
     fn every_list_draws_from_one_feed_chrome_map() {
         let (_dir, ctx) = seeded();
@@ -2016,10 +1674,6 @@ mod row_decoration_tests {
                 && std::rc::Rc::ptr_eq(&held, &all.feed_chrome),
             "every entry list must hold the one map, not a copy of it"
         );
-        // SAME BUFFER, not equal string. `QString` implicitly shared: clone
-        // from chrome map = refcount bump onto one buffer, affordable per feed
-        // row and per visible entry row per repaint. Separate `String` copies
-        // (up to 683 KB base64 each) would compare equal; equality can't tell.
         let from_feed_list = feeds
             .rows()
             .first()
@@ -2036,17 +1690,12 @@ mod row_decoration_tests {
             "the feed list must share the entry lists' icon, not copy it"
         );
 
-        // Bump alone must NOT move map. Mark-read bumps generation; list seeing
-        // map move redraws every row (delegate detail line from font metrics):
-        // cheapest reader action repaints whole list.
         ctx.signal().bump();
         assert!(
             std::rc::Rc::ptr_eq(&held, &ctx.feed_chrome()),
             "a bump that did not change a feed must hand back the same map"
         );
 
-        // Actually changed feed does move it, else renamed feed keeps old name
-        // on every list until restart.
         ctx.write(|db| {
             db.with_tx(|tx| {
                 store::upsert_feed(
@@ -2083,8 +1732,6 @@ mod row_decoration_tests {
             Some("Tagesschau 24".to_owned())
         );
 
-        // List must be told: no ROW changed; row diff can't see rename; map
-        // moving only signal.
         unread.reload();
         assert_eq!(
             unread.chrome_for(1).map(|c| c.name.to_string()),
@@ -2093,10 +1740,6 @@ mod row_decoration_tests {
         );
     }
 
-    /// §the feed list exposes the settings the editor writes.
-    ///
-    /// "Feed settings" menu item passes these three roles into pushed page;
-    /// unresolved role makes whole push throw.
     #[test]
     fn a_feed_row_carries_the_settings_the_editor_edits() {
         let (_dir, ctx) = seeded();
@@ -2108,8 +1751,6 @@ mod row_decoration_tests {
         assert!(row.crawler, "the seeded feed has the crawler on");
         assert!(!row.disabled);
         assert!(!row.hide_globally);
-        // Feeds page draws same icon as entry list (same chrome map), not bare
-        // names.
         let icon = row.icon_uri.to_string();
         assert!(
             icon.starts_with("data:image/png;base64,"),
@@ -2130,9 +1771,6 @@ mod row_decoration_tests {
         }
     }
 
-    /// Unread entry in seeded feed. No publish time (like seeded one): mirror
-    /// order by id. Shim has no chrono on purpose; ids enough to tell merge
-    /// from append.
     fn unread_entry(id: i64) -> Entry {
         Entry {
             id: EntryId(id),
@@ -2163,11 +1801,6 @@ mod row_decoration_tests {
         model.rows().iter().map(|r| r.id).collect()
     }
 
-    /// §a row the reader has finished with leaves the list when THEY say so.
-    ///
-    /// Article opened from Unread and marked read stays listed, drawn read,
-    /// through any number of mirror changes; leaves on pulley Refresh. Else it
-    /// vanishes on poll and rows below jump under thumb.
     #[test]
     fn a_row_read_elsewhere_stays_listed_until_the_reader_refreshes() {
         let (_dir, ctx) = seeded();
@@ -2178,8 +1811,6 @@ mod row_decoration_tests {
         model.setScope(0, 0);
         assert_eq!(ids(&model), vec![7, 5], "newest first");
 
-        // Article view marks 5 read: local write and bump, as
-        // `ArticleModel::apply_local`.
         ctx.write(|db| worker::apply_local_status(db, EntryId(5), EntryStatus::Read))
             .expect("the mirror")
             .expect("mark read");
@@ -2196,9 +1827,6 @@ mod row_decoration_tests {
         );
         assert_eq!(model.unread_total(), 1, "the cover's count is the mirror's");
 
-        // Sync lands older article while read row still there. It ARRIVES; read
-        // row keeps ITS place between them (mirror order), not at bottom
-        // (append).
         put(&ctx, &unread_entry(3));
         ctx.signal().bump();
         assert!(model.pollSync());
@@ -2208,8 +1836,6 @@ mod row_decoration_tests {
             "new rows still arrive, and a kept row sits where it did"
         );
 
-        // Reader pulls Refresh (any tab or cover). What `requestSync` does,
-        // minus worker.
         ctx.signal().mark_refreshed();
         ctx.signal().bump();
         assert!(model.pollSync());
@@ -2220,12 +1846,6 @@ mod row_decoration_tests {
         );
     }
 
-    /// §the list must not move under the reader when nothing on it moved.
-    ///
-    /// Context-menu mark-read: `setRead` patches row in place, sends
-    /// `FlushOutbox`; worker bumps generation when server confirms (for
-    /// settings page pending count, nothing list shows). Poll re-reads same
-    /// rows; must not reset (reset re-lays plain `ListView` at its top).
     #[test]
     fn a_bump_that_leaves_the_rows_alone_does_not_reset_the_list() {
         let (_dir, ctx) = seeded();
@@ -2236,15 +1856,12 @@ mod row_decoration_tests {
         model.setScope(0, 0);
         assert_eq!(ids(&model), vec![7, 5], "newest first");
 
-        // Reader marks 5 read from context menu: patched in place.
         model.setRead(1, true);
         assert!(
             !model.rows().get(1).expect("row 5").unread,
             "the tap itself shows immediately"
         );
 
-        // Flush confirms intent, worker bumps generation. ENTRIES untouched
-        // (only outbox rows deleted): poll's reload finds held list.
         ctx.signal().bump();
         assert!(
             !model.reload(),
@@ -2253,8 +1870,6 @@ mod row_decoration_tests {
         );
         assert_eq!(ids(&model), vec![7, 5], "and it keeps the rows either way");
 
-        // Row read on OTHER tab redrawn in place too. Kept on Unread until
-        // refresh: same list, one row in new state.
         ctx.write(|db| worker::apply_local_status(db, EntryId(7), EntryStatus::Read))
             .expect("the mirror")
             .expect("mark read");
@@ -2267,7 +1882,6 @@ mod row_decoration_tests {
             "and it does show its new state"
         );
 
-        // Row ARRIVING = different list, must reset.
         put(&ctx, &unread_entry(3));
         assert!(
             model.reload(),
@@ -2276,8 +1890,6 @@ mod row_decoration_tests {
         assert_eq!(ids(&model), vec![7, 5, 3]);
     }
 
-    /// Feeds page reloads on every bump entry models report; unread count moves
-    /// per finished article: same reset would scroll it away.
     #[test]
     fn a_feed_whose_count_moved_is_redrawn_rather_than_re_laid_out() {
         let (_dir, ctx) = seeded();
@@ -2300,7 +1912,6 @@ mod row_decoration_tests {
         );
     }
 
-    /// New scope = new list.
     #[test]
     fn a_scope_change_shows_only_what_matches_it() {
         let (_dir, ctx) = seeded();
@@ -2309,7 +1920,6 @@ mod row_decoration_tests {
         model.attach(std::rc::Rc::clone(&ctx));
         model.setScope(0, 0);
 
-        // Read from list itself: patched in place, row stays.
         model.setRead(1, true);
         assert_eq!(ids(&model), vec![7, 5]);
 
@@ -2321,7 +1931,6 @@ mod row_decoration_tests {
         );
     }
 
-    /// Kept row mirror lost (server deleted) goes too.
     #[test]
     fn a_kept_row_the_mirror_no_longer_has_is_dropped() {
         let (_dir, ctx) = seeded();
@@ -2344,7 +1953,6 @@ mod row_decoration_tests {
         );
     }
 
-    /// Two tabs, one refresh: epoch reaches unpulled tab.
     #[test]
     fn a_manual_refresh_on_one_tab_starts_every_tab_over() {
         let (_dir, ctx) = seeded();
@@ -2361,7 +1969,6 @@ mod row_decoration_tests {
         assert!(all.pollSync(), "the other tab hears about the change");
         assert_eq!(ids(&all), vec![7, 5], "and All lists everything anyway");
 
-        // Refresh pulled on All: its epoch moves, bump carries it.
         ctx.signal().mark_refreshed();
         ctx.signal().bump();
         assert!(unread.pollSync());
@@ -2372,18 +1979,10 @@ mod row_decoration_tests {
         );
     }
 
-    /// §the list is a window, and the window grows when the reader asks.
-    ///
-    /// Smaller `PAGE_SIZE` point: unseen rows not built, sorted, compared, held
-    /// four times over. Acceptable only if rows past window REACHABLE: walks
-    /// reader's scroll-to-bottom path. Full window says more; `loadMore`
-    /// widens; unfillable window says nothing left.
     #[test]
     fn a_full_window_can_be_extended_until_the_mirror_runs_out() {
         let (_dir, ctx) = seeded();
 
-        // One page and a bit: first window full, second not. Entry 7 seeded by
-        // `seeded`.
         let extra = PAGE_SIZE + 10;
         ctx.write(|db| {
             db.with_tx(|tx| {
@@ -2446,17 +2045,11 @@ mod row_decoration_tests {
              behind it; saying otherwise leaves the list asking forever"
         );
 
-        // No-op once nothing left: list bouncing at bottom doesn't re-query per
-        // bounce.
         let before = model.row_count();
         model.loadMore();
         assert_eq!(model.row_count(), before);
     }
 
-    /// §starting the list over starts the window over with it.
-    ///
-    /// Reader deep in Unread opening a feed mustn't find it at 400 rows: window
-    /// memory never given back.
     #[test]
     fn a_new_scope_goes_back_to_one_page() {
         let (_dir, ctx) = seeded();
@@ -2473,11 +2066,6 @@ mod row_decoration_tests {
         );
     }
 
-    /// §search: the list a search opens into, and what it follows.
-    ///
-    /// Search page re-scopes model on push and sets text as reader types,
-    /// either order; list shows what text matches whichever came first. Empty
-    /// field lists nothing, not whole mirror.
     #[test]
     fn a_search_model_lists_what_its_text_matches() {
         let (_dir, ctx) = seeded();
@@ -2535,8 +2123,6 @@ mod row_decoration_tests {
             "and the counts follow the search"
         );
 
-        // Feed's name finds FEED (seeded one is Tagesschau), not its articles:
-        // one row, opens feed.
         model.setSearch("tagesschau".into());
         assert_eq!(ids(&model), vec![-1], "the feed, not its three articles");
         let feed = &model.rows()[0];
@@ -2561,7 +2147,6 @@ mod row_decoration_tests {
             "a feed's name and an article's title do not add up to a match"
         );
 
-        // Group order: titles, feeds, body text.
         model.setSearch("a".into());
         assert_eq!(
             model
@@ -2577,8 +2162,6 @@ mod row_decoration_tests {
             ]
         );
 
-        // Text set before scope applied when scope arrives; re-scoping keeps
-        // it: page re-applies scope each activation, query must survive.
         let mut early = EntryModel::default();
         early.attach(std::rc::Rc::clone(&ctx));
         early.setSearch("dusk".into());
@@ -2587,7 +2170,6 @@ mod row_decoration_tests {
         early.setScope(5, 0);
         assert_eq!(ids(&early), vec![5]);
 
-        // Model NOT searching ignores text altogether.
         let mut unread = EntryModel::default();
         unread.attach(std::rc::Rc::clone(&ctx));
         unread.setSearch("dusk".into());
@@ -2602,12 +2184,9 @@ mod row_decoration_tests {
         assert_eq!(unread.title_matches(), 0);
     }
 
-    /// §a search shows five of each group, and more of one group when asked:
-    /// ten more, then twenty more, then the rest. Only shown rows read.
     #[test]
     fn a_search_shows_a_page_of_each_group_and_more_on_request() {
         let (_dir, ctx) = seeded();
-        // 45 title hits, newest first by id, plus 3 body hits.
         for id in 100..145 {
             let mut entry = unread_entry(id);
             entry.title = format!("Harbour {id}");
@@ -2650,7 +2229,6 @@ mod row_decoration_tests {
         assert_eq!(shown(&model), (35, 0, 3));
         assert_eq!(model.title_next_load(), 0, "then the rest");
 
-        // Poll finding mirror changed keeps what reader opened.
         model.reload();
         assert_eq!(shown(&model), (35, 0, 3));
 
@@ -2658,12 +2236,9 @@ mod row_decoration_tests {
         assert_eq!(shown(&model), (45, 0, 3));
         assert_eq!(model.row_count(), 48);
 
-        // Nothing for non-group, nor outside search.
         model.loadMoreIn("author".into());
         assert_eq!(model.row_count(), 48);
 
-        // New results never reset list: reset hands focus to first row, off
-        // search field and keyboard.
         model.search = "harbour 12".to_owned();
         assert!(
             !model.reload_fresh(),
@@ -2673,8 +2248,6 @@ mod row_decoration_tests {
         assert_eq!(model.title_shown(), 5, "a new search starts over");
         assert!(!model.reload(), "and so is a re-read");
 
-        // New search restarts every group. ("entry 201": 1 in title, harbour in
-        // body → title hit now.)
         model.loadMoreIn("title".into());
         model.setSearch("harbour 1".into());
         assert_eq!(model.title_matches(), 46);
@@ -2689,8 +2262,6 @@ mod row_decoration_tests {
         assert_eq!(unread.row_count(), before);
     }
 
-    /// §the feeds a search finds are a group like the others: a page of them,
-    /// and more on request, in the feed list's order.
     #[test]
     fn a_search_pages_through_the_feeds_it_found() {
         let (_dir, ctx) = seeded();
@@ -2728,15 +2299,11 @@ mod row_decoration_tests {
         assert_eq!(ids(&model), (300..312).map(|id| -id).collect::<Vec<_>>());
         assert_eq!(model.feed_next_load(), 20);
 
-        // New search restarts group.
         model.setSearch("harbour 30".into());
         assert_eq!(model.feed_matches(), 10);
         assert_eq!(model.feed_shown(), 5);
     }
 
-    /// Run of rows added among held rows told apart from every other change, at
-    /// right place: range goes to Qt as insertion; wrong one crashes inside
-    /// model machinery.
     #[test]
     fn an_added_run_of_rows_is_found_and_nothing_else_is() {
         assert_eq!(inserted_run(&[1, 2, 9], &[1, 2, 3, 4, 9]), Some((2, 2)));
@@ -2758,8 +2325,6 @@ mod row_decoration_tests {
         assert_eq!(inserted_run(&[1, 1], &[1, 1, 1]), Some((2, 1)));
     }
 
-    /// "Mark all as read" has nothing to act on in search: list doesn't offer
-    /// it; called anyway, must not fall through to scope marking whole mirror.
     #[test]
     fn mark_all_read_in_a_search_marks_nothing() {
         let (_dir, ctx) = seeded();

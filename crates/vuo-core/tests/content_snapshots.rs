@@ -10,8 +10,6 @@
 //!
 //! Review diff with `cargo insta review`.
 
-// Test code: see note in vuo-core's lib.rs. unwrap/panic denials guard
-// production foreign-input paths, not test assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,7 +23,6 @@ use vuo_core::content::{transform, MediaPolicy, TransformContext};
 fn context() -> TransformContext {
     let instance = url::Url::parse("https://miniflux.example/").expect("instance url");
     TransformContext {
-        // Strict: snapshots also record which media refused.
         media: MediaPolicy::ProxyThroughInstance {
             instance: instance.clone(),
             extra_trusted: Vec::new(),
@@ -36,8 +33,6 @@ fn context() -> TransformContext {
     }
 }
 
-/// Render document as compact text: readable snapshot diff, not wall of derived
-/// Debug.
 fn render(document: &vuo_core::content::Document) -> String {
     use std::fmt::Write as _;
     use vuo_core::content::BlockKind;
@@ -83,15 +78,6 @@ fn render(document: &vuo_core::content::Document) -> String {
                 None => format!("img[{fetch:?}] {src} alt={alt:?}"),
             },
             BlockKind::Table { rows } => {
-                // Every cell, not just row count: cell text, styling, links,
-                // header flag all in snapshot (tables.html's point is
-                // <th>Implementation</th> and "1.20 s").
-                //
-                // Records what transform DOES, warts included: malformed.snap
-                // shows "A cell with no rowTrailing text..." run together;
-                // unclosed <table> leaves following paragraph's text in cell's
-                // span run. Cosmetic, malformed input; fix belongs with
-                // span-merge logic, not here.
                 let mut s = format!("table: {} rows", rows.len());
                 for row in rows {
                     let cells: Vec<String> = row
@@ -146,10 +132,6 @@ fn corpus_renders_stably() {
     }
 }
 
-/// Hostile sample gets assertions and snapshot.
-///
-/// Snapshot records what transform *does*; these record what it must *never*
-/// do. Snapshot alone blesses regression on careless `cargo insta accept`.
 #[test]
 fn the_hostile_corpus_sample_leaks_nothing() {
     let html = std::fs::read_to_string(
@@ -161,8 +143,8 @@ fn the_hostile_corpus_sample_leaks_nothing() {
     let rendered = render(&document);
 
     for forbidden in [
-        "evil.example",    // script/iframe targets
-        "tracker.example", // the beacon in <style> and the tracking pixel
+        "evil.example",
+        "tracker.example",
         "javascript:",
         "data:image",
         "document.cookie",
@@ -175,7 +157,6 @@ fn the_hostile_corpus_sample_leaks_nothing() {
         );
     }
 
-    // Text that was only text must stay readable.
     assert!(
         rendered.contains("this one is only text"),
         "escaped text should still render as text:\n{rendered}"

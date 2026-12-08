@@ -1,35 +1,18 @@
-# Packaging-only spec for CROSS-BUILT harbour-vuo.
-#
-# rpm/harbour-vuo.spec = real one, source of truth, builds under sb2 in SDK.
-# This = its %install/%files half, fed binary cross-compiled outside sb2
-# (docs/sdk-build.md: why SDK cargo can't). Every install and path copied from
-# that spec; keep comparable.
 %global _binaries_in_noarch_packages_terminate_build 0
 %global __os_install_post %{nil}
 %global debug_package %{nil}
-# Ubuntu rpm otherwise packages /usr/lib/.build-id/* symlinks. Sailfish rpm
-# doesn't, not in real spec's %files; two packages claiming tree conflict on
-# device.
 %define _build_id_links none
 
-# Reproducible package (docs/verifying.md). SOURCE_DATE_EPOCH set
-# (scripts/build-in-container.sh: commit time): build time = it, file dates
-# clamped to it. Unset: rpm's defaults. Host name fixed either way (rpm
-# records it).
 %define use_source_date_epoch_as_buildtime 1
 %define clamp_mtime_to_source_date_epoch 1
 %define _buildhost vuo-build
 
-# Device runs SailfishOS 4.5+, but xz payloads readable by 4.4 and older; same
-# as real spec.
 %define _source_payload w6.xzdio
 %define _binary_payload w6.xzdio
 
 Name:       harbour-vuo
 Summary:    Miniflux feed reader for SailfishOS
 Version:    1.1.2
-# `--define "vuo_release N"` (scripts/cross-rpm.sh, from VUO_RELEASE) stamps CI
-# build so each installs as upgrade; tree keeps 1.
 Release:    %{?vuo_release}%{!?vuo_release:1}
 License:    GPL-3.0-or-later
 Group:      Applications/Internet
@@ -37,19 +20,8 @@ URL:        https://github.com/muhnschein/vuo
 BuildArch:  aarch64
 
 Requires:   sailfishsilica-qt5 >= 0.10.9
-# Sailfish.WebView, for the site page attached to the right of an article.
 Requires:   sailfish-components-webview-qt5
 
-# Requires above PACKAGE-level on purpose.
-#
-# Binary's needs checked from ELF header every build
-# (scripts/check-linked-libs.sh); everything it links comes with those two
-# packages. Non-Sailfish rpmbuild soname requires produce Provides/Requires
-# strings phone rpmdb doesn't recognise: install fails on deps actually present
-# (worse than none).
-#
-# rpm/harbour-vuo.spec (sb2, Sailfish rpm) keeps generator ON: SDK rpm gets
-# strings right, Ubuntu's doesn't.
 AutoReqProv: no
 
 %description
@@ -72,25 +44,17 @@ for RES in 86x86 108x108 128x128 172x172; do
         %{buildroot}%{_datadir}/icons/hicolor/${RES}/apps/harbour-vuo.png
 done
 
-# `find ./qml` + install -D reproduces ./qml/... under datadir =
-# SailfishApp::pathTo("qml/...") base.
 cd %{_sourcedir}
 find ./qml -type f -exec \
     install -D -m 644 "{}" "%{buildroot}%{_datadir}/harbour-vuo/{}" \;
 cd -
 
-# Compiled translations. `%{_datadir}/harbour-vuo` claimed wholesale by %files,
-# no own entry; must land beside qml/ (app resolves SailfishApp::pathTo
-# ("translations")).
 if ls %{_sourcedir}/translations/*.qm >/dev/null 2>&1; then
     install -d %{buildroot}%{_datadir}/harbour-vuo/translations
     install -D -m 644 %{_sourcedir}/translations/*.qm \
         %{buildroot}%{_datadir}/harbour-vuo/translations/
 fi
 
-# Inside app datadir: Harbour allows only /usr/bin/harbour-vuo,
-# /usr/share/harbour-vuo/*, .desktop file, icons. %{_datadir}/licenses not on
-# list.
 install -D -m 644 %{_sourcedir}/LICENSE \
     %{buildroot}%{_datadir}/harbour-vuo/LICENSE
 

@@ -1,47 +1,12 @@
 #!/usr/bin/env python3
-"""Reduce an RGBA PNG to a grayscale coverage mask.
-
-The text art is painted in one colour, so every pixel's RGB is the same and
-only the coverage differs: three of the four channels are redundant. This
-keeps the alpha channel as the single channel of a grayscale PNG, which is
-what qml/components/TextArt.qml samples and tints.
-
-The coverage is quantised on the way, because it is antialiasing rather than
-photography: sixteen levels are indistinguishable from the full range once
-the app has drawn them, and cost well under half of it -- measured at
-960 KiB against 558 KiB for the page. Eight were tried for the cover's
-hundred and one masks and looked grainy on a phone: its far lines are baked
-at a third of full strength (the halo, see tools/textart/render.qml), which
-left them five levels of antialiasing. JPEG was measured for the same end
-and is two to three times LARGER than this at any quality that does not
-ring around the glyphs; text is the case it is worst at.
-
-Pure standard library on purpose. This runs from `make textart`, which a
-contributor may run on any machine, and a Pillow that has to be installed
-first is a reason not to regenerate the art.
-"""
 import pathlib, struct, sys, tempfile, zlib
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 
-# Where SOURCE may live. scripts/render-textart.sh paints frames into `mktemp
-# -d`, hands them here; tree not only honest answer, "anywhere" not one either.
 READABLE_ROOTS = (REPO, pathlib.Path(tempfile.gettempdir()).resolve())
 
 
 def checked_path(arg, *, roots, must_exist):
-    """Resolve an argument to a .png under one of `roots`, or refuse.
-
-    This is a developer tool, run from `make textart` with paths the script
-    around it chooses. An argument that leaves those roots, or that is not a
-    PNG, is a typo rather than a request -- and reading or overwriting an
-    arbitrary file is a poor way to find that out. SonarQube asks for the same
-    thing from the other direction (pythonsecurity:S8707): validate the path
-    before touching the filesystem with it.
-
-    A destination is held to the repository alone. A mask belongs in qml/art/,
-    and nothing this script writes belongs anywhere else.
-    """
     path = pathlib.Path(arg).resolve()
     if path.suffix != ".png":
         sys.exit("%s: expected a path ending in .png" % arg)
@@ -119,8 +84,6 @@ def write_gray(path, width, height, gray):
     prev = bytearray(width)
     for y in range(height):
         line = gray[y * width:(y + 1) * width]
-        # Usual heuristic: try each filter, keep smallest byte sum (deflates
-        # best).
         best, best_score, best_f = None, None, 0
         for f in range(5):
             cand = bytearray(width)

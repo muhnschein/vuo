@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Package scripts/cross-build.sh output as aarch64 RPM.
-#
-# rpm/harbour-vuo.spec stays source of truth; this drives its %install/%files
-# half over cross-built binary (SDK build can't run, docs/sdk-build.md). Test
-# package, not release.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,11 +7,6 @@ ROOTFS="${1:-/home/user/sdk/rootfs}"
 TRIPLE=aarch64-unknown-linux-gnu
 BIN="target/$TRIPLE/release/harbour-vuo"
 
-# Build every time; never package whatever's on disk.
-#
-# Existence guard catches MISSING binary, never stale one: stale Rust + fresh
-# QML = new model roles empty, new methods undefined, looks like unrelated
-# feature bugs on device. Cargo no-op build cheap.
 "$ROOT/scripts/cross-build.sh" "$@"
 [[ -f "$BIN" ]] || { echo "cross-build.sh produced no $BIN" >&2; exit 1; }
 
@@ -26,10 +16,6 @@ TOP="$(mktemp -d)"
 trap 'rm -rf "$TOP"' EXIT
 mkdir -p "$TOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
-# Compile translations with SDK's OWN lrelease, under qemu.
-#
-# Host /usr/bin/lrelease = qtchooser symlink to uninstalled Qt; newer-Qt .qm not
-# guaranteed readable by device Qt 5.6. SDK ships matching one.
 SR_TR="$ROOTFS/srv/mer/targets/SailfishOS-${SDK_VERSION:-5.0.0.43}-aarch64"
 if [[ -x "$SR_TR/usr/lib64/qt5/bin/lrelease" ]] && ls translations/*.ts >/dev/null 2>&1; then
     echo "== compiling translations =="
@@ -48,8 +34,6 @@ if ls translations/*.qm >/dev/null 2>&1; then
 fi
 cp rpm/harbour-vuo-cross.spec "$TOP/SPECS/"
 
-# Box x86_64, package aarch64; without compat entry rpmbuild refuses "No
-# compatible architectures found for build".
 cat > "$TOP/rpmrc" <<'RC'
 include: /usr/lib/rpm/rpmrc
 buildarch_compat: x86_64: aarch64

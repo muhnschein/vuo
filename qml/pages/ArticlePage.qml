@@ -3,22 +3,6 @@ import Sailfish.Silica 1.0
 import Vuo 1.0
 import "../components"
 
-/*
- * The article view.
- *
- * The body is a flat list of render blocks produced in Rust, not a rich-text
- * blob and not a WebView. Sailfish's Qt vintage supports only a subset of HTML
- * in Text, and a WebView is heavy and awkward inside a list; a block list also
- * gives lazy image loading and font scaling for free (§5).
- *
- * The article's own SITE is one swipe to the right, as an attached page (see
- * SitePage.qml). That is the one place a WebView is used, and it fetches
- * nothing until the reader actually goes there.
- *
- * Note the delegate picks between LOCAL Components. It never assembles QML
- * from a string, and nothing derived from server data selects code to run
- * (§9.3).
- */
 Page {
     id: page
 
@@ -29,38 +13,22 @@ Page {
 
     ArticleModel { id: article }
 
-    /// Cleared when reader sets read state themselves.
-    ///
-    /// Without it, marking unread then re-opening silently marks read again:
-    /// "leave for later" lasts until next row tap.
     property bool autoMarkArmed: false
 
     Component.onCompleted: {
         article.load(page.entryId)
-        // Arm only for unread. `markRead` idempotent anyway; not arming keeps
-        // intent honest.
         page.autoMarkArmed = article.markReadDelayMs >= 0 && !article.isRead
     }
     Component.onDestruction: article.clear()
 
-    /// Site page attached right yet. Once: page Active again on every swipe
-    /// back from site; second copy restarts site load.
     property bool _siteAttached: false
 
-    // Site to right for entry with link. Attached once page Active (on stack to
-    // attach to). No link = no forward indicator, nothing to swipe to (not
-    // "nothing to show" page).
     onStatusChanged: if (status === PageStatus.Active && !page._siteAttached
                          && article.articleUrl.length > 0) {
         page._siteAttached = true
         pageStack.pushAttached(Qt.resolvedUrl("SitePage.qml"), { url: article.articleUrl })
     }
 
-    // Mark read once open long enough.
-    //
-    // `running` gated on page visible AND app active: counts article on screen,
-    // not phone in pocket. Screen blank with app foreground doesn't stop it:
-    // Silica gives QML no signal; article still "open".
     Timer {
         id: autoMarkRead
         interval: Math.max(1, article.markReadDelayMs)
@@ -77,15 +45,6 @@ Page {
         }
     }
 
-    // Worker writes scraped body to mirror, leaves outcome on signal; without
-    // this OPEN article never re-reads it ("Fetch original content" looks
-    // dead).
-    //
-    // ONLY WHILE SCRAPE IN FLIGHT. Reading = app's longest state; polling while
-    // page shown = wakeup per second for minutes. `Article::pollSync` does
-    // nothing unless `take_fetch_outcome` has something for open entry;
-    // `fetching` true exactly between request and outcome. No lost case, zero
-    // cost when unused.
     Timer {
         interval: 1000
         repeat: true
@@ -101,24 +60,11 @@ Page {
         anchors.fill: parent
         model: article
 
-        // Keep delegates alive slightly beyond viewport.
-        //
-        // ListView destroys out-of-range delegates, rebuilds on return: images
-        // re-resolved, re-decoded; scrolling back jumped.
-        //
-        // Live image delegate holds DECODED pixmap (megabytes each at this
-        // width); bigger buffer = tens held at once in picture-heavy article.
-        // One screen each side enough: `height` binding below reserves shape
-        // from tag ratio before pixels; `cache: true` usually brings pixmap
-        // from Qt cache, not network.
         cacheBuffer: Math.round(blocks.height)
 
         header: Column {
             width: blocks.width
 
-            // Article title foreign; PageHeader can't force internal label
-            // textFormat. Header carries fixed string; title in own Label,
-            // PlainText explicitly (§9.3).
             PageHeader { title: qsTr("Article") }
 
             Label {
@@ -131,18 +77,13 @@ Page {
                 color: Theme.highlightColor
             }
 
-            // Article's own state: read/unread and starred, visible and
-            // settable from article, not only entry list context menu.
             Row {
                 x: Theme.horizontalPageMargin
                 spacing: Theme.paddingMedium
 
                 Label {
                     text: article.isRead
-                          //: The state of the one article on screen.
                           ? qsTr("Read")
-                          //: The state of the one article on screen, so
-                          //: singular: not the plural name of the Unread tab.
                           : qsTr("Unread")
                     textFormat: Text.PlainText
                     font.pixelSize: Theme.fontSizeExtraSmall
@@ -178,14 +119,12 @@ Page {
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontSizeExtraSmall
             color: Theme.secondaryHighlightColor
-            // Saying so = point: silent truncation reads as whole article.
             text: qsTr("This article was too large to display in full.")
         }
 
         PullDownMenu {
             MenuItem {
                 text: article.isRead ? qsTr("Mark as unread") : qsTr("Mark as read")
-                // Disarm: reader decided; timer mustn't overrule seconds later.
                 onClicked: {
                     page.autoMarkArmed = false
                     article.toggleRead()
@@ -198,9 +137,6 @@ Page {
             }
             MenuItem {
                 text: qsTr("Open in browser")
-                // openInBrowser RETURNS URL, doesn't launch: Rust shouldn't
-                // know how platform opens browser. Discarding return = dead
-                // menu item.
                 onClicked: {
                     var target = article.openInBrowser()
                     if (target.length > 0) {
@@ -212,9 +148,6 @@ Page {
                 text: qsTr("Fetch original content")
                 onClicked: {
                     article.fetchOriginal()
-                    // Acknowledge at once. Scrape = round trip to server that
-                    // fetches third-party page, can take seconds; silence reads
-                    // as broken.
                     if (article.fetching) {
                         notice.post(qsTr("Fetching the original article…"),
                                     false, "")
@@ -223,20 +156,6 @@ Page {
             }
         }
 
-        // One Loader per block, one Component per kind: block builds only
-        // own kind's items. All kinds built and hidden = every block paid for
-        // six layouts (four StyledText over same text); long article opened
-        // late and held memory.
-        //
-        // Components declared INSIDE delegate: Loader instantiates in
-        // Component's own scope, so roles (blockKind, styledText, ...) and
-        // `index` resolve. Declared outside delegate = roles invisible, blank
-        // body.
-        //
-        // Kind fixed per block; `sourceComponent` never switches under
-        // reader. Height = loaded item's: never on `visible` (false while
-        // page hidden under image viewer; blocks would collapse, reader lose
-        // place).
         delegate: Item {
             id: block
             width: blocks.width
@@ -261,9 +180,6 @@ Page {
                     x: Theme.horizontalPageMargin + quoteDepth * Theme.paddingLarge
                     width: block.width - x - Theme.horizontalPageMargin
                     wrapMode: Text.Wrap
-                    // Rust produced markup, escaped all foreign text.
-                    // StyledText safe here, only for text from that one
-                    // function.
                     textFormat: Text.StyledText
                     text: styledText
                     color: Theme.highlightColor
@@ -333,8 +249,6 @@ Page {
                         x: Theme.paddingMedium
                         y: Theme.paddingMedium
                         width: parent.width - Theme.paddingMedium * 2
-                        // Verbatim by definition. As markup: corrupts code,
-                        // reintroduces injection.
                         textFormat: Text.PlainText
                         text: styledText
                         wrapMode: Text.WrapAnywhere
@@ -353,9 +267,6 @@ Page {
                     width: block.width - Theme.horizontalPageMargin * 2
                     spacing: Theme.paddingSmall
 
-                    // Un-proxied third-party image NOT loaded. Placeholder
-                    // names host it would contact: "load images" informed
-                    // choice (§9.3).
                     BackgroundItem {
                         visible: needsConsent
                         width: parent.width
@@ -372,7 +283,6 @@ Page {
                             width: parent.width - Theme.paddingLarge * 2
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
-                            // Host is foreign text.
                             textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryHighlightColor
@@ -386,16 +296,6 @@ Page {
                         id: picture
                         visible: !needsConsent && status !== Image.Error
                         width: parent.width
-                        // Definite height ALWAYS. Width only +
-                        // PreserveAspectFit = implicitHeight 0 until pixels;
-                        // row flat until decode then springs, re-flowing below
-                        // under thumb.
-                        //
-                        // Loaded: real ratio. Before: <img> tag width/height
-                        // gives shape; none offered = square reserved, wrong by
-                        // BOUNDED amount, once. Bound real: `article.rs`
-                        // MAX_IMAGE_RATIO clamps tag claims; 1 x 20000 px
-                        // `<img>` can't reserve block taller than article.
                         height: {
                             if (status === Image.Ready && implicitWidth > 0) {
                                 return width * (implicitHeight / implicitWidth)
@@ -405,23 +305,10 @@ Page {
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: true
-                        // BOTH dimensions, actually bounds decode. Qt only
-                        // downscales source exceeding requested size; width cap
-                        // alone leaves height free (1000 x 30000 px = 30 MP,
-                        // ~120 MB decoded, at full res). Both +
-                        // PreserveAspectFit: scaled to fit INSIDE box, pixmap
-                        // bounded whatever shape.
-                        //
-                        // Four screens tall past anything readable on phone;
-                        // beyond, drawn upscaled and soft (right way to lose).
-                        // URL validated http(s) in Rust before QML.
                         sourceSize.width: block.width
                         sourceSize.height: block.width * 4
                         source: needsConsent ? "" : imageSource
 
-                        // Tap zooms, unless feed made image link: then tap
-                        // follows link like linked word. Link validated http(s)
-                        // in Rust.
                         MouseArea {
                             anchors.fill: parent
                             enabled: picture.status === Image.Ready
@@ -429,10 +316,6 @@ Page {
                                 if (imageLink.length > 0) {
                                     Qt.openUrlExternally(imageLink)
                                 } else {
-                                    // Page pushed over this can replace site
-                                    // attached right; re-attach on return.
-                                    // pushAttached replaces attached page,
-                                    // never adds.
                                     page._siteAttached = false
                                     pageStack.push(Qt.resolvedUrl("ImageViewerPage.qml"),
                                                    { source: imageSource, alt: imageAlt,
@@ -476,11 +359,6 @@ Page {
         anchors.bottom: parent.bottom
     }
 
-    /// `FETCH_*` constants from crates/vuo-shim/src/article.rs.
-    ///
-    /// Repeated, not imported: qmetaobject 0.2.10 on Qt 5.6 lacks
-    /// `qml_register_enum` (see lib.rs:28); only integer crosses. Named here:
-    /// branch readable, drift point visible.
     readonly property int fetchIdle: 0
     readonly property int fetchOk: 1
     readonly property int fetchEmpty: 2
@@ -488,14 +366,8 @@ Page {
     readonly property int fetchFailed: 4
     readonly property int fetchAuth: 5
 
-    /// Mirrors model property: Page can't declare change handler for property
-    /// on `article`.
     property int fetchStatus: article.fetchStatus
 
-    /// Report finished scrape, then acknowledge.
-    ///
-    /// Change handler, not binding: result = user-started EVENT; clearing here
-    /// stops re-report on next re-read.
     onFetchStatusChanged: {
         if (page.fetchStatus === page.fetchIdle) {
             return
@@ -503,8 +375,6 @@ Page {
         if (page.fetchStatus === page.fetchOk) {
             notice.post(qsTr("The original article was loaded."), false, "")
         } else if (page.fetchStatus === page.fetchEmpty) {
-            // Stored article left alone here on purpose; say why nothing
-            // changed, not silent no-op.
             notice.post(qsTr("The server could not extract the original article."),
                         true, "")
         } else if (page.fetchStatus === page.fetchUnchanged) {
@@ -512,7 +382,6 @@ Page {
         } else if (page.fetchStatus === page.fetchAuth) {
             notice.post(qsTr("The server rejected the API key."), true, "")
         } else {
-            // Server's own words, so PlainText (NoticeBanner guarantees).
             notice.post(qsTr("Could not fetch the original article: %1")
                             .arg(article.fetchMessage), true, "")
         }

@@ -80,8 +80,12 @@ Every added or changed test, before push:
 ## Comments and docs
 
 - Caveman-full = drop articles, filler, pleasantries, hedging. Fragments OK, short words. Identifiers, paths, code, errors exact. E.g. "`Cargo.lock` stays v3: SDK cargo 1.75 can't read v4."
-- Code comments, `docs/*.md` edits, this file: caveman-full.
-- Comments: terse fragments. What is true now and why; keep constraints. No changelog, bug story, history (git's job): delete comment rather than turn it into history. Identifiers, paths, flags exact. Item doc comments stay (`missing_docs` denied).
+- No code comments, except public API docs: no why, issue reference, TODO, commented-out code; in Rust, QML, shell, Python, Makefile, YAML, TOML, spec, properties. Names and tests say what code does. `make check` runs `tools/no_comments.py`.
+- No workarounds for this rule: no comment archive, no notes or doc file standing in for comments, no comment text hidden in strings or names. Only an absolutely critical fact (code breaks or regresses without it) gets written down: project memory, one short sentence each.
+- Public API docs, concise (one line where it fits): Rust `//!` and `///` only where `missing_docs` or clippy (`# Errors`, `# Panics`, `# Safety`) demand them. No doc comment on private items.
+- Kept, because a tool reads them: shebang; `// SAFETY:` above `unsafe`; bare `// NOSONAR`; `# zizmor: ignore[...]` in workflows; `## target: text` help line in `Makefile` (`make help`). Lint skips `third_party/`, `fixtures/`, formats it doesn't list (Markdown, JSON, HTML, `.ts`).
+- Branch from before the ban (lint red after merging `main`): `python3 tools/no_comments.py --fix`, then `cargo fmt --all`.
+- `docs/*.md` edits, this file: caveman-full. What is true now and why; keep constraints. No changelog, bug story, history (git's job).
 - `README.md`, release notes (`%changelog` in both `rpm/*.spec`), forum posts: plain prose for users, as short and to the point as possible.
 - No plans, research notes, scratch files in repo.
 

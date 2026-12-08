@@ -9,8 +9,6 @@
 //!
 //! Rule: **local intent wins per field**. Why per field: `db::store`.
 
-// Test code: see note in vuo-core's lib.rs. unwrap/panic denials guard
-// production foreign-input paths, not test assertions.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -28,7 +26,6 @@ use vuo_core::sync::replay;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
-/// Seed a mirror with `n` unread, unstarred entries on feed 1.
 fn seeded_db(n: i64) -> Database {
     let mut db = memory_db();
     db.with_tx(|tx| {
@@ -45,7 +42,6 @@ fn seeded_db(n: i64) -> Database {
     db
 }
 
-/// Every `PUT /v1/entries` body the mock server received.
 fn update_bodies(requests: &[Request]) -> Vec<Value> {
     requests
         .iter()
@@ -83,13 +79,11 @@ async fn replay_is_idempotent() {
     assert_eq!(first.confirmed, 3);
     assert_eq!(outbox::len(db.conn()).unwrap(), 0);
 
-    // Second flush has nothing to send, sends nothing.
     let second = replay::flush(&mut db, &client).await.unwrap();
     assert_eq!(second.confirmed, 0);
 
     let bodies = update_bodies(&server.received_requests().await.unwrap());
     assert_eq!(bodies.len(), 1, "the second flush must not re-send");
-    // Wire carries absolute value: what makes resend safe.
     assert_eq!(
         bodies.first().and_then(|b| b.get("status")),
         Some(&Value::from("read"))
@@ -98,18 +92,6 @@ async fn replay_is_idempotent() {
 
 #[tokio::test]
 async fn a_process_killed_mid_flight_resumes_without_losing_or_double_applying() {
-    // Server applies change, process dies before recording confirmation. Intent must
-    // stay queued; resend harmless.
-    //
-    // Crash simulated OUTSIDE `flush` (batch sent by hand): pins resend idempotency
-    // (same absolute value twice = no-op). Neighbouring properties have own tests,
-    // invisible to this shape:
-    //
-    //   - that `flush` sends BEFORE it clears the row, so a failure mid-request does
-    //     not lose the intent -- `a_transient_failure_keeps_the_intent_queued` and
-    //     `a_misconfigured_server_url_never_discards_queued_work`;
-    //   - that a re-toggle during the in-flight window survives, which is why `confirm`
-    //     compares before deleting -- `a_retoggle_during_the_request_ is_not_lost`.
     let server = MockServer::start().await;
     mount_version(&server, "2.3.3").await;
     Mock::given(method("PUT"))
@@ -123,7 +105,6 @@ async fn a_process_killed_mid_flight_resumes_without_losing_or_double_applying()
     db.with_tx(|tx| outbox::queue(tx, EntryId(1), DesiredValue::Starred(true), 1))
         .unwrap();
 
-    // Simulate crash: send batch by hand, never confirm.
     let batch = outbox::batches(&outbox::pending(db.conn()).unwrap());
     let sent = batch.first().cloned().expect("one batch");
     client
@@ -137,7 +118,6 @@ async fn a_process_killed_mid_flight_resumes_without_losing_or_double_applying()
         "an unconfirmed intent must survive the crash"
     );
 
-    // Restart: next flush resends, then confirms.
     let outcome = replay::flush(&mut db, &client).await.unwrap();
     assert_eq!(outcome.confirmed, 1);
     assert_eq!(outbox::len(db.conn()).unwrap(), 0);
@@ -149,8 +129,6 @@ async fn a_process_killed_mid_flight_resumes_without_losing_or_double_applying()
         bodies.get(1),
         "and both times it was identical"
     );
-    // Double-applying absolute set = no-op, the point: server's toggle endpoint
-    // would have turned star off.
     assert_eq!(
         bodies.first().and_then(|b| b.get("starred")),
         Some(&Value::from(true))
@@ -169,8 +147,6 @@ async fn an_offline_burst_reconciles_on_reconnect() {
     let client = client_for(&server);
     let mut db = seeded_db(1200);
 
-    // Offline: user reads everything, stars a few, toggling some repeatedly
-    // like real person.
     db.with_tx(|tx| {
         for id in 1..=1200 {
             outbox::queue(tx, EntryId(id), DesiredValue::Status(EntryStatus::Read), 10)?;
@@ -201,7 +177,6 @@ async fn an_offline_burst_reconciles_on_reconnect() {
         "1200 marks chunk into 3 requests, plus 1 for the stars"
     );
 
-    // Every id exactly once across whole flush.
     let mut seen: Vec<i64> = Vec::new();
     for body in &bodies {
         if let Some(ids) = body.get("entry_ids").and_then(|v| v.as_array()) {
@@ -210,7 +185,6 @@ async fn an_offline_burst_reconciles_on_reconnect() {
     }
     assert_eq!(seen.len(), 1203);
 
-    // Stars settled on user's final value, not intermediate.
     let star_body = bodies
         .iter()
         .find(|b| b.get("starred").is_some())
@@ -220,11 +194,6 @@ async fn an_offline_burst_reconciles_on_reconnect() {
 
 #[tokio::test]
 async fn a_server_change_to_a_locally_mutated_entry_resolves_by_the_stated_rule() {
-    // Rule: local intent wins, PER FIELD.
-    //
-    // User stars entry 1 offline; server (other device) marks it read. Pull
-    // accepts remote read status, keeps local pending star; per entry drops one
-    // or other.
     let mut db = seeded_db(1);
     db.with_tx(|tx| outbox::queue(tx, EntryId(1), DesiredValue::Starred(true), 1))
         .unwrap();
@@ -255,9 +224,6 @@ async fn a_server_change_to_a_locally_mutated_entry_resolves_by_the_stated_rule(
 
 #[tokio::test]
 async fn the_servers_toggle_endpoints_are_never_called() {
-    // PUT /v1/entries/{id}/star = `SET starred = NOT starred`. Replay flips
-    // back, so never in replay path. Single most important thing to get wrong:
-    // own test.
     let server = MockServer::start().await;
     mount_version(&server, "2.3.3").await;
     Mock::given(method("PUT"))
@@ -332,15 +298,6 @@ async fn a_transient_failure_keeps_the_intent_queued() {
 
 #[tokio::test]
 async fn a_misconfigured_server_url_never_discards_queued_work() {
-    // End to end through `flush`.
-    //
-    // `is_transient()` false for policy-refused redirect; dropping
-    // non-transient would make off-origin redirect (typo, moved instance,
-    // captive portal) silently destroy every queued mark and star.
-    //
-    // Unit tests in sync::replay can't protect this: they assert on
-    // `would_discard`, pure predicate blind to caller change. Only real failure
-    // through `flush` distinguishes.
     let server = MockServer::start().await;
     mount_version(&server, "2.3.3").await;
     Mock::given(method("PUT"))
@@ -414,8 +371,6 @@ async fn revoked_credentials_stop_the_flush_without_dropping_work() {
         "nothing may be dropped"
     );
 
-    // Stopped after first batch, didn't hammer server with every remaining
-    // chunk.
     let sent = update_bodies(&server.received_requests().await.unwrap());
     assert_eq!(sent.len(), 1, "every later batch would fail identically");
 }
@@ -448,14 +403,6 @@ async fn a_permanent_rejection_is_dropped_rather_than_blocking_the_queue() {
 
 #[tokio::test]
 async fn a_pre_2_3_2_server_keeps_intents_queued_instead_of_dropping_them() {
-    // Why 2.3.2 write floor exists. On 2.2.13 starred half of `PUT /v1/entries`
-    // 400s ("invalid entry status"); 400 = what `would_discard` reads as
-    // "malformed forever", so star would be DELETED from outbox. Verified
-    // against real 2.2.13 (live contract tests' job).
-    //
-    // Client refuses before sending; refusal neither transient nor permanent
-    // payload rejection: intent queued until instance upgraded, nothing on
-    // wire.
     let server = MockServer::start().await;
     mount_version(&server, "2.2.13").await;
     Mock::given(method("PUT"))
@@ -493,9 +440,6 @@ async fn a_pre_2_3_2_server_keeps_intents_queued_instead_of_dropping_them() {
 
 #[tokio::test]
 async fn a_server_upgraded_while_running_gets_the_queued_intents() {
-    // Other half of floor: intents a 2.2.13 kept queued go out once upgraded,
-    // no Vuo restart. Client re-reads version each daily check
-    // (`server_version_ttl_secs`), doesn't pin first answer.
     let server = MockServer::start().await;
     mount_version(&server, "2.2.13").await;
     let client = client_for(&server);
@@ -506,7 +450,6 @@ async fn a_server_upgraded_while_running_gets_the_queued_intents() {
     let outcome = replay::flush(&mut db, &client).await.unwrap();
     assert_eq!(outcome.deferred, 1, "still refused on the old server");
 
-    // Owner upgrades; next sync pass asks again.
     server.reset().await;
     mount_version(&server, "2.3.3").await;
     Mock::given(method("PUT"))
@@ -526,7 +469,6 @@ async fn a_server_upgraded_while_running_gets_the_queued_intents() {
 
 #[tokio::test]
 async fn a_retoggle_during_the_request_is_not_lost() {
-    // Compare-and-delete, end to end.
     let server = MockServer::start().await;
     mount_version(&server, "2.3.3").await;
     Mock::given(method("PUT"))
@@ -542,15 +484,12 @@ async fn a_retoggle_during_the_request_is_not_lost() {
     let batch = outbox::batches(&outbox::pending(db.conn()).unwrap());
     let sent = batch.first().cloned().unwrap();
 
-    // Request goes out...
     client
         .update_entries(&sent.entry_ids, vuo_core::api::EntryMutation::Starred(true))
         .await
         .unwrap();
-    // ...user changes mind while in flight...
     db.with_tx(|tx| outbox::queue(tx, EntryId(1), DesiredValue::Starred(false), 2))
         .unwrap();
-    // ...only then confirmation lands.
     let cleared = db.with_tx(|tx| outbox::confirm(tx, &sent)).unwrap();
 
     assert_eq!(
