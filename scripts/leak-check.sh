@@ -32,6 +32,17 @@ toolchain=${LEAK_CHECK_TOOLCHAIN:-nightly-2026-10-12}
 # everything in test binary instrumented.
 target=x86_64-unknown-linux-gnu
 
+# One test skipped by default: crates/vuo-shim/tests/memory_trim.rs measures
+# glibc malloc returning pages via malloc_trim; under ASan sanitizer allocator
+# answers everything, trim returns nothing, test can only fail. Skip by bare
+# name: libtest matches substring, so module path (unit vs integration test)
+# doesn't matter. Name gone from tree = fail here, not silent no-op skip.
+skip=a_freed_peak_is_returned_to_the_operating_system
+if ! grep -rqs --include='*.rs' "fn $skip()" "$root/crates"; then
+    echo "leak-check: FAIL skipped test $skip not found under crates/; update skip" >&2
+    exit 1
+fi
+
 # scripts/lsan.supp names Qt leaks by function; LeakSanitizer gets names only
 # via llvm-symbolizer. Without it frames bare addresses, no suppression matches,
 # every Qt test "leaks" (piirit's first weekly run failed so).
@@ -73,13 +84,8 @@ cd "$root"
 rustc "+$toolchain" --version
 # Whole workspace unless told: cargo takes `--workspace` over `-p`, can't pass
 # both. harbour-vuo excluded: no tests, device feature needs SDK.
-#
-# One test skipped by default: shim memory test measures glibc malloc returning
-# pages via malloc_trim; under ASan sanitizer allocator answers everything, trim
-# returns nothing, test can only fail.
 if [ $# -eq 0 ]; then
-    set -- --workspace --exclude harbour-vuo \
-        -- --skip memory::tests::a_freed_peak_is_returned_to_the_operating_system
+    set -- --workspace --exclude harbour-vuo -- --skip "$skip"
 fi
 # --tests: unit + integration, not doctests (rustdoc builds without target's
 # sanitizer runtime; doctest leaks nothing tests wouldn't show). --no-fail-fast:
