@@ -27,6 +27,12 @@ SilicaListView {
         }
     }
 
+    Component.onDestruction: {
+        if (listView.searching && listView.entryModel) {
+            listView.entryModel.setSearch("")
+        }
+    }
+
     property bool _moved: false
     onMovementStarted: listView._moved = true
 
