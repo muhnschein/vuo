@@ -40,6 +40,17 @@ drop() {
     fi
 }
 
+ubuntu_url='://[^[:space:]]*\.ubuntu\.com'
+
+serves_ubuntu() {
+    local list=$1 mirrors
+    grep -qE "$ubuntu_url" "$list" && return 0
+    while read -r mirrors; do
+        [[ -f "$mirrors" ]] && grep -qE "$ubuntu_url" "$mirrors" && return 0
+    done < <(grep -oE 'mirror\+file:[^[:space:]]+' "$list" | sed 's#^mirror+file:##')
+    return 1
+}
+
 if [[ -d "$sources_dir" ]]; then
     for list in "$sources_dir"/*; do
         [[ -f "$list" ]] || continue
@@ -47,7 +58,7 @@ if [[ -d "$sources_dir" ]]; then
             *.list|*.sources) ;;
             *) continue ;;
         esac
-        if grep -qE '://[^[:space:]]*\.ubuntu\.com' "$list"; then
+        if serves_ubuntu "$list"; then
             echo "apt-install: keeping $(basename -- "$list")"
             continue
         fi
