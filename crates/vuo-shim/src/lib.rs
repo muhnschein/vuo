@@ -57,6 +57,7 @@ pub mod article;
 pub mod context;
 pub mod memory;
 pub mod models;
+pub mod search;
 pub mod settings;
 pub mod worker;
 

@@ -25,6 +25,8 @@ pub struct AppContext {
     signal: std::sync::Arc<SyncSignal>,
     fingerprint: u64,
     chrome: RefCell<Option<CachedChrome>>,
+    searcher: Rc<crate::search::Searcher>,
+    database: Option<std::path::PathBuf>,
 }
 
 struct CachedChrome {
@@ -53,6 +55,7 @@ pub struct FeedChrome {
 struct SharedWorker {
     worker: Worker,
     signal: std::sync::Arc<SyncSignal>,
+    searcher: Rc<crate::search::Searcher>,
 }
 
 impl std::fmt::Debug for AppContext {
@@ -64,6 +67,11 @@ impl std::fmt::Debug for AppContext {
 impl AppContext {
     #[must_use]
     fn new(db: Database, instance: url::Url, worker: &SharedWorker, fingerprint: u64) -> Rc<Self> {
+        let database = db
+            .conn()
+            .path()
+            .filter(|path| !path.is_empty())
+            .map(std::path::PathBuf::from);
         Rc::new(AppContext {
             db: Rc::new(RefCell::new(db)),
             commands: worker.worker.sender(),
@@ -73,6 +81,8 @@ impl AppContext {
             signal: std::sync::Arc::clone(&worker.signal),
             fingerprint,
             chrome: RefCell::new(None),
+            searcher: Rc::clone(&worker.searcher),
+            database,
         })
     }
 
@@ -134,6 +144,18 @@ impl AppContext {
     /// Borrow mirror for write. Same fallibility rule as [`read`](Self::read).
     pub fn write<T>(&self, f: impl FnOnce(&mut Database) -> T) -> Option<T> {
         self.db.try_borrow_mut().ok().map(|mut db| f(&mut db))
+    }
+
+    /// The search thread.
+    #[must_use]
+    pub fn searcher(&self) -> &crate::search::Searcher {
+        &self.searcher
+    }
+
+    /// Mirror file; `None` for in-memory mirror.
+    #[must_use]
+    pub fn database(&self) -> Option<&std::path::Path> {
+        self.database.as_deref()
     }
 
     /// Ask worker to do something. `false` if worker stopped.
@@ -219,7 +241,7 @@ thread_local! {
     static WORKER: RefCell<Option<Rc<SharedWorker>>> = const { RefCell::new(None) };
 }
 
-/// Start worker thread. Called from `main`, before UI.
+/// Start worker and search threads. Called from `main`, before UI.
 ///
 /// Timing is the point, hence separate call. Creating thread from Qt thread
 /// after Wayland and GPU stack dlopened kills process on Jolla Phone 2026 (no
@@ -239,7 +261,12 @@ fn shared_worker() -> Option<Rc<SharedWorker>> {
 
     let signal = std::sync::Arc::new(SyncSignal::default());
     let worker = Worker::spawn(std::sync::Arc::clone(&signal), |event| log_event(&event));
-    let shared = Rc::new(SharedWorker { worker, signal });
+    let searcher = Rc::new(crate::search::Searcher::spawn());
+    let shared = Rc::new(SharedWorker {
+        worker,
+        signal,
+        searcher,
+    });
     WORKER.with(|w| {
         if let Ok(mut slot) = w.try_borrow_mut() {
             *slot = Some(Rc::clone(&shared));
