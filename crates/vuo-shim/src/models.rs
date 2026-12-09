@@ -542,6 +542,7 @@ pub struct EntryModel {
     search: String,
     search_ticket: Option<u64>,
     search_fresh: bool,
+    search_stale: bool,
     limit: i64,
     seen_generation: u64,
     seen_refresh_epoch: u64,
@@ -980,7 +981,12 @@ impl EntryModel {
 
     fn search_in_background(&mut self, ctx: &AppContext, keep_shown: bool) -> bool {
         self.set_has_more(false);
-        let fresh = !keep_shown || (self.search_ticket.is_some() && self.search_fresh);
+        if keep_shown && self.search_ticket.is_some() {
+            self.search_stale = true;
+            return false;
+        }
+        self.search_stale = false;
+        let fresh = !keep_shown;
         let ticket = ctx
             .database()
             .filter(|_| SearchQuery::parse(&self.search).is_some())
@@ -1018,12 +1024,17 @@ impl EntryModel {
                 self.search_ticket = None;
                 self.set_search_state(false, false);
                 let fresh = self.search_fresh;
-                Some(self.show_found(&ctx, found, fresh))
+                let reset = self.show_found(&ctx, found, fresh);
+                if self.search_stale {
+                    self.search_in_background(&ctx, true);
+                }
+                Some(reset)
             }
         }
     }
 
     fn forget_search(&mut self, ctx: &AppContext) {
+        self.search_stale = false;
         if let Some(ticket) = self.search_ticket.take() {
             ctx.searcher().cancel(ticket);
         }
@@ -2486,7 +2497,7 @@ mod row_decoration_tests {
     }
 
     #[test]
-    fn a_re_read_runs_quietly_and_a_typed_search_stays_busy() {
+    fn a_re_read_runs_quietly_and_waits_for_the_scan_in_flight() {
         let (_dir, ctx) = seeded();
         harbour_and_walk(&ctx);
         let mut model = EntryModel::default();
@@ -2504,13 +2515,27 @@ mod row_decoration_tests {
         settle(&mut model);
 
         model.setSearch("walk".into());
+        let typed = model.search_ticket.expect("a search is running");
         model.reload();
+        model.reload();
+        assert_eq!(
+            model.search_ticket,
+            Some(typed),
+            "mirror changes do not stop the scan in flight and start it over"
+        );
         assert!(
             model.searchBusy,
             "a re-read does not hide that typed text is still being searched"
         );
         settle(&mut model);
         assert_eq!(ids(&model), vec![6]);
+        assert!(
+            model.searchPending && !model.searchBusy,
+            "the changes it missed get one quiet search after it"
+        );
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![6]);
+        assert!(!model.searchPending, "and no more");
     }
 
     #[test]
