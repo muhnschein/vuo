@@ -702,16 +702,12 @@ pub fn search_feeds(conn: &rusqlite::Connection, query: &str) -> Result<Vec<Feed
     let Some(parsed) = crate::search::SearchQuery::parse(query) else {
         return Ok(Vec::new());
     };
-    let mut stmt = conn.prepare(
-        "SELECT f.id, f.title, \
-         (SELECT COUNT(*) FROM entries e WHERE e.feed_id = f.id AND e.status = 'unread') \
-         FROM feeds f",
-    )?;
+    let mut stmt = conn.prepare("SELECT id, title FROM feeds")?;
     let rows = stmt.query_map([], |r| {
         Ok(FeedMatch {
             id: FeedId(r.get(0)?),
             title: r.get(1)?,
-            unread: r.get(2)?,
+            unread: 0,
         })
     })?;
     let mut out = Vec::new();
@@ -719,6 +715,12 @@ pub fn search_feeds(conn: &rusqlite::Connection, query: &str) -> Result<Vec<Feed
         let feed = row?;
         if parsed.matches(&feed.title) {
             out.push(feed);
+        }
+    }
+    if !out.is_empty() {
+        let unread = unread_counts_by_feed(conn)?;
+        for feed in &mut out {
+            feed.unread = unread.get(&feed.id.get()).copied().unwrap_or(0);
         }
     }
     out.sort_by_cached_key(|f| (name_sort_key(&f.title), f.id.get()));
