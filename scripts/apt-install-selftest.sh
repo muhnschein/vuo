@@ -13,10 +13,22 @@ fi
 
 status=0
 cases=0
+printf '%s\n' 'NAME="Ubuntu"' 'VERSION_CODENAME=resolute' >"$work/os-release"
+export APT_SOURCES_LIST="$work/sources.list" APT_MIRROR_LIST="$work/apt-mirrors.txt" \
+    APT_OS_RELEASE="$work/os-release"
+
+image_mirrors() {
+    printf '%s\tpriority:%s\n' http://azure.archive.ubuntu.com/ubuntu/ 1 \
+        https://archive.ubuntu.com/ubuntu/ 2 \
+        http://security.ubuntu.com/ubuntu/ 3
+    return 0
+}
 
 stage() {
     rm -rf "$work/sources"
     mkdir -p "$work/sources"
+    image_mirrors >"$work/apt-mirrors.txt"
+    printf '%s\tpriority:1\n' https://packages.microsoft.com/ubuntu/ >"$work/vendor-mirrors.txt"
 
     cat >"$work/sources/google-chrome.list" <<'EOF'
 deb [arch=amd64] https://dl.google.com/linux/chrome/deb/ stable main
@@ -30,6 +42,25 @@ URIs: http://azure.archive.ubuntu.com/ubuntu/
 Suites: noble noble-updates noble-backports
 Components: main universe restricted multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+    cat >"$work/sources/mirrored.sources" <<EOF
+Types: deb
+URIs: mirror+file:$work/apt-mirrors.txt
+Suites: resolute resolute-updates resolute-backports
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: mirror+file:$work/apt-mirrors.txt
+Suites: resolute-security
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+    cat >"$work/sources/vendor-mirrored.list" <<EOF
+deb mirror+file:$work/vendor-mirrors.txt stable main
+EOF
+    cat >"$work/sources/lost-mirrors.list" <<EOF
+deb mirror+file:$work/no-such-mirrors.txt stable main
 EOF
     cat >"$work/sources/archive.list" <<'EOF'
 deb http://archive.ubuntu.com/ubuntu jammy main
@@ -73,6 +104,9 @@ survives google-chrome.list no "a third-party list is dropped"
 survives microsoft-prod.list no "every third-party list is dropped, not just the first"
 survives ubuntu.sources yes "the archive in deb822 form is kept"
 survives archive.list yes "the archive in one-line form is kept"
+survives mirrored.sources yes "the archive through the image's mirror list is kept"
+survives vendor-mirrored.list no "a third-party list through its own mirror list is dropped"
+survives lost-mirrors.list no "a list through a missing mirror list is dropped"
 survives google-chrome.list.save yes "a file apt would not read is left alone"
 
 cases=$((cases + 1))
@@ -102,6 +136,68 @@ else
     echo "selftest: FAIL a missing sources.list.d was rejected" >&2
     status=1
 fi
+
+archive_through() {
+    local uri=$1
+    printf '%s\n' 'Types: deb' "URIs: $uri" \
+        'Suites: resolute resolute-updates resolute-backports resolute-security' \
+        'Components: main universe restricted multiverse' \
+        'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg'
+    return 0
+}
+
+unlisted() {
+    rm -rf "$work/sources"
+    mkdir -p "$work/sources"
+    printf '%s\n' 'deb https://packages.microsoft.com/ubuntu/26.04/prod resolute main' \
+        >"$work/sources/microsoft-prod.list"
+    printf '%s' "$1" >"$work/sources/ubuntu.sources"
+    APT_SOURCES_DIR="$work/sources" "$script" --prune-only >"$work/out" 2>&1
+    return $?
+}
+
+listed_as() {
+    local why=$1 want=$2
+    cases=$((cases + 1))
+    if [[ "$(cat "$work/sources/ubuntu.sources" 2>/dev/null)" = "$want" ]] &&
+        [[ ! -e "$work/sources/microsoft-prod.list" ]]; then
+        echo "selftest: ok   $why"
+    else
+        echo "selftest: FAIL $why" >&2
+        cat "$work/out" "$work/sources/ubuntu.sources" >&2
+        status=1
+    fi
+    return 0
+}
+
+check_log() {
+    local why=$1 want=$2
+    cases=$((cases + 1))
+    if grep -q "$want" "$work/out"; then
+        echo "selftest: ok   $why"
+    else
+        echo "selftest: FAIL $why" >&2
+        cat "$work/out" >&2
+        status=1
+    fi
+    return 0
+}
+
+image_mirrors >"$work/apt-mirrors.txt"
+unlisted ''
+listed_as "an empty ubuntu.sources gets the archive through the image's mirror list" \
+    "$(archive_through "mirror+file:$work/apt-mirrors.txt")"
+check_log "the log says the archive was listed anew" "ubuntu.sources now does"
+
+rm -f "$work/apt-mirrors.txt"
+unlisted ''
+listed_as "with no mirror list, an empty ubuntu.sources gets archive.ubuntu.com" \
+    "$(archive_through http://archive.ubuntu.com/ubuntu/)"
+
+image_mirrors >"$work/apt-mirrors.txt"
+unlisted $'# See http://help.ubuntu.com/community/UpgradeNotes\n# URIs: http://archive.ubuntu.com/ubuntu/\n'
+listed_as "an archive named only in comments does not count" \
+    "$(archive_through "mirror+file:$work/apt-mirrors.txt")"
 
 stage
 cases=$((cases + 1))
@@ -173,13 +269,6 @@ default_speeds() {
     printf '%s\n' 'azure.archive.ubuntu.com 206 2097152 0.2' \
         'archive.ubuntu.com 206 2097152 1.0' \
         'mirrors.edge.kernel.org 206 2097152 0.5' >"$work/speeds"
-    return 0
-}
-
-image_mirrors() {
-    printf '%s\tpriority:%s\n' http://azure.archive.ubuntu.com/ubuntu/ 1 \
-        https://archive.ubuntu.com/ubuntu/ 2 \
-        http://security.ubuntu.com/ubuntu/ 3
     return 0
 }
 
