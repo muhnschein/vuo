@@ -13,6 +13,10 @@ mirror_list=$(printenv APT_MIRROR_LIST || true)
 if [[ -z "$mirror_list" ]]; then
     mirror_list=/etc/apt/apt-mirrors.txt
 fi
+os_release=$(printenv APT_OS_RELEASE || true)
+if [[ -z "$os_release" ]]; then
+    os_release=/etc/os-release
+fi
 apt_stub=$(printenv APT_GET || true)
 first_try=$(printenv APT_FIRST_TRY_SECONDS || true)
 if [[ -z "$first_try" ]]; then
@@ -40,15 +44,52 @@ drop() {
     fi
 }
 
+write_file() {
+    local file=$1
+    if [[ -w "$(dirname -- "$file")" ]]; then
+        cat >"$file"
+    else
+        sudo tee "$file" >/dev/null
+    fi
+}
+
 ubuntu_url='://[^[:space:]]*\.ubuntu\.com'
 
 serves_ubuntu() {
-    local list=$1 mirrors
-    grep -qE "$ubuntu_url" "$list" && return 0
+    local list=$1 text mirrors
+    text=$(grep -vE '^[[:space:]]*#' "$list") || return 1
+    grep -qE "$ubuntu_url" <<<"$text" && return 0
     while read -r mirrors; do
         [[ -f "$mirrors" ]] && grep -qE "$ubuntu_url" "$mirrors" && return 0
-    done < <(grep -oE 'mirror\+file:[^[:space:]]+' "$list" | sed 's#^mirror+file:##')
+    done < <(grep -oE 'mirror\+file:[^[:space:]]+' <<<"$text" | sed 's#^mirror+file:##')
     return 1
+}
+
+archive_listed() {
+    local list
+    for list in "$sources_list" "$sources_dir"/*.list "$sources_dir"/*.sources; do
+        [[ -f "$list" ]] && serves_ubuntu "$list" && return 0
+    done
+    return 1
+}
+
+list_archive() {
+    local codename uri=http://archive.ubuntu.com/ubuntu/
+    codename=$(. "$os_release" && printf '%s' "${VERSION_CODENAME-}")
+    : "${codename:?apt-install: no VERSION_CODENAME in $os_release}"
+    if [[ -f "$mirror_list" ]] && grep -qE "$ubuntu_url" "$mirror_list"; then
+        uri="mirror+file:$mirror_list"
+    fi
+    if [[ ! -d "$sources_dir" ]]; then
+        mkdir -p "$sources_dir" 2>/dev/null || sudo mkdir -p "$sources_dir"
+    fi
+    printf '%s\n' 'Types: deb' "URIs: $uri" \
+        "Suites: $codename $codename-updates $codename-backports $codename-security" \
+        'Components: main universe restricted multiverse' \
+        'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' |
+        write_file "$sources_dir/ubuntu.sources"
+    echo "apt-install: no list names Ubuntu's archive; ubuntu.sources now does, through $uri"
+    return 0
 }
 
 if [[ -d "$sources_dir" ]]; then
@@ -66,6 +107,8 @@ if [[ -d "$sources_dir" ]]; then
         drop "$list"
     done
 fi
+
+archive_listed || list_archive
 
 if [[ "$prune_only" -eq 1 ]]; then
     exit 0

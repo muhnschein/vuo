@@ -13,6 +13,9 @@ fi
 
 status=0
 cases=0
+printf '%s\n' 'NAME="Ubuntu"' 'VERSION_CODENAME=resolute' >"$work/os-release"
+export APT_SOURCES_LIST="$work/sources.list" APT_MIRROR_LIST="$work/apt-mirrors.txt" \
+    APT_OS_RELEASE="$work/os-release"
 
 image_mirrors() {
     printf '%s\tpriority:%s\n' http://azure.archive.ubuntu.com/ubuntu/ 1 \
@@ -133,6 +136,65 @@ else
     echo "selftest: FAIL a missing sources.list.d was rejected" >&2
     status=1
 fi
+
+archive_through() {
+    printf '%s\n' 'Types: deb' "URIs: $1" \
+        'Suites: resolute resolute-updates resolute-backports resolute-security' \
+        'Components: main universe restricted multiverse' \
+        'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg'
+    return 0
+}
+
+unlisted() {
+    rm -rf "$work/sources"
+    mkdir -p "$work/sources"
+    printf '%s\n' 'deb https://packages.microsoft.com/ubuntu/26.04/prod resolute main' \
+        >"$work/sources/microsoft-prod.list"
+    printf '%s' "$1" >"$work/sources/ubuntu.sources"
+    APT_SOURCES_DIR="$work/sources" "$script" --prune-only >"$work/out" 2>&1
+    return $?
+}
+
+listed_as() {
+    local why=$1 want=$2
+    cases=$((cases + 1))
+    if [[ "$(cat "$work/sources/ubuntu.sources" 2>/dev/null)" = "$want" ]] &&
+        [[ ! -e "$work/sources/microsoft-prod.list" ]]; then
+        echo "selftest: ok   $why"
+    else
+        echo "selftest: FAIL $why" >&2
+        cat "$work/out" "$work/sources/ubuntu.sources" >&2
+        status=1
+    fi
+    return 0
+}
+
+image_mirrors >"$work/apt-mirrors.txt"
+unlisted ''
+listed_as "an empty ubuntu.sources gets the archive through the image's mirror list" \
+    "$(archive_through "mirror+file:$work/apt-mirrors.txt")"
+check_log() {
+    cases=$((cases + 1))
+    if grep -q "$2" "$work/out"; then
+        echo "selftest: ok   $1"
+    else
+        echo "selftest: FAIL $1" >&2
+        cat "$work/out" >&2
+        status=1
+    fi
+    return 0
+}
+check_log "the log says the archive was listed anew" "ubuntu.sources now does"
+
+rm -f "$work/apt-mirrors.txt"
+unlisted ''
+listed_as "with no mirror list, an empty ubuntu.sources gets archive.ubuntu.com" \
+    "$(archive_through http://archive.ubuntu.com/ubuntu/)"
+
+image_mirrors >"$work/apt-mirrors.txt"
+unlisted $'# See http://help.ubuntu.com/community/UpgradeNotes\n# URIs: http://archive.ubuntu.com/ubuntu/\n'
+listed_as "an archive named only in comments does not count" \
+    "$(archive_through "mirror+file:$work/apt-mirrors.txt")"
 
 stage
 cases=$((cases + 1))
