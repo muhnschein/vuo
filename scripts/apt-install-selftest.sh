@@ -138,7 +138,8 @@ else
 fi
 
 archive_through() {
-    printf '%s\n' 'Types: deb' "URIs: $1" \
+    local uri=$1
+    printf '%s\n' 'Types: deb' "URIs: $uri" \
         'Suites: resolute resolute-updates resolute-backports resolute-security' \
         'Components: main universe restricted multiverse' \
         'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg'
@@ -169,21 +170,23 @@ listed_as() {
     return 0
 }
 
-image_mirrors >"$work/apt-mirrors.txt"
-unlisted ''
-listed_as "an empty ubuntu.sources gets the archive through the image's mirror list" \
-    "$(archive_through "mirror+file:$work/apt-mirrors.txt")"
 check_log() {
+    local why=$1 want=$2
     cases=$((cases + 1))
-    if grep -q "$2" "$work/out"; then
-        echo "selftest: ok   $1"
+    if grep -q "$want" "$work/out"; then
+        echo "selftest: ok   $why"
     else
-        echo "selftest: FAIL $1" >&2
+        echo "selftest: FAIL $why" >&2
         cat "$work/out" >&2
         status=1
     fi
     return 0
 }
+
+image_mirrors >"$work/apt-mirrors.txt"
+unlisted ''
+listed_as "an empty ubuntu.sources gets the archive through the image's mirror list" \
+    "$(archive_through "mirror+file:$work/apt-mirrors.txt")"
 check_log "the log says the archive was listed anew" "ubuntu.sources now does"
 
 rm -f "$work/apt-mirrors.txt"
