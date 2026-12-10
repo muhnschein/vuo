@@ -14,9 +14,18 @@ fi
 status=0
 cases=0
 
+image_mirrors() {
+    printf '%s\tpriority:%s\n' http://azure.archive.ubuntu.com/ubuntu/ 1 \
+        https://archive.ubuntu.com/ubuntu/ 2 \
+        http://security.ubuntu.com/ubuntu/ 3
+    return 0
+}
+
 stage() {
     rm -rf "$work/sources"
     mkdir -p "$work/sources"
+    image_mirrors >"$work/apt-mirrors.txt"
+    printf '%s\tpriority:1\n' https://packages.microsoft.com/ubuntu/ >"$work/vendor-mirrors.txt"
 
     cat >"$work/sources/google-chrome.list" <<'EOF'
 deb [arch=amd64] https://dl.google.com/linux/chrome/deb/ stable main
@@ -30,6 +39,25 @@ URIs: http://azure.archive.ubuntu.com/ubuntu/
 Suites: noble noble-updates noble-backports
 Components: main universe restricted multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+    cat >"$work/sources/mirrored.sources" <<EOF
+Types: deb
+URIs: mirror+file:$work/apt-mirrors.txt
+Suites: resolute resolute-updates resolute-backports
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: mirror+file:$work/apt-mirrors.txt
+Suites: resolute-security
+Components: main universe restricted multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+    cat >"$work/sources/vendor-mirrored.list" <<EOF
+deb mirror+file:$work/vendor-mirrors.txt stable main
+EOF
+    cat >"$work/sources/lost-mirrors.list" <<EOF
+deb mirror+file:$work/no-such-mirrors.txt stable main
 EOF
     cat >"$work/sources/archive.list" <<'EOF'
 deb http://archive.ubuntu.com/ubuntu jammy main
@@ -73,6 +101,9 @@ survives google-chrome.list no "a third-party list is dropped"
 survives microsoft-prod.list no "every third-party list is dropped, not just the first"
 survives ubuntu.sources yes "the archive in deb822 form is kept"
 survives archive.list yes "the archive in one-line form is kept"
+survives mirrored.sources yes "the archive through the image's mirror list is kept"
+survives vendor-mirrored.list no "a third-party list through its own mirror list is dropped"
+survives lost-mirrors.list no "a list through a missing mirror list is dropped"
 survives google-chrome.list.save yes "a file apt would not read is left alone"
 
 cases=$((cases + 1))
@@ -173,13 +204,6 @@ default_speeds() {
     printf '%s\n' 'azure.archive.ubuntu.com 206 2097152 0.2' \
         'archive.ubuntu.com 206 2097152 1.0' \
         'mirrors.edge.kernel.org 206 2097152 0.5' >"$work/speeds"
-    return 0
-}
-
-image_mirrors() {
-    printf '%s\tpriority:%s\n' http://azure.archive.ubuntu.com/ubuntu/ 1 \
-        https://archive.ubuntu.com/ubuntu/ 2 \
-        http://security.ubuntu.com/ubuntu/ 3
     return 0
 }
 
