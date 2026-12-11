@@ -120,7 +120,7 @@ phone's signal takes.
 | Crate | Qt? | `unsafe` |
 | --- | --- | --- |
 | `vuo-core` | no | `#![forbid(unsafe_code)]` |
-| `vuo-shim` | yes | allowed, but all of it is macro-generated; the crate writes no `unsafe` block of its own |
+| `vuo-shim` | yes | macro-generated, plus `malloc_trim` (`memory`) and one `cpp!` block (`translations`: `QTranslator` has no `qmetaobject` binding) |
 | `harbour-vuo` | yes | one `cpp!` block for the SailfishOS entry point |
 
 `vuo-shim` and `harbour-vuo` are deliberately **not** in the workspace's
@@ -129,7 +129,7 @@ right thing rather than failing for a reason unrelated to the change.
 
 ## The words on screen
 
-Every `qsTr()` in `qml/` is translated into 39 languages, so the English is
+Every `qsTrId()` in `qml/` is translated into 39 languages, so the English is
 not only what a reader sees -- it is the source text a translator works from.
 English that leans on a figure, an idiom or a verbless fragment does not
 survive that trip, and the damage is invisible from here. Four that shipped and
@@ -165,8 +165,26 @@ cannot: a consequence that is not obvious (what "Keep read articles" never
 deletes, what loading an unproxied image tells its website) or a thing to do
 (where the CA certificate goes). One that restates its label goes.
 
-Changing a source string orphans its translation in every catalog. `lupdate`
-leaves the new string empty, Qt falls back to English on those phones, and
-nothing fails: `make check` counts messages, not translations (see
-`scripts/check-packaging.sh`). So the cost of getting the English wrong is paid
-39 times, silently. Write it once.
+Changing a source string orphans its translation in every catalog:
+`make translations` leaves it unfinished everywhere, and `make check` fails
+until all 40 catalogs carry it again. Cost of wrong English paid 39 times.
+Write it once.
+
+### Strings and catalogs
+
+Same scheme as Lautta and netvfs:
+
+- Every string `qsTrId("vuo-<page>-<role>")`, `//% "English"` on line above.
+  `lupdate` reads `//%` as source text; comment lint keeps it, nothing else.
+- Id says where string shows and what it is (`-menu-`, `-title`, `-header`,
+  `-placeholder`, `-hint`, `-notice`, `-cover-`): translators read it for
+  length and part of speech. No translator notes: one English word, two
+  meanings → two ids (`vuo-tab-unread`, `vuo-article-state-unread`).
+- `harbour-vuo-en.qm` loads first, reader's catalog over it
+  (`vuo_shim::translations::install`): language Vuo lacks shows English.
+  Without English catalog Qt shows ids.
+- `make translations`: `lupdate -locations none -no-obsolete`, then
+  `lrelease -idbased`, all catalogs. `make translations-check` (in
+  `make check`): catalog or committed `.qm` lags `qml/` → fail.
+  `crates/vuo-shim/tests/translations.rs`: every catalog holds English's ids,
+  all translated; locale picks country before language.

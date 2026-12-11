@@ -100,6 +100,10 @@ fn cover_keys() -> Vec<String> {
 #[test]
 fn the_cover_names_the_mask_for_its_count_and_says_how_sync_is() {
     let mut engine = QmlEngine::new();
+    assert!(
+        vuo_shim::translations::install(&repo_root().join("translations").to_string_lossy()),
+        "English catalogue"
+    );
     engine.add_import_path(QString::from(stubs_dir().to_string_lossy().into_owned()));
     engine.load_data(QByteArray::from(PROBE_QML));
 

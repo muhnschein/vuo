@@ -53,8 +53,10 @@ Dialog {
             spacing: Theme.paddingMedium
 
             DialogHeader {
-                title: qsTr("Your Miniflux server")
-                acceptText: qsTr("Start reading")
+                //% "Your Miniflux server"
+                title: qsTrId("vuo-setup-title")
+                //% "Start reading"
+                acceptText: qsTrId("vuo-setup-accept")
             }
 
             Label {
@@ -64,21 +66,25 @@ Dialog {
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryColor
-                text: qsTr("Your Miniflux server fetches your feeds, and Vuo shows them.")
+                //% "Your Miniflux server fetches your feeds, and Vuo shows them."
+                text: qsTrId("vuo-setup-intro")
             }
 
             TextField {
                 id: serverField
                 width: parent.width
-                label: qsTr("Server address")
-                placeholderText: qsTr("https://miniflux.example.com")
+                //% "Server address"
+                label: qsTrId("vuo-setup-server-label")
+                //% "https://miniflux.example.com"
+                placeholderText: qsTrId("vuo-setup-server-placeholder")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
             }
 
             TextField {
                 id: keyField
                 width: parent.width
-                label: qsTr("API key")
+                //% "API key"
+                label: qsTrId("vuo-setup-key-label")
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
             }
@@ -90,12 +96,14 @@ Dialog {
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryColor
-                text: qsTr("Create a key in Miniflux under Settings → API Keys.")
+                //% "Create a key in Miniflux under Settings → API Keys."
+                text: qsTrId("vuo-setup-key-hint")
             }
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: qsTr("Test connection")
+                //% "Test connection"
+                text: qsTrId("vuo-setup-test-button")
                 enabled: dialog.canAccept
                 onClicked: {
                     testResult.visible = false
@@ -117,8 +125,10 @@ Dialog {
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: ok ? Theme.highlightColor : Theme.errorColor
-                text: ok ? qsTr("Connected as %1").arg(detail)
-                         : qsTr("Test failed: %1").arg(detail)
+                //% "Connected as %1"
+                text: ok ? qsTrId("vuo-setup-test-ok").arg(detail)
+                         //% "Test failed: %1"
+                         : qsTrId("vuo-setup-test-failed").arg(detail)
             }
         }
 

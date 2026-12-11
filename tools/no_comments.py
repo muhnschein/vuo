@@ -21,6 +21,7 @@ EXTENSIONS = {
 SPDX = re.compile(r"^(//|#|/\*|<!--) SPDX-License-Identifier: [\w.+-]+( OR [\w.+-]+)*( \*/| -->)?$")
 SPDX_PREFIX = re.compile(r"^(// SPDX-License-Identifier: [\w.+-]+)\s")
 NOSONAR = "// NOSONAR"
+LUPDATE = re.compile(r"^//% ")
 MAKE_HELP = re.compile(r"^## [\w-]+: \S")
 ZIZMOR = re.compile(r"# zizmor: ignore\[[\w,-]+\]$")
 SAFETY_COMMENT = re.compile(r"(?m)^[ \t]*// SAFETY: [^\n]*\n(?:[ \t]*//(?![/!])[^\n]*\n)*")
@@ -361,6 +362,8 @@ def base_allowed(path, text, start, end):
     if header_line(text, start) and SPDX.match(body):
         return True
     if body == NOSONAR or (path.startswith(".github/") and ZIZMOR.fullmatch(body)):
+        return True
+    if language(path) == "js" and LUPDATE.match(body):
         return True
     return language(path) == "make" and text.startswith("##", start) and MAKE_HELP.match(body) is not None
 

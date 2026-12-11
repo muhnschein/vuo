@@ -96,8 +96,8 @@ else
         n=$(grep -c "<message" "$ts")
         [[ "$n" -eq "$reference" ]] || drifted="$drifted ${ts##*/}($n)"
     done
-    [[ -z "$missing_qm" ]] || bad "no compiled .qm for:$missing_qm -- run lrelease translations/*.ts"
-    [[ -z "$drifted" ]] || bad "these catalogues disagree with English ($reference messages):$drifted -- run lupdate over all of them"
+    [[ -z "$missing_qm" ]] || bad "no compiled .qm for:$missing_qm -- run make translations"
+    [[ -z "$drifted" ]] || bad "these catalogues disagree with English ($reference messages):$drifted -- run make translations"
     if [[ -z "$missing_qm" ]] && [[ -z "$drifted" ]]; then
         note "$(ls translations/*.ts | wc -l | tr -d ' ') translations, all compiled and all carrying $reference messages"
     fi

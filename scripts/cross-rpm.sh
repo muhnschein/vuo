@@ -21,9 +21,9 @@ if [[ -x "$SR_TR/usr/lib64/qt5/bin/lrelease" ]] && ls translations/*.ts >/dev/nu
     echo "== compiling translations =="
     qemu-aarch64-static -L "$SR_TR" \
         -E LD_LIBRARY_PATH="$SR_TR/usr/lib64:$SR_TR/lib64" \
-        "$SR_TR/usr/lib64/qt5/bin/lrelease" translations/*.ts
+        "$SR_TR/usr/lib64/qt5/bin/lrelease" -idbased translations/*.ts
 else
-    echo "warning: no lrelease or no .ts files; the package will be English only" >&2
+    echo "warning: no lrelease or no .ts files; the package ships the committed .qm" >&2
 fi
 
 cp "$BIN" harbour-vuo.desktop LICENSE "$TOP/SOURCES/"

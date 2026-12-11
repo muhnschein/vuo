@@ -47,7 +47,7 @@ jobs:
       - name: Install Qt and packaging tools
         run: >-
           scripts/apt-install.sh --no-install-recommends
-          qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools
+          qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools qttools5-dev-tools
           qml-module-qtquick2 desktop-file-utils
 
       - run: rustc --version && cargo --version
