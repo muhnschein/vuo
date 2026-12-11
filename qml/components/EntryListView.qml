@@ -156,6 +156,8 @@ SilicaListView {
         sourceComponent: SilicaFlickable {
             id: heading
 
+            readonly property bool wide: listView.hostPage ? listView.hostPage.isLandscape : false
+
             width: parent ? parent.width : 0
             height: filters.y + filters.height
             contentWidth: width
@@ -164,7 +166,10 @@ SilicaListView {
             PageHeader {
                 id: pageTitle
 
+                objectName: "searchTitle"
                 width: heading.width
+                visible: !heading.wide
+                height: heading.wide ? 0 : implicitHeight
                 title: listView.scopeLabel
                 description: listView.entryModel && listView.entryModel.count > 0
                              //% "%n article(s)"
@@ -177,7 +182,7 @@ SilicaListView {
                 objectName: "searchField"
 
                 y: pageTitle.height
-                width: heading.width
+                width: heading.wide ? heading.width - pillStrip.width : heading.width
                 //% "Search articles"
                 placeholderText: qsTrId("vuo-search-placeholder")
                 inputMethodHints: Qt.ImhNoPredictiveText
@@ -236,32 +241,41 @@ SilicaListView {
                     }
                 }
 
-                y: searchField.y + searchField.height
+                readonly property real stripRoom: heading.wide ? heading.width * 0.68 : heading.width
+
+                y: heading.wide ? searchField.y : searchField.y + searchField.height
                 width: heading.width
-                height: pillStrip.height + feedMenu.height + dateMenu.height
+                height: (heading.wide ? searchField.height : pillStrip.height)
+                        + feedMenu.height + dateMenu.height
 
                 Flickable {
                     id: pillStrip
 
                     objectName: "filterPills"
-                    width: parent.width
+                    x: heading.wide ? heading.width - pillStrip.width : 0
+                    y: heading.wide ? (searchField.height - pills.height) / 2 : 0
+                    width: heading.wide ? Math.min(pillStrip.contentWidth, filters.stripRoom)
+                                        : filters.stripRoom
                     height: pills.height + Theme.paddingMedium
-                    contentWidth: pills.width + 2 * Theme.horizontalPageMargin
+                    contentWidth: pills.x + pills.width + Theme.horizontalPageMargin
                     flickableDirection: Flickable.HorizontalFlick
+                    onContentWidthChanged: pillStrip.contentX = Math.max(
+                                               0, Math.min(pillStrip.contentX,
+                                                           pillStrip.contentWidth - pillStrip.width))
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
 
                     Row {
                         id: pills
 
-                        x: Theme.horizontalPageMargin
+                        x: heading.wide ? Theme.paddingMedium : Theme.horizontalPageMargin
                         spacing: Theme.paddingMedium
 
                         FilterPill {
                             objectName: "feedPill"
                             maxLabelWidth: Math.max(
                                                Theme.itemSizeSmall,
-                                               pillStrip.width - 2 * Theme.horizontalPageMargin
+                                               filters.stripRoom - 2 * Theme.horizontalPageMargin
                                                - unreadPill.width - favouritePill.width
                                                - datePill.width - 3 * pills.spacing
                                                - 2 * Theme.paddingLarge)
@@ -272,6 +286,7 @@ SilicaListView {
                             open: feedMenu.active
                             onClicked: filters.toggle(feedMenu)
                             onPressAndHold: filters.show(feedMenu)
+                            onTextChanged: pillStrip.contentX = 0
                         }
                         FilterPill {
                             id: unreadPill
