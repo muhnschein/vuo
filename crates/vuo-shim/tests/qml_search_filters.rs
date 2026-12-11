@@ -10,6 +10,7 @@ use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};
 
 const PROBE_QML: &str = r#"
     import QtQuick 2.0
+    import Sailfish.Silica 1.0
     Item {
         ListModel {
             id: fake
@@ -42,6 +43,7 @@ const PROBE_QML: &str = r#"
         Item {
             id: host
             property int status: 0
+            property bool isPortrait: true
         }
         Loader { id: loader }
         Timer {
@@ -116,12 +118,19 @@ const PROBE_QML: &str = r#"
         function drop(windowHeight, ownHeight, headerBottom) {
             return '' + loader.item.placeholderDrop(windowHeight, ownHeight, headerBottom)
         }
-        function placeholderClearsHeader(pageHeight) {
-            host.height = pageHeight
+        function placeholderClearsHeader(portrait, shrunkPageHeight) {
+            var was = [Screen.height, Screen.width]
+            Screen.height = 30
+            Screen.width = 60
+            host.isPortrait = portrait
+            host.height = shrunkPageHeight
             var holder = findAll(loader.item, 'placeholder', [])[0]
-            var want = loader.item.headerItem.height + 16 - (pageHeight / 3 - holder.height / 2)
-            return want > 0 && holder.verticalOffset === want
-                    ? 'clear' : 'offset ' + holder.verticalOffset + ', want ' + want
+            var want = loader.item.headerItem.height + 16
+                    - ((portrait ? 30 : 60) / 3 - holder.height / 2)
+            var got = holder.verticalOffset
+            Screen.height = was[0]
+            Screen.width = was[1]
+            return want > 0 && got === want ? 'clear' : 'offset ' + got + ', want ' + want
         }
         function unload() {
             gone = false
@@ -220,7 +229,12 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
     );
     assert_eq!(call!(engine, "drop", 1080, 140, 444), "170");
     assert_eq!(call!(engine, "drop", 2280, 140, 444), "0");
-    assert_eq!(call!(engine, "placeholderClearsHeader", 30), "clear");
+    assert_eq!(
+        call!(engine, "placeholderClearsHeader", true, 3),
+        "clear",
+        "a page the keyboard has shrunk leaves the text where it was"
+    );
+    assert_eq!(call!(engine, "placeholderClearsHeader", false, 3), "clear");
     assert_eq!(
         call!(engine, "marked", QString::from("dateChoice")),
         "x----"

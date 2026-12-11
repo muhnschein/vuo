@@ -526,7 +526,7 @@ SilicaListView {
     ViewPlaceholder {
         objectName: "placeholder"
         verticalOffset: listView.placeholderDrop(
-                            listView.hostPage ? listView.hostPage.height : listView.height,
+                            !listView.hostPage || listView.hostPage.isPortrait ? Screen.height : Screen.width,
                             height,
                             listView.headerItem ? listView.headerItem.height : 0)
         enabled: listView.entryModel
