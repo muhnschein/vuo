@@ -525,6 +525,10 @@ SilicaListView {
 
     ViewPlaceholder {
         objectName: "placeholder"
+        verticalOffset: listView.placeholderDrop(
+                            listView.hostPage ? listView.hostPage.height : listView.height,
+                            height,
+                            listView.headerItem ? listView.headerItem.height : 0)
         enabled: listView.entryModel
                  ? (listView.entryModel.ready
                     && listView.entryModel.count === 0
@@ -550,6 +554,11 @@ SilicaListView {
     section.delegate: SectionHeader {
         objectName: "sectionHeader"
         text: listView.sectionTitle(section)
+    }
+
+    function placeholderDrop(windowHeight, ownHeight, headerBottom) {
+        return Math.max(0, headerBottom + Theme.paddingLarge
+                        - (windowHeight / 3 - ownHeight / 2))
     }
 
     function groupTotal(kind) {

@@ -113,6 +113,16 @@ const PROBE_QML: &str = r#"
             return total <= 540 ? 'fits' : 'too wide: ' + total
         }
         function hint() { return findAll(loader.item, 'placeholder', [])[0].hintText }
+        function drop(windowHeight, ownHeight, headerBottom) {
+            return '' + loader.item.placeholderDrop(windowHeight, ownHeight, headerBottom)
+        }
+        function placeholderClearsHeader(pageHeight) {
+            host.height = pageHeight
+            var holder = findAll(loader.item, 'placeholder', [])[0]
+            var want = loader.item.headerItem.height + 16 - (pageHeight / 3 - holder.height / 2)
+            return want > 0 && holder.verticalOffset === want
+                    ? 'clear' : 'offset ' + holder.verticalOffset + ', want ' + want
+        }
         function unload() {
             gone = false
             Qt.createQmlObject('import QtQuick 2.0; QtObject { '
@@ -208,6 +218,9 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         call!(engine, "typed", QString::from("harbour")),
         "Remove a filter to search more articles."
     );
+    assert_eq!(call!(engine, "drop", 1080, 140, 444), "170");
+    assert_eq!(call!(engine, "drop", 2280, 140, 444), "0");
+    assert_eq!(call!(engine, "placeholderClearsHeader", 30), "clear");
     assert_eq!(
         call!(engine, "marked", QString::from("dateChoice")),
         "x----"

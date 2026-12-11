@@ -278,13 +278,13 @@
     </message>
     <message>
         <location filename="../qml/components/EntryListView.qml" line="441"/>
-        <location filename="../qml/components/EntryListView.qml" line="865"/>
+        <location filename="../qml/components/EntryListView.qml" line="874"/>
         <source>Mark as unread</source>
         <translation>Позначити непрочитаною</translation>
     </message>
     <message>
         <location filename="../qml/components/EntryListView.qml" line="446"/>
-        <location filename="../qml/components/EntryListView.qml" line="865"/>
+        <location filename="../qml/components/EntryListView.qml" line="874"/>
         <source>Mark as read</source>
         <translation>Позначити прочитаною</translation>
     </message>
@@ -334,44 +334,44 @@
         <translation>Оновити</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="537"/>
+        <location filename="../qml/components/EntryListView.qml" line="541"/>
         <source>No articles found</source>
         <translation>Статей не знайдено</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="538"/>
+        <location filename="../qml/components/EntryListView.qml" line="542"/>
         <source>No favourites</source>
         <translation>Немає обраного</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="539"/>
+        <location filename="../qml/components/EntryListView.qml" line="543"/>
         <source>Nothing to read</source>
         <translation>Немає чого читати</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="542"/>
+        <location filename="../qml/components/EntryListView.qml" line="546"/>
         <source>Remove a filter to search more articles.</source>
         <translation>Приберіть фільтр, щоб шукати в більшій кількості статей.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="543"/>
+        <location filename="../qml/components/EntryListView.qml" line="547"/>
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>Vuo шукає в заголовку й тексті кожної статті на цьому пристрої, а також у назвах ваших стрічок.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="605"/>
+        <location filename="../qml/components/EntryListView.qml" line="614"/>
         <source>Feeds (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
         <translation>Стрічки (%1 з %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="613"/>
+        <location filename="../qml/components/EntryListView.qml" line="622"/>
         <source>Feeds (%1)</source>
         <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
         <translation>Стрічки (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="545"/>
+        <location filename="../qml/components/EntryListView.qml" line="549"/>
         <source>Articles you add to favourites appear here</source>
         <translation>Статті, які ви додасте до обраного, з&apos;являться тут</translation>
     </message>
@@ -401,12 +401,12 @@
         <translation>Цей рік</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="546"/>
+        <location filename="../qml/components/EntryListView.qml" line="550"/>
         <source>Pull down to refresh</source>
         <translation>Потягніть униз, щоб оновити</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="594"/>
+        <location filename="../qml/components/EntryListView.qml" line="603"/>
         <source>Load %n more</source>
         <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
@@ -416,37 +416,37 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="602"/>
+        <location filename="../qml/components/EntryListView.qml" line="611"/>
         <source>In titles (%1 of %2)</source>
         <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>У заголовках (%1 з %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="607"/>
+        <location filename="../qml/components/EntryListView.qml" line="616"/>
         <source>In article text (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>У тексті статей (%1 з %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="610"/>
+        <location filename="../qml/components/EntryListView.qml" line="619"/>
         <source>In titles (%1)</source>
         <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>У заголовках (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="615"/>
+        <location filename="../qml/components/EntryListView.qml" line="624"/>
         <source>In article text (%1)</source>
         <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>У тексті статей (%1)</translation>
     </message>
     <message>
         <location filename="../qml/components/EntryListView.qml" line="333"/>
-        <location filename="../qml/components/EntryListView.qml" line="625"/>
+        <location filename="../qml/components/EntryListView.qml" line="634"/>
         <source>Feed</source>
         <translation>Стрічка</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="745"/>
+        <location filename="../qml/components/EntryListView.qml" line="754"/>
         <source>%n min read</source>
         <translation>
             <numerusform>%n хв читання</numerusform>
@@ -455,7 +455,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="746"/>
+        <location filename="../qml/components/EntryListView.qml" line="755"/>
         <source>%n min</source>
         <translation>
             <numerusform>%n хв</numerusform>
@@ -464,22 +464,22 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="869"/>
+        <location filename="../qml/components/EntryListView.qml" line="878"/>
         <source>Remove favourite</source>
         <translation>Прибрати з обраного</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="869"/>
+        <location filename="../qml/components/EntryListView.qml" line="878"/>
         <source>Add favourite</source>
         <translation>Додати до обраного</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="873"/>
+        <location filename="../qml/components/EntryListView.qml" line="882"/>
         <source>Open in browser</source>
         <translation>Відкрити у браузері</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="591"/>
+        <location filename="../qml/components/EntryListView.qml" line="600"/>
         <source>Load all results</source>
         <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
         <translation>Завантажити всі</translation>
