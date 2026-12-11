@@ -151,6 +151,8 @@ SilicaListView {
         sourceComponent: SilicaFlickable {
             id: heading
 
+            readonly property bool wide: listView.hostPage ? listView.hostPage.isLandscape : false
+
             width: parent ? parent.width : 0
             height: filters.y + filters.height
             contentWidth: width
@@ -159,7 +161,10 @@ SilicaListView {
             PageHeader {
                 id: pageTitle
 
+                objectName: "searchTitle"
                 width: heading.width
+                visible: !heading.wide
+                height: heading.wide ? 0 : implicitHeight
                 title: listView.scopeLabel
                 description: listView.entryModel && listView.entryModel.count > 0
                              ? qsTr("%n article(s)", "", listView.entryModel.count)
@@ -171,7 +176,7 @@ SilicaListView {
                 objectName: "searchField"
 
                 y: pageTitle.height
-                width: heading.width
+                width: heading.wide ? heading.width - pillStrip.width : heading.width
                 placeholderText: qsTr("Search articles")
                 inputMethodHints: Qt.ImhNoPredictiveText
                 onTextChanged: listView.searchText = searchField.text
@@ -229,15 +234,21 @@ SilicaListView {
                     }
                 }
 
-                y: searchField.y + searchField.height
+                readonly property real stripRoom: heading.wide ? heading.width * 0.6 : heading.width
+
+                y: heading.wide ? searchField.y : searchField.y + searchField.height
                 width: heading.width
-                height: pillStrip.height + feedMenu.height + dateMenu.height
+                height: (heading.wide ? searchField.height : pillStrip.height)
+                        + feedMenu.height + dateMenu.height
 
                 Flickable {
                     id: pillStrip
 
                     objectName: "filterPills"
-                    width: parent.width
+                    x: heading.wide ? heading.width - pillStrip.width : 0
+                    y: heading.wide ? (searchField.height - pills.height) / 2 : 0
+                    width: heading.wide ? Math.min(pillStrip.contentWidth, filters.stripRoom)
+                                        : filters.stripRoom
                     height: pills.height + Theme.paddingMedium
                     contentWidth: pills.width + 2 * Theme.horizontalPageMargin
                     flickableDirection: Flickable.HorizontalFlick
@@ -254,7 +265,7 @@ SilicaListView {
                             objectName: "feedPill"
                             maxLabelWidth: Math.max(
                                                Theme.itemSizeSmall,
-                                               pillStrip.width - 2 * Theme.horizontalPageMargin
+                                               filters.stripRoom - 2 * Theme.horizontalPageMargin
                                                - unreadPill.width - favouritePill.width
                                                - datePill.width - 3 * pills.spacing
                                                - 2 * Theme.paddingLarge)

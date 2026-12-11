@@ -44,6 +44,7 @@ const PROBE_QML: &str = r#"
             id: host
             property int status: 0
             property bool isPortrait: true
+            property bool isLandscape: false
         }
         Item {
             id: headingSlot
@@ -182,6 +183,30 @@ const PROBE_QML: &str = r#"
                     && findAll(loader.item.contentItem, 'listTitle', [])[0].visible
                     ? 'clear' : 'offset ' + got + ', want ' + want + ', header ' + header
         }
+        function headingLayout(landscape, feedName) {
+            host.isLandscape = landscape
+            host.isPortrait = !landscape
+            loader.item.searchInFeed(feedName.length > 0 ? 9 : 0, feedName)
+            var field = findAll(loader.item, 'searchField', [])[0]
+            var strip = findAll(loader.item, 'filterPills', [])[0]
+            var title = findAll(loader.item, 'searchTitle', [])[0]
+            var heading = loader.item.searchHeading
+            var rows = strip.parent.y === field.y ? 'one row'
+                     : strip.parent.y === field.y + field.height ? 'two rows' : 'apart'
+            var side = field.width + strip.width === 540 && strip.x === field.width ? 'beside'
+                     : field.width === 540 && strip.width === 540 && strip.x === 0 ? 'below'
+                     : 'off ' + field.width + ',' + strip.x + ',' + strip.width
+            var tall = heading.height === field.y + field.height ? 'field high'
+                     : heading.height === field.y + field.height + strip.height ? 'field and pills high'
+                     : 'height ' + heading.height
+            var fits = strip.contentWidth <= 324 ? 'fits' : strip.width === 324 ? 'scrolls' : 'wide'
+            var shown = title.visible
+            var titleRoom = title.height === (landscape ? 0 : 80) && field.y === title.height
+            host.isLandscape = false
+            host.isPortrait = true
+            return [shown, titleRoom, rows, side, tall,
+                    landscape ? fits : '-', field.height > 0 && strip.height > 0].join('|')
+        }
         function hold(name) {
             findAll(findAll(loader.item, name, [])[0], 'pillTouch', [])[0].pressAndHold(null)
             return menus()
@@ -309,6 +334,31 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         call!(engine, "pageLayout", page_url),
         "1|true|true|true|true",
         "the page holds the heading above a list that starts below it"
+    );
+    assert_eq!(
+        call!(engine, "headingLayout", false, QString::from("")),
+        "true|true|two rows|below|field and pills high|-|true",
+        "portrait: title, then the field, then the pills"
+    );
+    assert_eq!(
+        call!(engine, "headingLayout", true, QString::from("")),
+        "false|true|one row|beside|field high|scrolls|true",
+        "landscape: no title, the pills beside the field"
+    );
+    assert_eq!(
+        call!(
+            engine,
+            "headingLayout",
+            true,
+            QString::from("A feed with a very long name that would not fit the row at all")
+        ),
+        "false|true|one row|beside|field high|scrolls|true",
+        "landscape: however long the feed name, the field keeps its share"
+    );
+    assert_eq!(
+        call!(engine, "headingLayout", false, QString::from("")),
+        "true|true|two rows|below|field and pills high|-|true",
+        "and back"
     );
     assert_eq!(call!(engine, "menus"), "false|false");
     assert_eq!(

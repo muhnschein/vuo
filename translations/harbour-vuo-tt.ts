@@ -216,157 +216,157 @@
 <context>
     <name>EntryListView</name>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="429"/>
+        <location filename="../qml/components/EntryListView.qml" line="440"/>
         <source>%n selected</source>
         <translation>
             <numerusform>%n сайланды</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="165"/>
-        <location filename="../qml/components/EntryListView.qml" line="431"/>
+        <location filename="../qml/components/EntryListView.qml" line="170"/>
+        <location filename="../qml/components/EntryListView.qml" line="442"/>
         <source>%n article(s)</source>
         <translation>
             <numerusform>%n мәкалә</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="175"/>
+        <location filename="../qml/components/EntryListView.qml" line="180"/>
         <source>Search articles</source>
         <extracomment>Placeholder in the empty search field.</extracomment>
         <translation>Мәкаләләр эзлә</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="272"/>
+        <location filename="../qml/components/EntryListView.qml" line="283"/>
         <source>Unread</source>
         <translation>Укылмаган</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="280"/>
+        <location filename="../qml/components/EntryListView.qml" line="291"/>
         <source>Favourite</source>
         <translation>Сайланма</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="289"/>
+        <location filename="../qml/components/EntryListView.qml" line="300"/>
         <source>Date</source>
         <translation>Дата</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="307"/>
+        <location filename="../qml/components/EntryListView.qml" line="318"/>
         <source>All feeds</source>
         <translation>Барлык тасмалар</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="322"/>
+        <location filename="../qml/components/EntryListView.qml" line="333"/>
         <source>Choose a feed…</source>
         <translation>Тасма сайлау…</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="468"/>
+        <location filename="../qml/components/EntryListView.qml" line="479"/>
         <source>Select all</source>
         <translation>Барысын сайлау</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="469"/>
+        <location filename="../qml/components/EntryListView.qml" line="480"/>
         <source>Deselect all</source>
         <translation>Сайлауны алу</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="474"/>
-        <location filename="../qml/components/EntryListView.qml" line="908"/>
+        <location filename="../qml/components/EntryListView.qml" line="485"/>
+        <location filename="../qml/components/EntryListView.qml" line="919"/>
         <source>Mark as unread</source>
         <translation>Укылмаган дип билгеләү</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="479"/>
-        <location filename="../qml/components/EntryListView.qml" line="908"/>
+        <location filename="../qml/components/EntryListView.qml" line="490"/>
+        <location filename="../qml/components/EntryListView.qml" line="919"/>
         <source>Mark as read</source>
         <translation>Укылган дип билгеләү</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="485"/>
+        <location filename="../qml/components/EntryListView.qml" line="496"/>
         <source>Settings</source>
         <translation>Көйләүләр</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="490"/>
+        <location filename="../qml/components/EntryListView.qml" line="501"/>
         <source>Feeds</source>
         <translation>Тасмалар</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="499"/>
-        <location filename="../qml/components/EntryListView.qml" line="506"/>
+        <location filename="../qml/components/EntryListView.qml" line="510"/>
+        <location filename="../qml/components/EntryListView.qml" line="517"/>
         <source>Select articles</source>
         <translation>Мәкаләләрне сайлау</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="511"/>
+        <location filename="../qml/components/EntryListView.qml" line="522"/>
         <source>Mark all as read</source>
         <translation>Барысын укылган дип билгеләү</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="518"/>
+        <location filename="../qml/components/EntryListView.qml" line="529"/>
         <source>Marking all as read</source>
         <translation>Барысы укылган дип билгеләнә</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="527"/>
+        <location filename="../qml/components/EntryListView.qml" line="538"/>
         <source>Search</source>
         <comment>menu item</comment>
         <extracomment>Pulley menu item. A verb: it opens the search page.</extracomment>
         <translation>Эзлә</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="535"/>
+        <location filename="../qml/components/EntryListView.qml" line="546"/>
         <source>Search</source>
         <comment>page title</comment>
         <extracomment>The search page&apos;s title. A noun.</extracomment>
         <translation>Эзләү</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="543"/>
+        <location filename="../qml/components/EntryListView.qml" line="554"/>
         <source>Refresh</source>
         <translation>Яңарту</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="575"/>
+        <location filename="../qml/components/EntryListView.qml" line="586"/>
         <source>No articles found</source>
         <translation>Мәкаләләр табылмады</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="576"/>
+        <location filename="../qml/components/EntryListView.qml" line="587"/>
         <source>No favourites</source>
         <translation>Сайланма юк</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="577"/>
+        <location filename="../qml/components/EntryListView.qml" line="588"/>
         <source>Nothing to read</source>
         <translation>Укыр әйбер юк</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="580"/>
+        <location filename="../qml/components/EntryListView.qml" line="591"/>
         <source>Remove a filter to search more articles.</source>
         <translation>Күбрәк мәкаләләрдә эзләү өчен фильтрны алып ташлагыз.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="581"/>
+        <location filename="../qml/components/EntryListView.qml" line="592"/>
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>Vuo бу җайдагы һәр мәкаләнең исемендә һәм текстында, шулай ук тасмаларыгыз исемнәрендә эзли.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="648"/>
+        <location filename="../qml/components/EntryListView.qml" line="659"/>
         <source>Feeds (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
         <translation>Тасмалар (%1 / %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="656"/>
+        <location filename="../qml/components/EntryListView.qml" line="667"/>
         <source>Feeds (%1)</source>
         <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
         <translation>Тасмалар (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="583"/>
+        <location filename="../qml/components/EntryListView.qml" line="594"/>
         <source>Articles you add to favourites appear here</source>
         <translation>Сайланмага өстәлгән мәкаләләр монда күренә</translation>
     </message>
@@ -396,12 +396,12 @@
         <translation>Быел</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="584"/>
+        <location filename="../qml/components/EntryListView.qml" line="595"/>
         <source>Pull down to refresh</source>
         <translation>Яңарту өчен аска тартыгыз</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="637"/>
+        <location filename="../qml/components/EntryListView.qml" line="648"/>
         <source>Load %n more</source>
         <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
@@ -409,66 +409,66 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="645"/>
+        <location filename="../qml/components/EntryListView.qml" line="656"/>
         <source>In titles (%1 of %2)</source>
         <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>Исемнәрдә (%1 / %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="650"/>
+        <location filename="../qml/components/EntryListView.qml" line="661"/>
         <source>In article text (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>Мәкалә текстында (%1 / %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="653"/>
+        <location filename="../qml/components/EntryListView.qml" line="664"/>
         <source>In titles (%1)</source>
         <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>Исемнәрдә (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="658"/>
+        <location filename="../qml/components/EntryListView.qml" line="669"/>
         <source>In article text (%1)</source>
         <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>Мәкалә текстында (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="262"/>
-        <location filename="../qml/components/EntryListView.qml" line="668"/>
+        <location filename="../qml/components/EntryListView.qml" line="273"/>
+        <location filename="../qml/components/EntryListView.qml" line="679"/>
         <source>Feed</source>
         <translation>Тасма</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="788"/>
+        <location filename="../qml/components/EntryListView.qml" line="799"/>
         <source>%n min read</source>
         <translation>
             <numerusform>%n мин уку</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="789"/>
+        <location filename="../qml/components/EntryListView.qml" line="800"/>
         <source>%n min</source>
         <translation>
             <numerusform>%n мин</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="912"/>
+        <location filename="../qml/components/EntryListView.qml" line="923"/>
         <source>Remove favourite</source>
         <translation>Сайланмадан алу</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="912"/>
+        <location filename="../qml/components/EntryListView.qml" line="923"/>
         <source>Add favourite</source>
         <translation>Сайланмага өстәү</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="916"/>
+        <location filename="../qml/components/EntryListView.qml" line="927"/>
         <source>Open in browser</source>
         <translation>Браузерда ачу</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="634"/>
+        <location filename="../qml/components/EntryListView.qml" line="645"/>
         <source>Load all results</source>
         <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
         <translation>Барысын йөкләү</translation>

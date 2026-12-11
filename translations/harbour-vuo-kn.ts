@@ -217,7 +217,7 @@
 <context>
     <name>EntryListView</name>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="429"/>
+        <location filename="../qml/components/EntryListView.qml" line="440"/>
         <source>%n selected</source>
         <translation>
             <numerusform>%n ಆಯ್ಕೆಯಾಗಿದೆ</numerusform>
@@ -225,8 +225,8 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="165"/>
-        <location filename="../qml/components/EntryListView.qml" line="431"/>
+        <location filename="../qml/components/EntryListView.qml" line="170"/>
+        <location filename="../qml/components/EntryListView.qml" line="442"/>
         <source>%n article(s)</source>
         <translation>
             <numerusform>%n ಲೇಖನ</numerusform>
@@ -234,142 +234,142 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="175"/>
+        <location filename="../qml/components/EntryListView.qml" line="180"/>
         <source>Search articles</source>
         <extracomment>Placeholder in the empty search field.</extracomment>
         <translation>ಲೇಖನಗಳನ್ನು ಹುಡುಕಿ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="272"/>
+        <location filename="../qml/components/EntryListView.qml" line="283"/>
         <source>Unread</source>
         <translation>ಓದದವು</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="280"/>
+        <location filename="../qml/components/EntryListView.qml" line="291"/>
         <source>Favourite</source>
         <translation>ಮೆಚ್ಚಿನದು</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="289"/>
+        <location filename="../qml/components/EntryListView.qml" line="300"/>
         <source>Date</source>
         <translation>ದಿನಾಂಕ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="307"/>
+        <location filename="../qml/components/EntryListView.qml" line="318"/>
         <source>All feeds</source>
         <translation>ಎಲ್ಲಾ ಫೀಡ್‌ಗಳು</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="322"/>
+        <location filename="../qml/components/EntryListView.qml" line="333"/>
         <source>Choose a feed…</source>
         <translation>ಫೀಡ್ ಆಯ್ಕೆಮಾಡಿ…</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="468"/>
+        <location filename="../qml/components/EntryListView.qml" line="479"/>
         <source>Select all</source>
         <translation>ಎಲ್ಲವನ್ನೂ ಆಯ್ಕೆಮಾಡಿ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="469"/>
+        <location filename="../qml/components/EntryListView.qml" line="480"/>
         <source>Deselect all</source>
         <translation>ಆಯ್ಕೆ ತೆಗೆ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="474"/>
-        <location filename="../qml/components/EntryListView.qml" line="908"/>
+        <location filename="../qml/components/EntryListView.qml" line="485"/>
+        <location filename="../qml/components/EntryListView.qml" line="919"/>
         <source>Mark as unread</source>
         <translation>ಓದದ್ದೆಂದು ಗುರುತಿಸಿ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="479"/>
-        <location filename="../qml/components/EntryListView.qml" line="908"/>
+        <location filename="../qml/components/EntryListView.qml" line="490"/>
+        <location filename="../qml/components/EntryListView.qml" line="919"/>
         <source>Mark as read</source>
         <translation>ಓದಿದ್ದೆಂದು ಗುರುತಿಸಿ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="485"/>
+        <location filename="../qml/components/EntryListView.qml" line="496"/>
         <source>Settings</source>
         <translation>ಸೆಟ್ಟಿಂಗ್‌ಗಳು</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="490"/>
+        <location filename="../qml/components/EntryListView.qml" line="501"/>
         <source>Feeds</source>
         <translation>ಫೀಡ್‌ಗಳು</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="499"/>
-        <location filename="../qml/components/EntryListView.qml" line="506"/>
+        <location filename="../qml/components/EntryListView.qml" line="510"/>
+        <location filename="../qml/components/EntryListView.qml" line="517"/>
         <source>Select articles</source>
         <translation>ಲೇಖನಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="511"/>
+        <location filename="../qml/components/EntryListView.qml" line="522"/>
         <source>Mark all as read</source>
         <translation>ಎಲ್ಲವನ್ನೂ ಓದಿದ್ದೆಂದು ಗುರುತಿಸಿ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="518"/>
+        <location filename="../qml/components/EntryListView.qml" line="529"/>
         <source>Marking all as read</source>
         <translation>ಎಲ್ಲವನ್ನೂ ಓದಿದ್ದೆಂದು ಗುರುತಿಸಲಾಗುತ್ತಿದೆ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="527"/>
+        <location filename="../qml/components/EntryListView.qml" line="538"/>
         <source>Search</source>
         <comment>menu item</comment>
         <extracomment>Pulley menu item. A verb: it opens the search page.</extracomment>
         <translation>ಹುಡುಕಿ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="535"/>
+        <location filename="../qml/components/EntryListView.qml" line="546"/>
         <source>Search</source>
         <comment>page title</comment>
         <extracomment>The search page&apos;s title. A noun.</extracomment>
         <translation>ಹುಡುಕಾಟ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="543"/>
+        <location filename="../qml/components/EntryListView.qml" line="554"/>
         <source>Refresh</source>
         <translation>ರಿಫ್ರೆಶ್</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="575"/>
+        <location filename="../qml/components/EntryListView.qml" line="586"/>
         <source>No articles found</source>
         <translation>ಯಾವುದೇ ಲೇಖನ ಕಂಡುಬಂದಿಲ್ಲ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="576"/>
+        <location filename="../qml/components/EntryListView.qml" line="587"/>
         <source>No favourites</source>
         <translation>ಮೆಚ್ಚಿನವು ಇಲ್ಲ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="577"/>
+        <location filename="../qml/components/EntryListView.qml" line="588"/>
         <source>Nothing to read</source>
         <translation>ಓದಲು ಏನೂ ಇಲ್ಲ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="580"/>
+        <location filename="../qml/components/EntryListView.qml" line="591"/>
         <source>Remove a filter to search more articles.</source>
         <translation>ಹೆಚ್ಚಿನ ಲೇಖನಗಳಲ್ಲಿ ಹುಡುಕಲು ಒಂದು ಫಿಲ್ಟರ್ ತೆಗೆದುಹಾಕಿ.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="581"/>
+        <location filename="../qml/components/EntryListView.qml" line="592"/>
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>Vuo ಈ ಸಾಧನದಲ್ಲಿನ ಪ್ರತಿ ಲೇಖನದ ಶೀರ್ಷಿಕೆ ಮತ್ತು ಪಠ್ಯದಲ್ಲಿ ಹಾಗೂ ನಿಮ್ಮ ಫೀಡ್‌ಗಳ ಹೆಸರುಗಳಲ್ಲಿ ಹುಡುಕುತ್ತದೆ.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="648"/>
+        <location filename="../qml/components/EntryListView.qml" line="659"/>
         <source>Feeds (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
         <translation>ಫೀಡ್‌ಗಳು (%2 ರಲ್ಲಿ %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="656"/>
+        <location filename="../qml/components/EntryListView.qml" line="667"/>
         <source>Feeds (%1)</source>
         <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
         <translation>ಫೀಡ್‌ಗಳು (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="583"/>
+        <location filename="../qml/components/EntryListView.qml" line="594"/>
         <source>Articles you add to favourites appear here</source>
         <translation>ಮೆಚ್ಚಿನವುಗಳಿಗೆ ಸೇರಿಸಿದ ಲೇಖನಗಳು ಇಲ್ಲಿ ಕಾಣಿಸುತ್ತವೆ</translation>
     </message>
@@ -399,12 +399,12 @@
         <translation>ಈ ವರ್ಷ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="584"/>
+        <location filename="../qml/components/EntryListView.qml" line="595"/>
         <source>Pull down to refresh</source>
         <translation>ರಿಫ್ರೆಶ್ ಮಾಡಲು ಕೆಳಗೆ ಎಳೆಯಿರಿ</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="637"/>
+        <location filename="../qml/components/EntryListView.qml" line="648"/>
         <source>Load %n more</source>
         <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
@@ -413,37 +413,37 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="645"/>
+        <location filename="../qml/components/EntryListView.qml" line="656"/>
         <source>In titles (%1 of %2)</source>
         <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>ಶೀರ್ಷಿಕೆಗಳಲ್ಲಿ (%2 ರಲ್ಲಿ %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="650"/>
+        <location filename="../qml/components/EntryListView.qml" line="661"/>
         <source>In article text (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>ಲೇಖನದ ಪಠ್ಯದಲ್ಲಿ (%2 ರಲ್ಲಿ %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="653"/>
+        <location filename="../qml/components/EntryListView.qml" line="664"/>
         <source>In titles (%1)</source>
         <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>ಶೀರ್ಷಿಕೆಗಳಲ್ಲಿ (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="658"/>
+        <location filename="../qml/components/EntryListView.qml" line="669"/>
         <source>In article text (%1)</source>
         <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>ಲೇಖನದ ಪಠ್ಯದಲ್ಲಿ (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="262"/>
-        <location filename="../qml/components/EntryListView.qml" line="668"/>
+        <location filename="../qml/components/EntryListView.qml" line="273"/>
+        <location filename="../qml/components/EntryListView.qml" line="679"/>
         <source>Feed</source>
         <translation>ಫೀಡ್</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="788"/>
+        <location filename="../qml/components/EntryListView.qml" line="799"/>
         <source>%n min read</source>
         <translation>
             <numerusform>%n ನಿಮಿಷ ಓದು</numerusform>
@@ -451,7 +451,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="789"/>
+        <location filename="../qml/components/EntryListView.qml" line="800"/>
         <source>%n min</source>
         <translation>
             <numerusform>%n ನಿಮಿಷ</numerusform>
@@ -459,22 +459,22 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="912"/>
+        <location filename="../qml/components/EntryListView.qml" line="923"/>
         <source>Remove favourite</source>
         <translation>ಮೆಚ್ಚಿನವುಗಳಿಂದ ತೆಗೆ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="912"/>
+        <location filename="../qml/components/EntryListView.qml" line="923"/>
         <source>Add favourite</source>
         <translation>ಮೆಚ್ಚಿನವುಗಳಿಗೆ ಸೇರಿಸಿ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="916"/>
+        <location filename="../qml/components/EntryListView.qml" line="927"/>
         <source>Open in browser</source>
         <translation>ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತೆರೆ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="634"/>
+        <location filename="../qml/components/EntryListView.qml" line="645"/>
         <source>Load all results</source>
         <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
         <translation>ಎಲ್ಲವನ್ನೂ ಲೋಡ್ ಮಾಡಿ</translation>

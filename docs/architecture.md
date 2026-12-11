@@ -101,6 +101,9 @@ result list (`headingHost` in `EntryListPage.qml`), not in list header: menu
 growing list header makes scrolled list jump, Silica then scrolls menu to top
 of screen.
 
+Landscape: heading is one row, field left, pills right, no title: three rows
+left no room for results above keyboard.
+
 Both threads start in `main`, before UI: see "A crash that only happens on a
 device" in `testing.md`.
 

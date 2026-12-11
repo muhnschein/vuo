@@ -217,7 +217,7 @@
 <context>
     <name>EntryListView</name>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="429"/>
+        <location filename="../qml/components/EntryListView.qml" line="440"/>
         <source>%n selected</source>
         <translation>
             <numerusform>%n தேர்ந்தெடுக்கப்பட்டது</numerusform>
@@ -225,8 +225,8 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="165"/>
-        <location filename="../qml/components/EntryListView.qml" line="431"/>
+        <location filename="../qml/components/EntryListView.qml" line="170"/>
+        <location filename="../qml/components/EntryListView.qml" line="442"/>
         <source>%n article(s)</source>
         <translation>
             <numerusform>%n கட்டுரை</numerusform>
@@ -234,142 +234,142 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="175"/>
+        <location filename="../qml/components/EntryListView.qml" line="180"/>
         <source>Search articles</source>
         <extracomment>Placeholder in the empty search field.</extracomment>
         <translation>கட்டுரைகளைத் தேடு</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="272"/>
+        <location filename="../qml/components/EntryListView.qml" line="283"/>
         <source>Unread</source>
         <translation>படிக்காதவை</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="280"/>
+        <location filename="../qml/components/EntryListView.qml" line="291"/>
         <source>Favourite</source>
         <translation>பிடித்தது</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="289"/>
+        <location filename="../qml/components/EntryListView.qml" line="300"/>
         <source>Date</source>
         <translation>தேதி</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="307"/>
+        <location filename="../qml/components/EntryListView.qml" line="318"/>
         <source>All feeds</source>
         <translation>அனைத்து ஊட்டங்களும்</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="322"/>
+        <location filename="../qml/components/EntryListView.qml" line="333"/>
         <source>Choose a feed…</source>
         <translation>ஓர் ஊட்டத்தைத் தேர்ந்தெடு…</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="468"/>
+        <location filename="../qml/components/EntryListView.qml" line="479"/>
         <source>Select all</source>
         <translation>அனைத்தையும் தேர்ந்தெடு</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="469"/>
+        <location filename="../qml/components/EntryListView.qml" line="480"/>
         <source>Deselect all</source>
         <translation>தேர்வை நீக்கு</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="474"/>
-        <location filename="../qml/components/EntryListView.qml" line="908"/>
+        <location filename="../qml/components/EntryListView.qml" line="485"/>
+        <location filename="../qml/components/EntryListView.qml" line="919"/>
         <source>Mark as unread</source>
         <translation>படிக்காததாகக் குறி</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="479"/>
-        <location filename="../qml/components/EntryListView.qml" line="908"/>
+        <location filename="../qml/components/EntryListView.qml" line="490"/>
+        <location filename="../qml/components/EntryListView.qml" line="919"/>
         <source>Mark as read</source>
         <translation>படித்ததாகக் குறி</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="485"/>
+        <location filename="../qml/components/EntryListView.qml" line="496"/>
         <source>Settings</source>
         <translation>அமைப்புகள்</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="490"/>
+        <location filename="../qml/components/EntryListView.qml" line="501"/>
         <source>Feeds</source>
         <translation>ஊட்டங்கள்</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="499"/>
-        <location filename="../qml/components/EntryListView.qml" line="506"/>
+        <location filename="../qml/components/EntryListView.qml" line="510"/>
+        <location filename="../qml/components/EntryListView.qml" line="517"/>
         <source>Select articles</source>
         <translation>கட்டுரைகளைத் தேர்ந்தெடு</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="511"/>
+        <location filename="../qml/components/EntryListView.qml" line="522"/>
         <source>Mark all as read</source>
         <translation>அனைத்தையும் படித்ததாகக் குறி</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="518"/>
+        <location filename="../qml/components/EntryListView.qml" line="529"/>
         <source>Marking all as read</source>
         <translation>அனைத்தும் படித்ததாகக் குறிக்கப்படுகிறது</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="527"/>
+        <location filename="../qml/components/EntryListView.qml" line="538"/>
         <source>Search</source>
         <comment>menu item</comment>
         <extracomment>Pulley menu item. A verb: it opens the search page.</extracomment>
         <translation>தேடு</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="535"/>
+        <location filename="../qml/components/EntryListView.qml" line="546"/>
         <source>Search</source>
         <comment>page title</comment>
         <extracomment>The search page&apos;s title. A noun.</extracomment>
         <translation>தேடல்</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="543"/>
+        <location filename="../qml/components/EntryListView.qml" line="554"/>
         <source>Refresh</source>
         <translation>புதுப்பி</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="575"/>
+        <location filename="../qml/components/EntryListView.qml" line="586"/>
         <source>No articles found</source>
         <translation>கட்டுரைகள் எதுவும் கிடைக்கவில்லை</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="576"/>
+        <location filename="../qml/components/EntryListView.qml" line="587"/>
         <source>No favourites</source>
         <translation>பிடித்தவை இல்லை</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="577"/>
+        <location filename="../qml/components/EntryListView.qml" line="588"/>
         <source>Nothing to read</source>
         <translation>படிக்க ஒன்றுமில்லை</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="580"/>
+        <location filename="../qml/components/EntryListView.qml" line="591"/>
         <source>Remove a filter to search more articles.</source>
         <translation>மேலும் கட்டுரைகளில் தேட ஒரு வடிகட்டியை நீக்கவும்.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="581"/>
+        <location filename="../qml/components/EntryListView.qml" line="592"/>
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>Vuo இந்தச் சாதனத்திலுள்ள ஒவ்வொரு கட்டுரையின் தலைப்பிலும் உரையிலும், உங்கள் ஊட்டங்களின் பெயர்களிலும் தேடுகிறது.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="648"/>
+        <location filename="../qml/components/EntryListView.qml" line="659"/>
         <source>Feeds (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
         <translation>ஊட்டங்கள் (%2 இல் %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="656"/>
+        <location filename="../qml/components/EntryListView.qml" line="667"/>
         <source>Feeds (%1)</source>
         <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
         <translation>ஊட்டங்கள் (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="583"/>
+        <location filename="../qml/components/EntryListView.qml" line="594"/>
         <source>Articles you add to favourites appear here</source>
         <translation>பிடித்தவற்றில் சேர்க்கும் கட்டுரைகள் இங்கே காட்டப்படும்</translation>
     </message>
@@ -399,12 +399,12 @@
         <translation>இந்த ஆண்டு</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="584"/>
+        <location filename="../qml/components/EntryListView.qml" line="595"/>
         <source>Pull down to refresh</source>
         <translation>புதுப்பிக்க கீழே இழுக்கவும்</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="637"/>
+        <location filename="../qml/components/EntryListView.qml" line="648"/>
         <source>Load %n more</source>
         <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
@@ -413,37 +413,37 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="645"/>
+        <location filename="../qml/components/EntryListView.qml" line="656"/>
         <source>In titles (%1 of %2)</source>
         <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>தலைப்புகளில் (%2 இல் %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="650"/>
+        <location filename="../qml/components/EntryListView.qml" line="661"/>
         <source>In article text (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>கட்டுரை உரையில் (%2 இல் %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="653"/>
+        <location filename="../qml/components/EntryListView.qml" line="664"/>
         <source>In titles (%1)</source>
         <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>தலைப்புகளில் (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="658"/>
+        <location filename="../qml/components/EntryListView.qml" line="669"/>
         <source>In article text (%1)</source>
         <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>கட்டுரை உரையில் (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="262"/>
-        <location filename="../qml/components/EntryListView.qml" line="668"/>
+        <location filename="../qml/components/EntryListView.qml" line="273"/>
+        <location filename="../qml/components/EntryListView.qml" line="679"/>
         <source>Feed</source>
         <translation>ஊட்டம்</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="788"/>
+        <location filename="../qml/components/EntryListView.qml" line="799"/>
         <source>%n min read</source>
         <translation>
             <numerusform>%n நிமிடம் வாசிப்பு</numerusform>
@@ -451,7 +451,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="789"/>
+        <location filename="../qml/components/EntryListView.qml" line="800"/>
         <source>%n min</source>
         <translation>
             <numerusform>%n நிமிடம்</numerusform>
@@ -459,22 +459,22 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="912"/>
+        <location filename="../qml/components/EntryListView.qml" line="923"/>
         <source>Remove favourite</source>
         <translation>பிடித்தவற்றிலிருந்து நீக்கு</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="912"/>
+        <location filename="../qml/components/EntryListView.qml" line="923"/>
         <source>Add favourite</source>
         <translation>பிடித்தவற்றில் சேர்</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="916"/>
+        <location filename="../qml/components/EntryListView.qml" line="927"/>
         <source>Open in browser</source>
         <translation>உலாவியில் திற</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="634"/>
+        <location filename="../qml/components/EntryListView.qml" line="645"/>
         <source>Load all results</source>
         <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
         <translation>அனைத்தையும் ஏற்று</translation>
