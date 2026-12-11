@@ -451,7 +451,7 @@ SilicaListView {
             y: stripSpace.height
             width: parent.width
             visible: !listView.showScopeTabs && !listView.searching
-            height: visible ? implicitHeight : 0
+            height: listView.showScopeTabs || listView.searching ? 0 : implicitHeight
             title: listView.scopeLabel
             description: listView.selecting
                          //% "%n selected"
@@ -761,6 +761,12 @@ SilicaListView {
         readonly property bool lastInGroup: listView.searching
                                             && row.ListView.nextSection !== row.ListView.section
 
+        readonly property bool unreadShown: row.isFeed && unreadCount > 0
+
+        readonly property bool moreShown: row.lastInGroup
+                                          && listView.groupShown(matchKind)
+                                             < listView.groupTotal(matchKind)
+
         ListItem {
             id: item
             objectName: "listItem"
@@ -816,7 +822,7 @@ SilicaListView {
                         objectName: "titleLabel"
 
                         width: parent.width
-                               - (feedUnread.item && feedUnread.item.visible
+                               - (feedUnread.item && row.unreadShown
                                   ? feedUnread.width + Theme.paddingMedium : 0)
                         textFormat: listView.searching ? Text.StyledText : Text.PlainText
                         text: listView.searching ? listView.marked(titleStyled) : title
@@ -918,7 +924,7 @@ SilicaListView {
                         sourceComponent: Label {
                             objectName: "excerptLabel"
                             visible: excerpt.length > 0
-                            height: visible ? implicitHeight : 0
+                            height: excerpt.length > 0 ? implicitHeight : 0
                             textFormat: Text.StyledText
                             text: listView.marked(excerpt)
                             wrapMode: Text.Wrap
@@ -943,8 +949,8 @@ SilicaListView {
                 sourceComponent: Label {
                     objectName: "feedUnread"
 
-                    visible: row.isFeed && unreadCount > 0
-                    text: visible ? unreadCount : ""
+                    visible: row.unreadShown
+                    text: row.unreadShown ? unreadCount : ""
                     color: Theme.highlightColor
                     font.pixelSize: Theme.fontSizeSmall
                 }
@@ -1002,9 +1008,8 @@ SilicaListView {
                 id: more
                 objectName: "loadMore"
 
-                visible: row.lastInGroup
-                         && listView.groupShown(matchKind) < listView.groupTotal(matchKind)
-                height: visible ? Theme.itemSizeSmall : 0
+                visible: row.moreShown
+                height: row.moreShown ? Theme.itemSizeSmall : 0
 
                 Label {
                     objectName: "loadMoreLabel"

@@ -205,7 +205,7 @@ const PROBE_QML: &str = r#"
             var fits = (strip.contentWidth <= room && strip.width === strip.contentWidth ? 'fits' : strip.width === room ? 'scrolls' : 'wide')
                     + ' ' + pills.x + ' ' + (strip.contentWidth - pills.width - pills.x)
             var shown = title.visible
-            var titleRoom = title.height === (landscape ? 0 : 80) && field.y === title.height
+            var titleRoom = title.height === (landscape ? 0 : 120) && field.y === title.height
             host.isLandscape = false
             host.isPortrait = true
             headingSlot.width = 540

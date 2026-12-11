@@ -1,6 +1,6 @@
 import QtQuick 2.6
 Item {
-    implicitHeight: 80
+    implicitHeight: 120
     property string title
     property string description
     property Item _titleItem: Text {}
