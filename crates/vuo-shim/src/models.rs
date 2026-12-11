@@ -33,6 +33,8 @@ use vuo_core::model::FeedId;
 use vuo_core::model::{EntryId, EntryStatus};
 use vuo_core::search::{MatchKind, SearchQuery};
 
+use crate::search::{Found, SearchPoll, SearchRequest};
+
 use crate::context::AppContext;
 use crate::worker::{self, Command};
 
@@ -526,6 +528,10 @@ pub struct EntryModel {
     textNextLoad: qt_property!(i32; READ text_next_load NOTIFY matchesChanged),
     matchesChanged: qt_signal!(),
     loadMoreIn: qt_method!(fn(&mut self, kind: QString)),
+    searchBusy: qt_property!(bool; NOTIFY searchStateChanged),
+    searchPending: qt_property!(bool; NOTIFY searchStateChanged),
+    searchStateChanged: qt_signal!(),
+    pollSearch: qt_method!(fn(&mut self) -> bool),
 
     rows: Vec<EntryRow>,
     search_found: Vec<store::SearchMatch>,
@@ -534,6 +540,9 @@ pub struct EntryModel {
     groups: SearchGroups,
     scope: Option<Scope>,
     search: String,
+    search_ticket: Option<u64>,
+    search_fresh: bool,
+    search_stale: bool,
     limit: i64,
     seen_generation: u64,
     seen_refresh_epoch: u64,
@@ -914,6 +923,11 @@ impl EntryModel {
         let keep_shown = keep_shown && epoch == self.seen_refresh_epoch;
         self.seen_refresh_epoch = epoch;
 
+        let Some(filter) = scope.to_filter() else {
+            return self.search_in_background(&ctx, keep_shown);
+        };
+        self.forget_search(&ctx);
+
         let shown: Vec<i64> = if keep_shown {
             self.rows.iter().map(|r| r.id).collect()
         } else {
@@ -922,67 +936,132 @@ impl EntryModel {
 
         let window = self.window();
         let mut full_window = false;
-        let before = (self.matches, self.groups);
-        let rows: Vec<EntryRow> = if let Some(filter) = scope.to_filter() {
-            let entries = ctx
-                .read(|db| {
-                    let mut entries =
-                        store::list_entries(db.conn(), filter, window, 0).unwrap_or_default();
-                    full_window = i64::try_from(entries.len()).unwrap_or(i64::MAX) >= window;
-                    let listed: HashSet<i64> = entries.iter().map(|e| e.id.get()).collect();
-                    for id in shown {
-                        if listed.contains(&id) {
-                            continue;
-                        }
-                        if let Ok(Some(entry)) = store::entry_list_row(db.conn(), EntryId(id)) {
-                            entries.push(entry);
-                        }
+        let entries = ctx
+            .read(|db| {
+                let mut entries =
+                    store::list_entries(db.conn(), filter, window, 0).unwrap_or_default();
+                full_window = i64::try_from(entries.len()).unwrap_or(i64::MAX) >= window;
+                let listed: HashSet<i64> = entries.iter().map(|e| e.id.get()).collect();
+                for id in shown {
+                    if listed.contains(&id) {
+                        continue;
                     }
-                    entries
-                })
-                .unwrap_or_default();
-            let mut rows: Vec<EntryRow> = entries.iter().map(EntryRow::from).collect();
-            rows.sort_by_key(|r| (std::cmp::Reverse(r.published), std::cmp::Reverse(r.id)));
-            rows
-        } else {
-            if !keep_shown {
-                self.groups = SearchGroups::default();
-            }
-            let search = &self.search;
-            (self.search_found, self.search_feeds) = ctx
-                .read(|db| {
-                    (
-                        store::search_matches(db.conn(), search).unwrap_or_default(),
-                        store::search_feeds(db.conn(), search).unwrap_or_default(),
-                    )
-                })
-                .unwrap_or_default();
-            self.matches = store::SearchCounts::of(&self.search_found, &self.search_feeds);
-            self.search_rows(&ctx)
-        };
-        if before != (self.matches, self.groups) {
-            self.matchesChanged();
-        }
+                    if let Ok(Some(entry)) = store::entry_list_row(db.conn(), EntryId(id)) {
+                        entries.push(entry);
+                    }
+                }
+                entries
+            })
+            .unwrap_or_default();
+        let mut rows: Vec<EntryRow> = entries.iter().map(EntryRow::from).collect();
+        rows.sort_by_key(|r| (std::cmp::Reverse(r.published), std::cmp::Reverse(r.id)));
 
+        self.set_has_more(full_window);
+        self.publish(&ctx, rows, Publish::Reset)
+    }
+
+    fn set_has_more(&mut self, more: bool) {
+        if more != self.hasMore {
+            self.hasMore = more;
+            self.hasMoreChanged();
+        }
+    }
+
+    fn publish(&mut self, ctx: &AppContext, rows: Vec<EntryRow>, how: Publish) -> bool {
         let chrome = ctx.feed_chrome();
         let chrome_moved = !std::rc::Rc::ptr_eq(&self.feed_chrome, &chrome);
         self.feed_chrome = chrome;
 
-        if full_window != self.hasMore {
-            self.hasMore = full_window;
-            self.hasMoreChanged();
-        }
-
-        let how = if scope == Scope::Search {
-            Publish::Search
-        } else {
-            Publish::Reset
-        };
         let reset = publish_rows_as(self, rows, how);
         if !reset && chrome_moved {
             self.redraw_all_rows();
         }
         reset
+    }
+
+    fn search_in_background(&mut self, ctx: &AppContext, keep_shown: bool) -> bool {
+        self.set_has_more(false);
+        if keep_shown && self.search_ticket.is_some() {
+            self.search_stale = true;
+            return false;
+        }
+        self.search_stale = false;
+        let fresh = !keep_shown;
+        let ticket = ctx
+            .database()
+            .filter(|_| SearchQuery::parse(&self.search).is_some())
+            .and_then(|database| {
+                ctx.searcher().submit(SearchRequest {
+                    database: database.to_owned(),
+                    query: self.search.clone(),
+                })
+            });
+        let Some(ticket) = ticket else {
+            self.forget_search(ctx);
+            return self.show_found(ctx, Found::default(), fresh);
+        };
+        self.search_ticket = Some(ticket);
+        self.search_fresh = fresh;
+        self.set_search_state(fresh, true);
+        false
+    }
+
+    fn pollSearch(&mut self) -> bool {
+        self.take_search().is_some()
+    }
+
+    fn take_search(&mut self) -> Option<bool> {
+        let ticket = self.search_ticket?;
+        let ctx = self.context()?;
+        match ctx.searcher().poll(ticket) {
+            SearchPoll::Pending => None,
+            SearchPoll::Superseded => {
+                self.search_ticket = None;
+                self.set_search_state(false, false);
+                None
+            }
+            SearchPoll::Ready(found) => {
+                self.search_ticket = None;
+                self.set_search_state(false, false);
+                let fresh = self.search_fresh;
+                let reset = self.show_found(&ctx, found, fresh);
+                if self.search_stale {
+                    self.search_in_background(&ctx, true);
+                }
+                Some(reset)
+            }
+        }
+    }
+
+    fn forget_search(&mut self, ctx: &AppContext) {
+        self.search_stale = false;
+        if let Some(ticket) = self.search_ticket.take() {
+            ctx.searcher().cancel(ticket);
+        }
+        self.set_search_state(false, false);
+    }
+
+    fn set_search_state(&mut self, busy: bool, pending: bool) {
+        if (busy, pending) != (self.searchBusy, self.searchPending) {
+            self.searchBusy = busy;
+            self.searchPending = pending;
+            self.searchStateChanged();
+        }
+    }
+
+    fn show_found(&mut self, ctx: &AppContext, found: Found, fresh: bool) -> bool {
+        let before = (self.matches, self.groups);
+        if fresh {
+            self.groups = SearchGroups::default();
+        }
+        self.search_found = found.matches;
+        self.search_feeds = found.feeds;
+        self.matches = store::SearchCounts::of(&self.search_found, &self.search_feeds);
+        if before != (self.matches, self.groups) {
+            self.matchesChanged();
+        }
+        let rows = self.search_rows(ctx);
+        self.publish(ctx, rows, Publish::Search)
     }
 
     fn chrome_for(&self, feed_id: i64) -> Option<&crate::context::FeedChrome> {
@@ -1801,6 +1880,19 @@ mod row_decoration_tests {
         model.rows().iter().map(|r| r.id).collect()
     }
 
+    fn settle(model: &mut EntryModel) -> bool {
+        let ticket = model.search_ticket.expect("a search is running");
+        let ctx = model.context().expect("a context");
+        assert!(
+            ctx.searcher()
+                .wait_found(ticket, std::time::Duration::from_secs(30)),
+            "the search thread answers"
+        );
+        model
+            .take_search()
+            .expect("the answer lands on the next poll")
+    }
+
     #[test]
     fn a_row_read_elsewhere_stays_listed_until_the_reader_refreshes() {
         let (_dir, ctx) = seeded();
@@ -2083,6 +2175,7 @@ mod row_decoration_tests {
         assert_eq!(ids(&model), Vec::<i64>::new(), "no text, no results");
 
         model.setSearch("HARBOUR".into());
+        settle(&mut model);
         assert_eq!(
             ids(&model),
             vec![5, 6],
@@ -2112,6 +2205,7 @@ mod row_decoration_tests {
         assert_eq!(found[1].feed_styled, "Tagesschau");
 
         model.setSearch("harbour walk".into());
+        settle(&mut model);
         assert_eq!(ids(&model), vec![6], "every term must match");
         assert_eq!(
             (
@@ -2124,6 +2218,7 @@ mod row_decoration_tests {
         );
 
         model.setSearch("tagesschau".into());
+        settle(&mut model);
         assert_eq!(ids(&model), vec![-1], "the feed, not its three articles");
         let feed = &model.rows()[0];
         assert_eq!(feed.match_kind, "feed");
@@ -2141,6 +2236,7 @@ mod row_decoration_tests {
             (0, 1, 0)
         );
         model.setSearch("tagesschau island".into());
+        settle(&mut model);
         assert_eq!(
             ids(&model),
             Vec::<i64>::new(),
@@ -2148,6 +2244,7 @@ mod row_decoration_tests {
         );
 
         model.setSearch("a".into());
+        settle(&mut model);
         assert_eq!(
             model
                 .rows()
@@ -2166,8 +2263,10 @@ mod row_decoration_tests {
         early.attach(std::rc::Rc::clone(&ctx));
         early.setSearch("dusk".into());
         early.setScope(5, 0);
+        settle(&mut early);
         assert_eq!(ids(&early), vec![5]);
         early.setScope(5, 0);
+        settle(&mut early);
         assert_eq!(ids(&early), vec![5]);
 
         let mut unread = EntryModel::default();
@@ -2202,6 +2301,7 @@ mod row_decoration_tests {
         model.attach(std::rc::Rc::clone(&ctx));
         model.setScope(5, 0);
         model.setSearch("harbour".into());
+        settle(&mut model);
         let shown = |m: &EntryModel| (m.title_shown(), m.feed_shown(), m.text_shown());
 
         assert_eq!(
@@ -2230,6 +2330,7 @@ mod row_decoration_tests {
         assert_eq!(model.title_next_load(), 0, "then the rest");
 
         model.reload();
+        settle(&mut model);
         assert_eq!(shown(&model), (35, 0, 3));
 
         model.loadMoreIn("title".into());
@@ -2240,16 +2341,16 @@ mod row_decoration_tests {
         assert_eq!(model.row_count(), 48);
 
         model.search = "harbour 12".to_owned();
-        assert!(
-            !model.reload_fresh(),
-            "a new search is rows out and rows in"
-        );
+        model.reload_fresh();
+        assert!(!settle(&mut model), "a new search is rows out and rows in");
         assert_eq!(model.title_matches(), 11, "112 and 120 to 129");
         assert_eq!(model.title_shown(), 5, "a new search starts over");
-        assert!(!model.reload(), "and so is a re-read");
+        model.reload();
+        assert!(!settle(&mut model), "and so is a re-read");
 
         model.loadMoreIn("title".into());
         model.setSearch("harbour 1".into());
+        settle(&mut model);
         assert_eq!(model.title_matches(), 46);
         assert_eq!(shown(&model), (5, 0, 0));
         assert_eq!(model.title_next_load(), 10);
@@ -2288,6 +2389,7 @@ mod row_decoration_tests {
         model.attach(std::rc::Rc::clone(&ctx));
         model.setScope(5, 0);
         model.setSearch("harbour".into());
+        settle(&mut model);
 
         assert_eq!(model.feed_matches(), 12, "hidden ones too");
         assert_eq!(model.feed_shown(), 5);
@@ -2300,6 +2402,7 @@ mod row_decoration_tests {
         assert_eq!(model.feed_next_load(), 20);
 
         model.setSearch("harbour 30".into());
+        settle(&mut model);
         assert_eq!(model.feed_matches(), 10);
         assert_eq!(model.feed_shown(), 5);
     }
@@ -2323,6 +2426,147 @@ mod row_decoration_tests {
         assert_eq!(inserted_run(&[1, 2], &[2, 1, 3]), None, "rows moved");
         assert_eq!(inserted_run(&[1, 3], &[0, 1, 2, 3]), None, "two runs");
         assert_eq!(inserted_run(&[1, 1], &[1, 1, 1]), Some((2, 1)));
+    }
+
+    fn harbour_and_walk(ctx: &AppContext) {
+        let mut harbour = unread_entry(5);
+        harbour.title = "Harbour at dusk".to_owned();
+        put(ctx, &harbour);
+        let mut walk = unread_entry(6);
+        walk.content = "<p>A walk by the harbour</p>".to_owned();
+        put(ctx, &walk);
+    }
+
+    #[test]
+    fn a_search_answers_on_a_later_poll_not_inside_the_call() {
+        let (_dir, ctx) = seeded();
+        harbour_and_walk(&ctx);
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+        model.setSearch("dusk".into());
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![5]);
+
+        model.setSearch("harbour".into());
+        assert_eq!(
+            ids(&model),
+            vec![5],
+            "typing returns at once; last answer stays until the new one lands"
+        );
+        assert!(model.searchBusy, "the list shows the search is running");
+        assert!(model.searchPending, "and QML polls for its answer");
+
+        let ticket = model.search_ticket.expect("a search is running");
+        assert!(ctx
+            .searcher()
+            .wait_found(ticket, std::time::Duration::from_secs(30)));
+        assert!(model.pollSearch(), "the poll picks the answer up");
+        assert_eq!(ids(&model), vec![5, 6]);
+        assert!(!model.searchBusy && !model.searchPending);
+        assert!(!model.pollSearch(), "and takes it once");
+    }
+
+    #[test]
+    fn an_older_answer_that_lands_late_is_never_shown() {
+        let (_dir, ctx) = seeded();
+        harbour_and_walk(&ctx);
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+
+        model.setSearch("dusk".into());
+        let older = model.search_ticket.expect("a search is running");
+        assert!(
+            ctx.searcher()
+                .wait_found(older, std::time::Duration::from_secs(30)),
+            "the older answer is in, not yet polled"
+        );
+        model.setSearch("walk".into());
+
+        assert!(
+            matches!(ctx.searcher().poll(older), SearchPoll::Superseded),
+            "a newer search takes the older one's place"
+        );
+        model.pollSearch();
+        assert_ne!(ids(&model), vec![5], "the older answer is not drawn");
+        if model.searchPending {
+            settle(&mut model);
+        }
+        assert_eq!(ids(&model), vec![6], "the newer one is");
+    }
+
+    #[test]
+    fn a_re_read_runs_quietly_and_waits_for_the_scan_in_flight() {
+        let (_dir, ctx) = seeded();
+        harbour_and_walk(&ctx);
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+        model.setSearch("harbour".into());
+        settle(&mut model);
+
+        model.reload();
+        assert!(model.searchPending, "a mirror change searches again");
+        assert!(
+            !model.searchBusy,
+            "behind the answer on screen, no spinner over it"
+        );
+        settle(&mut model);
+
+        model.setSearch("walk".into());
+        let typed = model.search_ticket.expect("a search is running");
+        model.reload();
+        model.reload();
+        assert_eq!(
+            model.search_ticket,
+            Some(typed),
+            "mirror changes do not stop the scan in flight and start it over"
+        );
+        assert!(
+            model.searchBusy,
+            "a re-read does not hide that typed text is still being searched"
+        );
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![6]);
+        assert!(
+            model.searchPending && !model.searchBusy,
+            "the changes it missed get one quiet search after it"
+        );
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![6]);
+        assert!(!model.searchPending, "and no more");
+    }
+
+    #[test]
+    fn clearing_the_text_or_leaving_search_stops_the_scan() {
+        let (_dir, ctx) = seeded();
+        harbour_and_walk(&ctx);
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+        model.setSearch("harbour".into());
+        settle(&mut model);
+
+        model.setSearch("walk".into());
+        let running = model.search_ticket.expect("a search is running");
+        model.setSearch(" ".into());
+        assert_eq!(ids(&model), Vec::<i64>::new(), "empty at once");
+        assert!(!model.searchBusy && !model.searchPending);
+        assert!(
+            matches!(ctx.searcher().poll(running), SearchPoll::Superseded),
+            "and the scan for the old text is called off"
+        );
+
+        model.setSearch("walk".into());
+        let running = model.search_ticket.expect("a search is running");
+        model.setScope(0, 0);
+        assert!(!model.searchPending);
+        assert!(
+            matches!(ctx.searcher().poll(running), SearchPoll::Superseded),
+            "a list that is no longer a search wants no answer"
+        );
+        assert_eq!(ids(&model), vec![7, 6, 5], "and draws its own rows");
     }
 
     #[test]

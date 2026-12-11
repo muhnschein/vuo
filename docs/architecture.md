@@ -87,6 +87,14 @@ loop, and the reason is worth recording: `reqwest` needs a Tokio **reactor** to
 wake its futures on socket readiness. Polling a `reqwest` future from Qt's
 event loop with no runtime entered panics at the first socket registration.
 
+Search scan reads every article body: seconds on slow phone. Own thread
+(`vuo-search`, `crates/vuo-shim/src/search.rs`), own read-only connection per
+scan. Qt thread submits, polls every 50 ms while scan runs, never waits. Newer
+text stops running scan; older answer never drawn.
+
+Both threads start in `main`, before UI: see "A crash that only happens on a
+device" in `testing.md`.
+
 Local mutations are the exception — they are applied inline on the Qt thread,
 because the write is a fast local transaction and doing it inline is what lets
 the UI update in the same frame as the tap.

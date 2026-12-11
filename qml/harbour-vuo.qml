@@ -86,6 +86,13 @@ ApplicationWindow {
         }
     }
 
+    Timer {
+        interval: 50
+        repeat: true
+        running: searchEntries.searchPending
+        onTriggered: searchEntries.pollSearch()
+    }
+
     property bool _active: Qt.application.active
 
     on_ActiveChanged: {

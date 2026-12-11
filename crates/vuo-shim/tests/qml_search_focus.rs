@@ -38,6 +38,7 @@ const VIEW_QML: &str = r#"
             id: fake
             property bool ready: true
             property bool syncing: false
+            property bool searchBusy: false
             property int titleMatches: 0
             property int feedMatches: 0
             property int textMatches: 0
