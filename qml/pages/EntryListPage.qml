@@ -64,7 +64,7 @@ Page {
         anchors { left: parent.left; right: parent.right }
         y: Math.max(0, -page.yOffset)
         visible: page.showScopeTabs
-        height: scopeTabs.visible ? scopeTabs.implicitHeight : 0
+        height: page.showScopeTabs ? scopeTabs.implicitHeight : 0
         z: page.yOffset < 0 ? -1 : 1
 
         hostPage: page
