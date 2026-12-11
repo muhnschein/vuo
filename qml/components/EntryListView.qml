@@ -407,7 +407,7 @@ SilicaListView {
         id: head
 
         width: listView.width
-        height: nameLabel.y + (nameLabel.visible ? nameLabel.height : 0)
+        height: nameLabel.y + (listView.title.length > 0 ? nameLabel.height : 0)
 
         Item {
             id: stripSpace
