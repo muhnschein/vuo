@@ -45,6 +45,10 @@ const PROBE_QML: &str = r#"
             property int status: 0
             property bool isPortrait: true
         }
+        Item {
+            id: headingSlot
+            width: 540
+        }
         Loader { id: loader }
         Timer {
             id: hangGuard
@@ -54,6 +58,7 @@ const PROBE_QML: &str = r#"
         function findAll(node, name, out) {
             if (!node) { return out }
             if (node.objectName === name) { out.push(node) }
+            if (node.searchHeading) { findAll(node.searchHeading, name, out) }
             var kids = node.data !== undefined ? node.data : node.children
             for (var i = 0; kids && i < kids.length; i++) { findAll(kids[i], name, out) }
             return out
@@ -63,6 +68,7 @@ const PROBE_QML: &str = r#"
             fake.filter = "never set"
             loader.setSource(url, { width: 540, height: 960, searching: searching,
                                     entryModel: fake, hostPage: host,
+                                    headingHost: headingSlot,
                                     originFeedId: feedId, originFeedName: feedName })
             return loader.status === Loader.Ready ? fake.filter : 'load-failed'
         }
@@ -115,22 +121,78 @@ const PROBE_QML: &str = r#"
             return total <= 540 ? 'fits' : 'too wide: ' + total
         }
         function hint() { return findAll(loader.item, 'placeholder', [])[0].hintText }
-        function drop(windowHeight, ownHeight, headerBottom) {
-            return '' + loader.item.placeholderDrop(windowHeight, ownHeight, headerBottom)
+        function drop(windowHeight, ownHeight, headerBottom, headingHeight) {
+            return '' + loader.item.placeholderDrop(windowHeight, ownHeight, headerBottom,
+                                                    headingHeight)
         }
-        function placeholderClearsHeader(portrait, shrunkPageHeight) {
+        function headingIsFixed() {
+            var heading = loader.item.searchHeading
+            var strip = findAll(loader.item, 'filterPills', [])[0]
+            return (heading.parent.parent === headingSlot) + '|' + (heading.height > 0)
+                    + '|' + (loader.item.headingHeight === heading.height)
+                    + '|' + (loader.item.headerItem.height === 0)
+                    + '|' + findAll(loader.item.contentItem, 'filterPills', []).length
+                    + '|' + (strip.width === 540)
+                    + '|' + findAll(loader.item.contentItem, 'listTitle', [])[0].visible
+        }
+        function placeholderKeepsPlace(portrait, shrunkPageHeight) {
             var was = [Screen.height, Screen.width]
             Screen.height = 30
             Screen.width = 60
             host.isPortrait = portrait
             host.height = shrunkPageHeight
             var holder = findAll(loader.item, 'placeholder', [])[0]
-            var want = loader.item.headerItem.height + 16
-                    - ((portrait ? 30 : 60) / 3 - holder.height / 2)
+            var heading = loader.item.searchHeading.height
+            var want = Math.max(-heading, loader.item.headerItem.height + 16
+                                - ((portrait ? 30 : 60) / 3 - holder.height / 2))
             var got = holder.verticalOffset
             Screen.height = was[0]
             Screen.width = was[1]
-            return want > 0 && got === want ? 'clear' : 'offset ' + got + ', want ' + want
+            return heading > 16 && want === 16 - (portrait ? 10 : 20) && got === want
+                    ? 'kept' : 'offset ' + got + ', want ' + want + ', heading ' + heading
+        }
+        Loader { id: pageLoader }
+        function pageLayout(listUrl) {
+            var url = ('' + listUrl).replace('components/EntryListView.qml',
+                                             'pages/EntryListPage.qml')
+            pageLoader.setSource(url, { width: 540, height: 960, model: fake,
+                                        searchModel: fake, scopeKind: 5, searching: true })
+            if (pageLoader.status !== Loader.Ready) { return 'load-failed' }
+            var slot = findAll(pageLoader.item, 'headingHost', [])[0]
+            var viewport = findAll(pageLoader.item, 'viewport', [])[0]
+            var out = findAll(slot, 'searchField', []).length + '|' + (slot.height > 0)
+                    + '|' + (viewport.y === slot.height)
+                    + '|' + (viewport.height === 960 - slot.height)
+                    + '|' + (findAll(viewport, 'placeholder', [])[0].parent.parent.height
+                             === 960 - slot.height)
+            pageLoader.source = ""
+            return out
+        }
+        function listHeaderCleared() {
+            var was = Screen.height
+            Screen.height = 30
+            host.isPortrait = true
+            loader.item.title = 'Harbour Gazette'
+            var holder = findAll(loader.item, 'placeholder', [])[0]
+            var header = loader.item.headerItem.height
+            var want = header + 16 - (10 - holder.height / 2)
+            var got = holder.verticalOffset
+            Screen.height = was
+            return header > 0 && got === want
+                    && findAll(loader.item.contentItem, 'listTitle', [])[0].visible
+                    ? 'clear' : 'offset ' + got + ', want ' + want + ', header ' + header
+        }
+        function hold(name) {
+            findAll(findAll(loader.item, name, [])[0], 'pillTouch', [])[0].pressAndHold(null)
+            return menus()
+        }
+        function tap(name) {
+            findAll(findAll(loader.item, name, [])[0], 'pillTouch', [])[0].clicked(null)
+            return menus()
+        }
+        function menus() {
+            return findAll(loader.item, 'feedMenu', [])[0].active + '|'
+                    + findAll(loader.item, 'dateMenu', [])[0].active
         }
         function unload() {
             gone = false
@@ -192,6 +254,7 @@ fn filter_pills_set_the_models_filter_and_date_ranges_start_where_named() {
 }
 
 fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEngine, url: QString) {
+    let page_url = url.clone();
     assert_eq!(
         call!(engine, "load", url, true, 0, QString::from("")),
         "0|false|false|false",
@@ -227,14 +290,52 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         call!(engine, "typed", QString::from("harbour")),
         "Remove a filter to search more articles."
     );
-    assert_eq!(call!(engine, "drop", 1080, 140, 444), "170");
-    assert_eq!(call!(engine, "drop", 2280, 140, 444), "0");
+    assert_eq!(call!(engine, "drop", 1080, 140, 444, 0), "170");
+    assert_eq!(call!(engine, "drop", 2280, 140, 444, 0), "0");
+    assert_eq!(call!(engine, "drop", 2280, 140, 0, 444), "-444");
+    assert_eq!(call!(engine, "drop", 1080, 140, 0, 444), "-274");
     assert_eq!(
-        call!(engine, "placeholderClearsHeader", true, 3),
-        "clear",
+        call!(engine, "headingIsFixed"),
+        "true|true|true|true|0|true|false",
+        "field and pills sit above the list, not in its header"
+    );
+    assert_eq!(
+        call!(engine, "placeholderKeepsPlace", true, 3),
+        "kept",
         "a page the keyboard has shrunk leaves the text where it was"
     );
-    assert_eq!(call!(engine, "placeholderClearsHeader", false, 3), "clear");
+    assert_eq!(call!(engine, "placeholderKeepsPlace", false, 3), "kept");
+    assert_eq!(
+        call!(engine, "pageLayout", page_url),
+        "1|true|true|true|true",
+        "the page holds the heading above a list that starts below it"
+    );
+    assert_eq!(call!(engine, "menus"), "false|false");
+    assert_eq!(
+        call!(engine, "hold", QString::from("datePill")),
+        "false|true"
+    );
+    assert_eq!(
+        call!(engine, "hold", QString::from("datePill")),
+        "false|true",
+        "holding an open menu's pill leaves it open"
+    );
+    assert_eq!(
+        call!(engine, "hold", QString::from("feedPill")),
+        "true|false"
+    );
+    assert_eq!(
+        call!(engine, "hold", QString::from("feedPill")),
+        "true|false"
+    );
+    assert_eq!(
+        call!(engine, "tap", QString::from("datePill")),
+        "false|true"
+    );
+    assert_eq!(
+        call!(engine, "tap", QString::from("datePill")),
+        "false|false"
+    );
     assert_eq!(
         call!(engine, "marked", QString::from("dateChoice")),
         "x----"
@@ -362,6 +463,11 @@ fn a_search_opened_from_a_feed_starts_in_that_feed_and_a_closed_one_leaves_no_fi
         call!(engine, "pill", QString::from("feedPill")),
         "pills: 0",
         "and has no pills"
+    );
+    assert_eq!(
+        call!(engine, "listHeaderCleared"),
+        "clear",
+        "an empty list's text stays below its title and feed name"
     );
     if call!(engine, "unload") == "pending" {
         engine.exec();

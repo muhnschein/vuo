@@ -59,6 +59,7 @@ Page {
     allowedOrientations: Orientation.All
 
     readonly property real stripBand: page.showScopeTabs ? scopeTabs.height : 0
+    readonly property real headingBand: pager.currentItem ? pager.currentItem.headingHeight : 0
 
     ScopeTabBar {
         id: scopeTabs
@@ -76,12 +77,21 @@ Page {
     }
 
     Item {
+        id: headingSlot
+
+        objectName: "headingHost"
+        width: page.width
+        height: page.headingBand
+    }
+
+    Item {
         id: viewport
 
+        objectName: "viewport"
         x: 0
         width: page.width
-        y: page.stripBand
-        height: page.height - page.stripBand
+        y: page.stripBand + page.headingBand
+        height: page.height - page.stripBand - page.headingBand
         clip: page.yOffset > 0
 
         PagedView {
@@ -90,7 +100,7 @@ Page {
             x: 0
             y: -page.stripBand
             width: viewport.width
-            height: page.height
+            height: page.height - page.headingBand
 
         model: page.showScopeTabs ? page.scopeTabKinds.length : 1
         interactive: page.showScopeTabs
@@ -114,6 +124,7 @@ Page {
             height: pager.height
 
             hostPage: page
+            headingHost: headingSlot
             entryModel: page.showScopeTabs ? page.scopeModels[index] : page.model
             current: pager.currentIndex === index
             scopeKind: page.showScopeTabs ? page.scopeTabKinds[index] : page.scopeKind

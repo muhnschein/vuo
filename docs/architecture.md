@@ -96,6 +96,11 @@ Search filters (feed, unread, favourite, date) narrow scan in SQL `WHERE`:
 body of article filter leaves out never read. No full-text index: search rare,
 index costs every sync.
 
+Search title, field, filter pills and their menus sit in fixed heading above
+result list (`headingHost` in `EntryListPage.qml`), not in list header: menu
+growing list header makes scrolled list jump, Silica then scrolls menu to top
+of screen.
+
 Both threads start in `main`, before UI: see "A crash that only happens on a
 device" in `testing.md`.
 

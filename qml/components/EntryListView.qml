@@ -131,6 +131,221 @@ SilicaListView {
         }
     }
 
+    function searchNow() {
+        searchDelay.stop()
+        listView.search(listView.searchText)
+    }
+
+    property Item headingHost: null
+    readonly property Item searchHeading: headingBox.item
+    readonly property real headingHeight: listView.headingHost && headingBox.item
+                                          ? headingBox.item.height : 0
+
+    Loader {
+        id: headingBox
+
+        parent: listView.headingHost
+        width: parent ? parent.width : 0
+        active: listView.searching
+
+        sourceComponent: SilicaFlickable {
+            id: heading
+
+            width: parent ? parent.width : 0
+            height: filters.y + filters.height
+            contentWidth: width
+            contentHeight: height
+
+            PageHeader {
+                id: pageTitle
+
+                width: heading.width
+                title: listView.scopeLabel
+                description: listView.entryModel && listView.entryModel.count > 0
+                             ? qsTr("%n article(s)", "", listView.entryModel.count)
+                             : "\u00a0"
+            }
+
+            SearchField {
+                id: searchField
+                objectName: "searchField"
+
+                y: pageTitle.height
+                width: heading.width
+                placeholderText: qsTr("Search articles")
+                inputMethodHints: Qt.ImhNoPredictiveText
+                onTextChanged: listView.searchText = searchField.text
+                Keys.onReturnPressed: searchField.submit()
+                Keys.onEnterPressed: searchField.submit()
+
+                property bool _focused: false
+
+                function submit() {
+                    listView.searchNow()
+                    searchField.focus = false
+                }
+
+                function raiseKeyboard() {
+                    if (listView.searching && !searchField._focused && listView.hostPage
+                            && listView.hostPage.status === PageStatus.Active
+                            && Qt.application.active) {
+                        searchField._focused = true
+                        searchField.forceActiveFocus()
+                    }
+                }
+
+                Connections {
+                    target: listView.hostPage
+                    onStatusChanged: searchField.raiseKeyboard()
+                }
+                Connections {
+                    target: Qt.application
+                    onActiveChanged: searchField.raiseKeyboard()
+                }
+            }
+
+            Item {
+                id: filters
+
+                readonly property Item openMenu: feedMenu.active ? feedMenu
+                                                 : dateMenu.active ? dateMenu : null
+
+                function show(menu) {
+                    if (filters.openMenu && filters.openMenu !== menu) {
+                        filters.openMenu.close()
+                    }
+                    if (!menu.active) {
+                        menu.open(filters)
+                    }
+                }
+
+                function toggle(menu) {
+                    var wasOpen = filters.openMenu
+                    if (wasOpen) {
+                        wasOpen.close()
+                    }
+                    if (wasOpen !== menu) {
+                        menu.open(filters)
+                    }
+                }
+
+                y: searchField.y + searchField.height
+                width: heading.width
+                height: pillStrip.height + feedMenu.height + dateMenu.height
+
+                Flickable {
+                    id: pillStrip
+
+                    objectName: "filterPills"
+                    width: parent.width
+                    height: pills.height + Theme.paddingMedium
+                    contentWidth: pills.width + 2 * Theme.horizontalPageMargin
+                    flickableDirection: Flickable.HorizontalFlick
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+
+                    Row {
+                        id: pills
+
+                        x: Theme.horizontalPageMargin
+                        spacing: Theme.paddingMedium
+
+                        FilterPill {
+                            objectName: "feedPill"
+                            maxLabelWidth: Math.max(
+                                               Theme.itemSizeSmall,
+                                               pillStrip.width - 2 * Theme.horizontalPageMargin
+                                               - unreadPill.width - favouritePill.width
+                                               - datePill.width - 3 * pills.spacing
+                                               - 2 * Theme.paddingLarge)
+                            text: listView.searchFeedId !== 0 ? listView.offeredFeedName
+                                                              : qsTr("Feed")
+                            checked: listView.searchFeedId !== 0
+                            open: feedMenu.active
+                            onClicked: filters.toggle(feedMenu)
+                            onPressAndHold: filters.show(feedMenu)
+                        }
+                        FilterPill {
+                            id: unreadPill
+
+                            objectName: "unreadPill"
+                            text: qsTr("Unread")
+                            checked: listView.searchUnread
+                            onClicked: listView.searchUnread = !listView.searchUnread
+                        }
+                        FilterPill {
+                            id: favouritePill
+
+                            objectName: "favouritePill"
+                            text: qsTr("Favourite")
+                            checked: listView.searchFavourite
+                            onClicked: listView.searchFavourite = !listView.searchFavourite
+                        }
+                        FilterPill {
+                            id: datePill
+
+                            objectName: "datePill"
+                            text: listView.searchDate !== "any"
+                                  ? listView.dateLabel(listView.searchDate) : qsTr("Date")
+                            checked: listView.searchDate !== "any"
+                            open: dateMenu.active
+                            onClicked: filters.toggle(dateMenu)
+                            onPressAndHold: filters.show(dateMenu)
+                        }
+                    }
+                }
+
+                ContextMenu {
+                    id: feedMenu
+
+                    objectName: "feedMenu"
+
+                    MenuItem {
+                        objectName: "allFeeds"
+                        readonly property bool current: listView.searchFeedId === 0
+
+                        text: qsTr("All feeds")
+                        color: current || down ? Theme.highlightColor : Theme.primaryColor
+                        onClicked: listView.searchFeedId = 0
+                    }
+                    MenuItem {
+                        objectName: "offeredFeed"
+                        visible: listView.offeredFeedId !== 0
+                        readonly property bool current: listView.searchFeedId !== 0
+
+                        text: listView.offeredFeedName
+                        color: current || down ? Theme.highlightColor : Theme.primaryColor
+                        onClicked: listView.searchFeedId = listView.offeredFeedId
+                    }
+                    MenuItem {
+                        objectName: "chooseFeed"
+                        text: qsTr("Choose a feed…")
+                        onClicked: listView.chooseFeed()
+                    }
+                }
+
+                ContextMenu {
+                    id: dateMenu
+
+                    objectName: "dateMenu"
+
+                    Repeater {
+                        model: listView.dateChoices
+
+                        MenuItem {
+                            objectName: "dateChoice"
+                            readonly property bool current: modelData.value === listView.searchDate
+
+                            text: modelData.label
+                            color: current || down ? Theme.highlightColor : Theme.primaryColor
+                            onClicked: listView.searchDate = modelData.value
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Timer {
         id: searchDelay
         objectName: "searchDelay"
@@ -192,7 +407,7 @@ SilicaListView {
         id: head
 
         width: listView.width
-        height: filterBox.y + filterBox.height
+        height: nameLabel.y + (nameLabel.visible ? nameLabel.height : 0)
 
         Item {
             id: stripSpace
@@ -204,16 +419,16 @@ SilicaListView {
         PageHeader {
             id: pageTitle
 
+            objectName: "listTitle"
             y: stripSpace.height
             width: parent.width
-            visible: !listView.showScopeTabs
+            visible: !listView.showScopeTabs && !listView.searching
             height: visible ? implicitHeight : 0
             title: listView.scopeLabel
             description: listView.selecting
                          ? qsTr("%n selected", "", listView.selectedCount)
                          : (listView.entryModel && listView.entryModel.count > 0
-                            ? qsTr("%n article(s)", "", listView.entryModel.count)
-                            : (listView.searching ? "\u00a0" : ""))
+                            ? qsTr("%n article(s)", "", listView.entryModel.count) : "")
         }
 
         Label {
@@ -230,188 +445,6 @@ SilicaListView {
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeLarge
             color: Theme.highlightColor
-        }
-
-        Loader {
-            id: searchBox
-
-            y: nameLabel.y + (nameLabel.visible ? nameLabel.height : 0)
-            width: parent.width
-            active: listView.searching
-
-            sourceComponent: SearchField {
-                id: searchField
-                objectName: "searchField"
-
-                width: parent.width
-                placeholderText: qsTr("Search articles")
-                inputMethodHints: Qt.ImhNoPredictiveText
-                onTextChanged: listView.searchText = searchField.text
-                Keys.onReturnPressed: searchField.submit()
-                Keys.onEnterPressed: searchField.submit()
-
-                property bool _focused: false
-
-                function submit() {
-                    searchDelay.stop()
-                    listView.search(listView.searchText)
-                    searchField.focus = false
-                }
-
-                function raiseKeyboard() {
-                    if (listView.searching && !searchField._focused && listView.hostPage
-                            && listView.hostPage.status === PageStatus.Active
-                            && Qt.application.active) {
-                        searchField._focused = true
-                        searchField.forceActiveFocus()
-                    }
-                }
-
-                Connections {
-                    target: listView.hostPage
-                    onStatusChanged: searchField.raiseKeyboard()
-                }
-                Connections {
-                    target: Qt.application
-                    onActiveChanged: searchField.raiseKeyboard()
-                }
-            }
-        }
-
-        Loader {
-            id: filterBox
-
-            y: searchBox.y + searchBox.height
-            width: parent.width
-            active: listView.searching
-
-            sourceComponent: Item {
-                id: filters
-
-                readonly property Item openMenu: feedMenu.active ? feedMenu
-                                                 : dateMenu.active ? dateMenu : null
-
-                function toggle(menu) {
-                    var wasOpen = filters.openMenu
-                    if (wasOpen) {
-                        wasOpen.close()
-                    }
-                    if (wasOpen !== menu) {
-                        menu.open(filters)
-                    }
-                }
-
-                width: parent ? parent.width : 0
-                height: pillStrip.height + feedMenu.height + dateMenu.height
-
-                Flickable {
-                    id: pillStrip
-
-                    objectName: "filterPills"
-                    width: parent.width
-                    height: pills.height + Theme.paddingMedium
-                    contentWidth: pills.width + 2 * Theme.horizontalPageMargin
-                    flickableDirection: Flickable.HorizontalFlick
-                    boundsBehavior: Flickable.StopAtBounds
-                    clip: true
-
-                    Row {
-                        id: pills
-
-                        x: Theme.horizontalPageMargin
-                        spacing: Theme.paddingMedium
-
-                        FilterPill {
-                            objectName: "feedPill"
-                            maxLabelWidth: Math.max(
-                                               Theme.itemSizeSmall,
-                                               pillStrip.width - 2 * Theme.horizontalPageMargin
-                                               - unreadPill.width - favouritePill.width
-                                               - datePill.width - 3 * pills.spacing
-                                               - 2 * Theme.paddingLarge)
-                            text: listView.searchFeedId !== 0 ? listView.offeredFeedName
-                                                              : qsTr("Feed")
-                            checked: listView.searchFeedId !== 0
-                            open: feedMenu.active
-                            onClicked: filters.toggle(feedMenu)
-                        }
-                        FilterPill {
-                            id: unreadPill
-
-                            objectName: "unreadPill"
-                            text: qsTr("Unread")
-                            checked: listView.searchUnread
-                            onClicked: listView.searchUnread = !listView.searchUnread
-                        }
-                        FilterPill {
-                            id: favouritePill
-
-                            objectName: "favouritePill"
-                            text: qsTr("Favourite")
-                            checked: listView.searchFavourite
-                            onClicked: listView.searchFavourite = !listView.searchFavourite
-                        }
-                        FilterPill {
-                            id: datePill
-
-                            objectName: "datePill"
-                            text: listView.searchDate !== "any"
-                                  ? listView.dateLabel(listView.searchDate) : qsTr("Date")
-                            checked: listView.searchDate !== "any"
-                            open: dateMenu.active
-                            onClicked: filters.toggle(dateMenu)
-                        }
-                    }
-                }
-
-                ContextMenu {
-                    id: feedMenu
-
-                    objectName: "feedMenu"
-
-                    MenuItem {
-                        objectName: "allFeeds"
-                        readonly property bool current: listView.searchFeedId === 0
-
-                        text: qsTr("All feeds")
-                        color: current || down ? Theme.highlightColor : Theme.primaryColor
-                        onClicked: listView.searchFeedId = 0
-                    }
-                    MenuItem {
-                        objectName: "offeredFeed"
-                        visible: listView.offeredFeedId !== 0
-                        readonly property bool current: listView.searchFeedId !== 0
-
-                        text: listView.offeredFeedName
-                        color: current || down ? Theme.highlightColor : Theme.primaryColor
-                        onClicked: listView.searchFeedId = listView.offeredFeedId
-                    }
-                    MenuItem {
-                        objectName: "chooseFeed"
-                        text: qsTr("Choose a feed…")
-                        onClicked: listView.chooseFeed()
-                    }
-                }
-
-                ContextMenu {
-                    id: dateMenu
-
-                    objectName: "dateMenu"
-
-                    Repeater {
-                        model: listView.dateChoices
-
-                        MenuItem {
-                            objectName: "dateChoice"
-                            readonly property bool current: modelData.value === listView.searchDate
-
-                            text: modelData.label
-                            color: current || down ? Theme.highlightColor : Theme.primaryColor
-                            onClicked: listView.searchDate = modelData.value
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -528,7 +561,8 @@ SilicaListView {
         verticalOffset: listView.placeholderDrop(
                             !listView.hostPage || listView.hostPage.isPortrait ? Screen.height : Screen.width,
                             height,
-                            listView.headerItem ? listView.headerItem.height : 0)
+                            listView.headerItem ? listView.headerItem.height : 0,
+                            listView.headingHeight)
         enabled: listView.entryModel
                  ? (listView.entryModel.ready
                     && listView.entryModel.count === 0
@@ -556,8 +590,8 @@ SilicaListView {
         text: listView.sectionTitle(section)
     }
 
-    function placeholderDrop(windowHeight, ownHeight, headerBottom) {
-        return Math.max(0, headerBottom + Theme.paddingLarge
+    function placeholderDrop(windowHeight, ownHeight, headerBottom, headingHeight) {
+        return Math.max(-headingHeight, headerBottom + Theme.paddingLarge
                         - (windowHeight / 3 - ownHeight / 2))
     }
 

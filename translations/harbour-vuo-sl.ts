@@ -186,32 +186,32 @@
     <name>EntryListPage</name>
     <message>
         <location filename="../qml/pages/EntryListPage.qml" line="10"/>
-        <location filename="../qml/pages/EntryListPage.qml" line="73"/>
+        <location filename="../qml/pages/EntryListPage.qml" line="74"/>
         <source>Unread</source>
         <translation>Neprebrani</translation>
     </message>
     <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="73"/>
+        <location filename="../qml/pages/EntryListPage.qml" line="74"/>
         <source>Favourites</source>
         <translation>Priljubljeni</translation>
     </message>
     <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="73"/>
+        <location filename="../qml/pages/EntryListPage.qml" line="74"/>
         <source>All</source>
         <translation>Vsi</translation>
     </message>
     <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="150"/>
+        <location filename="../qml/pages/EntryListPage.qml" line="161"/>
         <source>The server rejected the API key.</source>
         <translation>Strežnik je zavrnil ključ API.</translation>
     </message>
     <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="151"/>
+        <location filename="../qml/pages/EntryListPage.qml" line="162"/>
         <source>Open settings</source>
         <translation>Odpri nastavitve</translation>
     </message>
     <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="153"/>
+        <location filename="../qml/pages/EntryListPage.qml" line="164"/>
         <source>Refresh failed: %1</source>
         <translation>Osvežitev ni uspela: %1</translation>
     </message>
@@ -219,7 +219,7 @@
 <context>
     <name>EntryListView</name>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="213"/>
+        <location filename="../qml/components/EntryListView.qml" line="429"/>
         <source>%n selected</source>
         <translation>
             <numerusform>%n izbran</numerusform>
@@ -229,7 +229,8 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="215"/>
+        <location filename="../qml/components/EntryListView.qml" line="165"/>
+        <location filename="../qml/components/EntryListView.qml" line="431"/>
         <source>%n article(s)</source>
         <translation>
             <numerusform>%n članek</numerusform>
@@ -239,142 +240,142 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="247"/>
+        <location filename="../qml/components/EntryListView.qml" line="175"/>
         <source>Search articles</source>
         <extracomment>Placeholder in the empty search field.</extracomment>
         <translation>Išči članke</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="342"/>
+        <location filename="../qml/components/EntryListView.qml" line="272"/>
         <source>Unread</source>
         <translation>Neprebrani</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="350"/>
+        <location filename="../qml/components/EntryListView.qml" line="280"/>
         <source>Favourite</source>
         <translation>Priljubljeno</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="359"/>
+        <location filename="../qml/components/EntryListView.qml" line="289"/>
         <source>Date</source>
         <translation>Datum</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="376"/>
+        <location filename="../qml/components/EntryListView.qml" line="307"/>
         <source>All feeds</source>
         <translation>Vsi viri</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="391"/>
+        <location filename="../qml/components/EntryListView.qml" line="322"/>
         <source>Choose a feed…</source>
         <translation>Izberi vir…</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="435"/>
+        <location filename="../qml/components/EntryListView.qml" line="468"/>
         <source>Select all</source>
         <translation>Izberi vse</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="436"/>
+        <location filename="../qml/components/EntryListView.qml" line="469"/>
         <source>Deselect all</source>
         <translation>Prekliči izbiro</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="441"/>
-        <location filename="../qml/components/EntryListView.qml" line="874"/>
+        <location filename="../qml/components/EntryListView.qml" line="474"/>
+        <location filename="../qml/components/EntryListView.qml" line="908"/>
         <source>Mark as unread</source>
         <translation>Označi kot neprebrano</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="446"/>
-        <location filename="../qml/components/EntryListView.qml" line="874"/>
+        <location filename="../qml/components/EntryListView.qml" line="479"/>
+        <location filename="../qml/components/EntryListView.qml" line="908"/>
         <source>Mark as read</source>
         <translation>Označi kot prebrano</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="452"/>
+        <location filename="../qml/components/EntryListView.qml" line="485"/>
         <source>Settings</source>
         <translation>Nastavitve</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="457"/>
+        <location filename="../qml/components/EntryListView.qml" line="490"/>
         <source>Feeds</source>
         <translation>Viri</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="466"/>
-        <location filename="../qml/components/EntryListView.qml" line="473"/>
+        <location filename="../qml/components/EntryListView.qml" line="499"/>
+        <location filename="../qml/components/EntryListView.qml" line="506"/>
         <source>Select articles</source>
         <translation>Izberi članke</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="478"/>
+        <location filename="../qml/components/EntryListView.qml" line="511"/>
         <source>Mark all as read</source>
         <translation>Označi vse kot prebrano</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="485"/>
+        <location filename="../qml/components/EntryListView.qml" line="518"/>
         <source>Marking all as read</source>
         <translation>Označujem vse kot prebrano</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="494"/>
+        <location filename="../qml/components/EntryListView.qml" line="527"/>
         <source>Search</source>
         <comment>menu item</comment>
         <extracomment>Pulley menu item. A verb: it opens the search page.</extracomment>
         <translation>Išči</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="502"/>
+        <location filename="../qml/components/EntryListView.qml" line="535"/>
         <source>Search</source>
         <comment>page title</comment>
         <extracomment>The search page&apos;s title. A noun.</extracomment>
         <translation>Iskanje</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="510"/>
+        <location filename="../qml/components/EntryListView.qml" line="543"/>
         <source>Refresh</source>
         <translation>Osveži</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="541"/>
+        <location filename="../qml/components/EntryListView.qml" line="575"/>
         <source>No articles found</source>
         <translation>Ni najdenih člankov</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="542"/>
+        <location filename="../qml/components/EntryListView.qml" line="576"/>
         <source>No favourites</source>
         <translation>Ni priljubljenih</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="543"/>
+        <location filename="../qml/components/EntryListView.qml" line="577"/>
         <source>Nothing to read</source>
         <translation>Ni ničesar za branje</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="546"/>
+        <location filename="../qml/components/EntryListView.qml" line="580"/>
         <source>Remove a filter to search more articles.</source>
         <translation>Odstranite filter za iskanje po več člankih.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="547"/>
+        <location filename="../qml/components/EntryListView.qml" line="581"/>
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>Vuo išče po naslovu in besedilu vsakega članka v tej napravi ter po imenih vaših virov.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="614"/>
+        <location filename="../qml/components/EntryListView.qml" line="648"/>
         <source>Feeds (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
         <translation>Viri (%1 od %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="622"/>
+        <location filename="../qml/components/EntryListView.qml" line="656"/>
         <source>Feeds (%1)</source>
         <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
         <translation>Viri (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="549"/>
+        <location filename="../qml/components/EntryListView.qml" line="583"/>
         <source>Articles you add to favourites appear here</source>
         <translation>Članki, ki jih dodate med priljubljene, se prikažejo tukaj</translation>
     </message>
@@ -404,12 +405,12 @@
         <translation>Letos</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="550"/>
+        <location filename="../qml/components/EntryListView.qml" line="584"/>
         <source>Pull down to refresh</source>
         <translation>Povlecite navzdol za osvežitev</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="603"/>
+        <location filename="../qml/components/EntryListView.qml" line="637"/>
         <source>Load %n more</source>
         <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
@@ -420,37 +421,37 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="611"/>
+        <location filename="../qml/components/EntryListView.qml" line="645"/>
         <source>In titles (%1 of %2)</source>
         <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>V naslovih (%1 od %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="616"/>
+        <location filename="../qml/components/EntryListView.qml" line="650"/>
         <source>In article text (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>V besedilu člankov (%1 od %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="619"/>
+        <location filename="../qml/components/EntryListView.qml" line="653"/>
         <source>In titles (%1)</source>
         <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>V naslovih (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="624"/>
+        <location filename="../qml/components/EntryListView.qml" line="658"/>
         <source>In article text (%1)</source>
         <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>V besedilu člankov (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="333"/>
-        <location filename="../qml/components/EntryListView.qml" line="634"/>
+        <location filename="../qml/components/EntryListView.qml" line="262"/>
+        <location filename="../qml/components/EntryListView.qml" line="668"/>
         <source>Feed</source>
         <translation>Vir</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="754"/>
+        <location filename="../qml/components/EntryListView.qml" line="788"/>
         <source>%n min read</source>
         <translation>
             <numerusform>%n min branja</numerusform>
@@ -460,7 +461,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="755"/>
+        <location filename="../qml/components/EntryListView.qml" line="789"/>
         <source>%n min</source>
         <translation>
             <numerusform>%n min</numerusform>
@@ -470,22 +471,22 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="878"/>
+        <location filename="../qml/components/EntryListView.qml" line="912"/>
         <source>Remove favourite</source>
         <translation>Odstrani iz priljubljenih</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="878"/>
+        <location filename="../qml/components/EntryListView.qml" line="912"/>
         <source>Add favourite</source>
         <translation>Dodaj med priljubljene</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="882"/>
+        <location filename="../qml/components/EntryListView.qml" line="916"/>
         <source>Open in browser</source>
         <translation>Odpri v brskalniku</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="600"/>
+        <location filename="../qml/components/EntryListView.qml" line="634"/>
         <source>Load all results</source>
         <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
         <translation>Naloži vse</translation>

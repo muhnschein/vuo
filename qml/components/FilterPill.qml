@@ -12,6 +12,7 @@ Item {
     readonly property bool lit: pill.checked || pill.open || pill.down
 
     signal clicked()
+    signal pressAndHold()
 
     width: Math.min(label.implicitWidth, pill.maxLabelWidth) + 2 * Theme.paddingLarge
     height: label.height + 2 * Theme.paddingMedium
@@ -41,8 +42,10 @@ Item {
     MouseArea {
         id: mouse
 
+        objectName: "pillTouch"
         anchors.fill: parent
         anchors.margins: -Theme.paddingSmall
         onClicked: pill.clicked()
+        onPressAndHold: pill.pressAndHold()
     }
 }
