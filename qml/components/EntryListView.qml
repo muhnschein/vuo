@@ -213,7 +213,7 @@ SilicaListView {
                          ? qsTr("%n selected", "", listView.selectedCount)
                          : (listView.entryModel && listView.entryModel.count > 0
                             ? qsTr("%n article(s)", "", listView.entryModel.count)
-                            : "")
+                            : (listView.searching ? "\u00a0" : ""))
         }
 
         Label {
@@ -323,6 +323,12 @@ SilicaListView {
 
                         FilterPill {
                             objectName: "feedPill"
+                            maxLabelWidth: Math.max(
+                                               Theme.itemSizeSmall,
+                                               pillStrip.width - 2 * Theme.horizontalPageMargin
+                                               - unreadPill.width - favouritePill.width
+                                               - datePill.width - 3 * pills.spacing
+                                               - 2 * Theme.paddingLarge)
                             text: listView.searchFeedId !== 0 ? listView.offeredFeedName
                                                               : qsTr("Feed")
                             checked: listView.searchFeedId !== 0
@@ -330,18 +336,24 @@ SilicaListView {
                             onClicked: filters.toggle(feedMenu)
                         }
                         FilterPill {
+                            id: unreadPill
+
                             objectName: "unreadPill"
                             text: qsTr("Unread")
                             checked: listView.searchUnread
                             onClicked: listView.searchUnread = !listView.searchUnread
                         }
                         FilterPill {
+                            id: favouritePill
+
                             objectName: "favouritePill"
                             text: qsTr("Favourite")
                             checked: listView.searchFavourite
                             onClicked: listView.searchFavourite = !listView.searchFavourite
                         }
                         FilterPill {
+                            id: datePill
+
                             objectName: "datePill"
                             text: listView.searchDate !== "any"
                                   ? listView.dateLabel(listView.searchDate) : qsTr("Date")
@@ -359,15 +371,19 @@ SilicaListView {
 
                     MenuItem {
                         objectName: "allFeeds"
+                        readonly property bool current: listView.searchFeedId === 0
+
                         text: qsTr("All feeds")
-                        highlighted: listView.searchFeedId === 0
+                        color: current || down ? Theme.highlightColor : Theme.primaryColor
                         onClicked: listView.searchFeedId = 0
                     }
                     MenuItem {
                         objectName: "offeredFeed"
                         visible: listView.offeredFeedId !== 0
+                        readonly property bool current: listView.searchFeedId !== 0
+
                         text: listView.offeredFeedName
-                        highlighted: listView.searchFeedId !== 0
+                        color: current || down ? Theme.highlightColor : Theme.primaryColor
                         onClicked: listView.searchFeedId = listView.offeredFeedId
                     }
                     MenuItem {
@@ -387,8 +403,10 @@ SilicaListView {
 
                         MenuItem {
                             objectName: "dateChoice"
+                            readonly property bool current: modelData.value === listView.searchDate
+
                             text: modelData.label
-                            highlighted: modelData.value === listView.searchDate
+                            color: current || down ? Theme.highlightColor : Theme.primaryColor
                             onClicked: listView.searchDate = modelData.value
                         }
                     }
@@ -520,7 +538,7 @@ SilicaListView {
               : (listView.scopeKind === 1 ? qsTr("No favourites")
                                           : qsTr("Nothing to read"))
         hintText: listView.searching
-                  ? (listView.filtered
+                  ? (listView.filtered && listView.searchedText.trim().length > 0
                      ? qsTr("Remove a filter to search more articles.")
                      : qsTr("Vuo searches the title and text of every article on this device, and the names of your feeds."))
                   : (listView.scopeKind === 1

@@ -94,6 +94,24 @@ const PROBE_QML: &str = r#"
                    && got.getDate() === day && got.getHours() === 0 && got.getMinutes() === 0
                    ? 'yes' : 'no: ' + got
         }
+        function marked(name) {
+            var found = findAll(loader.item, name, [])
+            var out = []
+            for (var i = 0; i < found.length; i++) {
+                out.push(found[i].current && Qt.colorEqual(found[i].color, '#80c0ff') ? 'x' : '-')
+            }
+            return out.join('')
+        }
+        function typed(text) { loader.item.searchedText = text; return hint() }
+        function feedPillFits(name) {
+            loader.item.searchInFeed(9, name)
+            var names = ['feedPill', 'unreadPill', 'favouritePill', 'datePill']
+            var total = 2 * 24 + 3 * 8
+            for (var i = 0; i < names.length; i++) {
+                total += findAll(loader.item, names[i], [])[0].width
+            }
+            return total <= 540 ? 'fits' : 'too wide: ' + total
+        }
         function hint() { return findAll(loader.item, 'placeholder', [])[0].hintText }
         function unload() {
             gone = false
@@ -183,7 +201,16 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
     );
     assert_eq!(
         call!(engine, "hint"),
+        "Vuo searches the title and text of every article on this device, and the names of your feeds.",
+        "nothing typed yet: the filter is not why the list is empty"
+    );
+    assert_eq!(
+        call!(engine, "typed", QString::from("harbour")),
         "Remove a filter to search more articles."
+    );
+    assert_eq!(
+        call!(engine, "marked", QString::from("dateChoice")),
+        "x----"
     );
     assert_eq!(
         call!(engine, "click", QString::from("favouritePill"), 0),
@@ -202,6 +229,11 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         call!(engine, "pill", QString::from("datePill")),
         "Past week|true",
         "the pill names the chosen range"
+    );
+    assert_eq!(
+        call!(engine, "marked", QString::from("dateChoice")),
+        "--x--",
+        "the menu marks the chosen range, also after a tap on it"
     );
     assert_eq!(
         call!(engine, "click", QString::from("dateChoice"), 0),
@@ -232,6 +264,11 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         "Feed|false"
     );
     assert_eq!(
+        call!(engine, "marked", QString::from("allFeeds"))
+            + &call!(engine, "marked", QString::from("offeredFeed")),
+        "x-"
+    );
+    assert_eq!(
         call!(engine, "offered"),
         "true|Harbour Times",
         "the feed stays on the menu"
@@ -239,6 +276,21 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
     assert_eq!(
         call!(engine, "click", QString::from("offeredFeed"), 0),
         "7|false|true|false"
+    );
+    assert_eq!(
+        call!(engine, "marked", QString::from("allFeeds"))
+            + &call!(engine, "marked", QString::from("offeredFeed")),
+        "-x",
+        "the feed menu marks the feed searched, also after taps on both rows"
+    );
+    assert_eq!(
+        call!(
+            engine,
+            "feedPillFits",
+            QString::from("A feed with a very long name that cannot fit beside three pills")
+        ),
+        "fits",
+        "a long feed name is cut, the other pills stay on screen"
     );
 }
 

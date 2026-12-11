@@ -719,8 +719,8 @@ pub fn search_matches(
 /// [`crate::search::SearchQuery::matches`]).
 ///
 /// Every feed, hidden or not, as [`search_matches`]. Held whole, not by id: few
-/// dozen feeds, name and count each. None when `filter` names a feed: reader
-/// is already in it.
+/// dozen feeds, name and count each. None once `filter` narrows anything:
+/// filters describe articles; feed is neither unread, favourite nor dated.
 ///
 /// # Errors
 ///
@@ -733,7 +733,7 @@ pub fn search_feeds(
     let Some(parsed) = crate::search::SearchQuery::parse(query) else {
         return Ok(Vec::new());
     };
-    if filter.feed.is_some() {
+    if *filter != SearchFilter::default() {
         return Ok(Vec::new());
     }
     let mut stmt = conn.prepare("SELECT id, title FROM feeds")?;
@@ -1823,24 +1823,42 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(feeds(all), vec![10]);
-        assert_eq!(
-            feeds(SearchFilter {
-                unread: true,
-                starred: true,
-                since: Some(1000),
-                ..all
-            }),
-            vec![10],
-            "article filters do not hide a feed found by name"
-        );
-        assert_eq!(
-            feeds(SearchFilter {
-                feed: Some(FeedId(20)),
-                ..all
-            }),
-            Vec::<i64>::new(),
-            "inside one feed, no feed is offered"
-        );
+        for (filter, why) in [
+            (
+                SearchFilter {
+                    feed: Some(FeedId(20)),
+                    ..all
+                },
+                "inside one feed",
+            ),
+            (
+                SearchFilter {
+                    unread: true,
+                    ..all
+                },
+                "unread only",
+            ),
+            (
+                SearchFilter {
+                    starred: true,
+                    ..all
+                },
+                "favourites only",
+            ),
+            (
+                SearchFilter {
+                    since: Some(1),
+                    ..all
+                },
+                "from a date on",
+            ),
+        ] {
+            assert_eq!(
+                feeds(filter),
+                Vec::<i64>::new(),
+                "{why}: filters describe articles, so no feed is offered"
+            );
+        }
     }
 
     #[test]

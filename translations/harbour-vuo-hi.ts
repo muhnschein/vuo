@@ -239,136 +239,136 @@
         <translation>लेख खोजें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="334"/>
+        <location filename="../qml/components/EntryListView.qml" line="342"/>
         <source>Unread</source>
         <translation>अपठित</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="340"/>
+        <location filename="../qml/components/EntryListView.qml" line="350"/>
         <source>Favourite</source>
         <translation>पसंदीदा</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="347"/>
+        <location filename="../qml/components/EntryListView.qml" line="359"/>
         <source>Date</source>
         <translation>तारीख़</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="362"/>
+        <location filename="../qml/components/EntryListView.qml" line="376"/>
         <source>All feeds</source>
         <translation>सभी फ़ीड</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="375"/>
+        <location filename="../qml/components/EntryListView.qml" line="391"/>
         <source>Choose a feed…</source>
         <translation>फ़ीड चुनें…</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="417"/>
+        <location filename="../qml/components/EntryListView.qml" line="435"/>
         <source>Select all</source>
         <translation>सभी चुनें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="418"/>
+        <location filename="../qml/components/EntryListView.qml" line="436"/>
         <source>Deselect all</source>
         <translation>चयन हटाएँ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="423"/>
-        <location filename="../qml/components/EntryListView.qml" line="847"/>
+        <location filename="../qml/components/EntryListView.qml" line="441"/>
+        <location filename="../qml/components/EntryListView.qml" line="865"/>
         <source>Mark as unread</source>
         <translation>अपठित चिह्नित करें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="428"/>
-        <location filename="../qml/components/EntryListView.qml" line="847"/>
+        <location filename="../qml/components/EntryListView.qml" line="446"/>
+        <location filename="../qml/components/EntryListView.qml" line="865"/>
         <source>Mark as read</source>
         <translation>पढ़ा हुआ चिह्नित करें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="434"/>
+        <location filename="../qml/components/EntryListView.qml" line="452"/>
         <source>Settings</source>
         <translation>सेटिंग्स</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="439"/>
+        <location filename="../qml/components/EntryListView.qml" line="457"/>
         <source>Feeds</source>
         <translation>फ़ीड</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="448"/>
-        <location filename="../qml/components/EntryListView.qml" line="455"/>
+        <location filename="../qml/components/EntryListView.qml" line="466"/>
+        <location filename="../qml/components/EntryListView.qml" line="473"/>
         <source>Select articles</source>
         <translation>लेख चुनें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="460"/>
+        <location filename="../qml/components/EntryListView.qml" line="478"/>
         <source>Mark all as read</source>
         <translation>सभी पढ़े हुए चिह्नित करें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="467"/>
+        <location filename="../qml/components/EntryListView.qml" line="485"/>
         <source>Marking all as read</source>
         <translation>सभी पढ़े हुए चिह्नित हो रहे हैं</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="476"/>
+        <location filename="../qml/components/EntryListView.qml" line="494"/>
         <source>Search</source>
         <comment>menu item</comment>
         <extracomment>Pulley menu item. A verb: it opens the search page.</extracomment>
         <translation>खोजें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="484"/>
+        <location filename="../qml/components/EntryListView.qml" line="502"/>
         <source>Search</source>
         <comment>page title</comment>
         <extracomment>The search page&apos;s title. A noun.</extracomment>
         <translation>खोज</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="492"/>
+        <location filename="../qml/components/EntryListView.qml" line="510"/>
         <source>Refresh</source>
         <translation>ताज़ा करें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="519"/>
+        <location filename="../qml/components/EntryListView.qml" line="537"/>
         <source>No articles found</source>
         <translation>कोई लेख नहीं मिला</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="520"/>
+        <location filename="../qml/components/EntryListView.qml" line="538"/>
         <source>No favourites</source>
         <translation>कोई पसंदीदा नहीं</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="521"/>
+        <location filename="../qml/components/EntryListView.qml" line="539"/>
         <source>Nothing to read</source>
         <translation>पढ़ने को कुछ नहीं</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="524"/>
+        <location filename="../qml/components/EntryListView.qml" line="542"/>
         <source>Remove a filter to search more articles.</source>
         <translation>अधिक लेखों में खोजने के लिए कोई फ़िल्टर हटाएँ।</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="525"/>
+        <location filename="../qml/components/EntryListView.qml" line="543"/>
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>Vuo इस डिवाइस के हर लेख के शीर्षक और पाठ में, तथा आपके फ़ीड के नामों में खोज करता है।</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="587"/>
+        <location filename="../qml/components/EntryListView.qml" line="605"/>
         <source>Feeds (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
         <translation>फ़ीड (%2 में से %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="595"/>
+        <location filename="../qml/components/EntryListView.qml" line="613"/>
         <source>Feeds (%1)</source>
         <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
         <translation>फ़ीड (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="527"/>
+        <location filename="../qml/components/EntryListView.qml" line="545"/>
         <source>Articles you add to favourites appear here</source>
         <translation>पसंदीदा में जोड़े गए लेख यहाँ दिखाई देते हैं</translation>
     </message>
@@ -398,12 +398,12 @@
         <translation>इस वर्ष</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="528"/>
+        <location filename="../qml/components/EntryListView.qml" line="546"/>
         <source>Pull down to refresh</source>
         <translation>ताज़ा करने के लिए नीचे खींचें</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="576"/>
+        <location filename="../qml/components/EntryListView.qml" line="594"/>
         <source>Load %n more</source>
         <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
@@ -412,37 +412,37 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="584"/>
+        <location filename="../qml/components/EntryListView.qml" line="602"/>
         <source>In titles (%1 of %2)</source>
         <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>शीर्षकों में (%2 में से %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="589"/>
+        <location filename="../qml/components/EntryListView.qml" line="607"/>
         <source>In article text (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>लेख के पाठ में (%2 में से %1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="592"/>
+        <location filename="../qml/components/EntryListView.qml" line="610"/>
         <source>In titles (%1)</source>
         <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>शीर्षकों में (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="597"/>
+        <location filename="../qml/components/EntryListView.qml" line="615"/>
         <source>In article text (%1)</source>
         <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>लेख के पाठ में (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="327"/>
-        <location filename="../qml/components/EntryListView.qml" line="607"/>
+        <location filename="../qml/components/EntryListView.qml" line="333"/>
+        <location filename="../qml/components/EntryListView.qml" line="625"/>
         <source>Feed</source>
         <translation>फ़ीड</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="727"/>
+        <location filename="../qml/components/EntryListView.qml" line="745"/>
         <source>%n min read</source>
         <translation>
             <numerusform>%n मिनट पढ़ना</numerusform>
@@ -450,7 +450,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="728"/>
+        <location filename="../qml/components/EntryListView.qml" line="746"/>
         <source>%n min</source>
         <translation>
             <numerusform>%n मिनट</numerusform>
@@ -458,22 +458,22 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="851"/>
+        <location filename="../qml/components/EntryListView.qml" line="869"/>
         <source>Remove favourite</source>
         <translation>पसंदीदा से हटाएँ</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="851"/>
+        <location filename="../qml/components/EntryListView.qml" line="869"/>
         <source>Add favourite</source>
         <translation>पसंदीदा में जोड़ें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="855"/>
+        <location filename="../qml/components/EntryListView.qml" line="873"/>
         <source>Open in browser</source>
         <translation>ब्राउज़र में खोलें</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="573"/>
+        <location filename="../qml/components/EntryListView.qml" line="591"/>
         <source>Load all results</source>
         <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
         <translation>सभी लोड करें</translation>

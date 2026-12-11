@@ -7,12 +7,13 @@ Item {
     property alias text: label.text
     property bool checked: false
     property bool open: false
+    property real maxLabelWidth: Theme.itemSizeExtraLarge * 2
     readonly property bool down: mouse.pressed && mouse.containsMouse
     readonly property bool lit: pill.checked || pill.open || pill.down
 
     signal clicked()
 
-    width: Math.min(label.implicitWidth, Theme.itemSizeExtraLarge * 2) + 2 * Theme.paddingLarge
+    width: Math.min(label.implicitWidth, pill.maxLabelWidth) + 2 * Theme.paddingLarge
     height: label.height + 2 * Theme.paddingMedium
 
     Rectangle {
