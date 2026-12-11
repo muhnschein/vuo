@@ -37,6 +37,9 @@ const PROBE_QML: &str = r#"
             property int textNextLoad: 10
             function loadMoreIn(kind) {}
             function setSearch(text) {}
+            function setSearchFilter(feed, unread, favourite, since) {}
+            property bool syncErrorIsAuth: false
+            property string syncError: ""
             function setScope(kind, id) {}
             function requestSync() {}
             function loadMore() {}

@@ -11,12 +11,15 @@ Dialog {
     Column {
         width: parent.width
 
-        DialogHeader { acceptText: qsTr("Subscribe") }
+        //% "Subscribe"
+        DialogHeader { acceptText: qsTrId("vuo-addfeed-accept") }
 
         TextField {
             width: parent.width
-            label: qsTr("Feed or site address")
-            placeholderText: qsTr("https://example.com/feed.xml")
+            //% "Feed or site address"
+            label: qsTrId("vuo-addfeed-url-label")
+            //% "https://example.com/feed.xml"
+            placeholderText: qsTrId("vuo-addfeed-url-placeholder")
             inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
             text: dialog.feedUrl
             onTextChanged: dialog.feedUrl = text

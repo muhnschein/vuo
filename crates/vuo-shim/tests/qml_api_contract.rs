@@ -87,13 +87,16 @@ fn every_scope_tab_has_a_scope_kind() {
     let both = format!("{page}\n{view}");
 
     let array_len = |source: &str, needle: &str| -> usize {
-        let line = source
+        let code: String = source
             .lines()
-            .find(|l| l.trim_start().starts_with(needle))
-            .unwrap_or_else(|| panic!("no line starting `{needle}`"));
-        let open = line.find('[').expect("an array literal");
-        let close = line[open..].find(']').expect("a closed array literal") + open;
-        let inner = line[open + 1..close].trim();
+            .skip_while(|l| !l.trim_start().starts_with(needle))
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!code.is_empty(), "no line starting `{needle}`");
+        let open = code.find('[').expect("an array literal");
+        let close = code[open..].find(']').expect("a closed array literal") + open;
+        let inner = code[open + 1..close].trim();
         if inner.is_empty() {
             0
         } else {
@@ -442,7 +445,7 @@ fn every_member_the_qml_uses_is_implemented_in_rust() {
 const ROLES_QML_DOES_NOT_USE: &[&str] = &["plainText", "codeLanguage", "ordered", "author"];
 
 const QML_VALUE_NAMES: &[&str] = &[
-    "qsTr",
+    "qsTrId",
     "pageStack",
     "remorseAction",
     "currentIndex",

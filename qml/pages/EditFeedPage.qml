@@ -62,7 +62,8 @@ Page {
         if (page.model.updateOk) {
             return
         } else {
-            notice.post(qsTr("Could not save: %1").arg(page.model.updateError), true, "")
+            //% "Could not save: %1"
+            notice.post(qsTrId("vuo-editfeed-notice-save-failed").arg(page.model.updateError), true, "")
         }
     }
 
@@ -74,13 +75,16 @@ Page {
             id: form
             width: parent.width
 
-            PageHeader { title: qsTr("Feed settings") }
+            //% "Feed settings"
+            PageHeader { title: qsTrId("vuo-editfeed-title") }
 
             TextField {
                 id: titleField
                 width: parent.width
-                label: qsTr("Name")
-                placeholderText: qsTr("Name")
+                //% "Name"
+                label: qsTrId("vuo-editfeed-name-label")
+                //% "Name"
+                placeholderText: qsTrId("vuo-editfeed-name-placeholder")
                 text: page.feedTitle
                 inputMethodHints: Qt.ImhNoPredictiveText
                 Keys.onReturnPressed: titleField.focus = false
@@ -90,9 +94,10 @@ Page {
             }
 
             TextSwitch {
-                text: qsTr("Fetch original content")
-                description: qsTr("The server downloads each article from its "
-                                  + "website instead of using the text in the feed.")
+                //% "Fetch original content"
+                text: qsTrId("vuo-editfeed-original")
+                //% "The server downloads each article from its website instead of using the text in the feed."
+                description: qsTrId("vuo-editfeed-original-description")
                 checked: page.crawler
                 onCheckedChanged: if (page.ready && page.crawler !== checked) {
                     page.crawler = checked
@@ -101,7 +106,8 @@ Page {
             }
 
             TextSwitch {
-                text: qsTr("Hide from Unread and All")
+                //% "Hide from Unread and All"
+                text: qsTrId("vuo-editfeed-hide")
                 checked: page.hideGlobally
                 onCheckedChanged: if (page.ready && page.hideGlobally !== checked) {
                     page.hideGlobally = checked
@@ -110,7 +116,8 @@ Page {
             }
 
             TextSwitch {
-                text: qsTr("Do not refresh this feed")
+                //% "Do not refresh this feed"
+                text: qsTrId("vuo-editfeed-no-refresh")
                 checked: page.feedDisabled
                 onCheckedChanged: if (page.ready && page.feedDisabled !== checked) {
                     page.feedDisabled = checked

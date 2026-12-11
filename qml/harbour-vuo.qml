@@ -44,9 +44,11 @@ ApplicationWindow {
         }
         var count = arrivals.articleCount()
         var total = arrivals.unreadTotal()
-        var summary = qsTr("%n new article(s)", "", count)
+        //% "%n new article(s)"
+        var summary = qsTrId("vuo-notification-new", count)
         if (total > count) {
-            summary += " \u00b7 " + qsTr("%n unread", "", total)
+            //% "%n unread"
+            summary += " \u00b7 " + qsTrId("vuo-notification-unread", total)
         }
         arrivalNotice.summary = summary
         var banner = action === app.announceBanner

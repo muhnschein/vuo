@@ -21,9 +21,17 @@ SilicaListView {
         }
         if (listView.searching) {
             listView.search("")
+            listView.applyFilter()
         }
         if (listView.searching) {
             listView.currentIndex = -1
+        }
+    }
+
+    Component.onDestruction: {
+        if (listView.searching && listView.entryModel) {
+            listView.entryModel.setSearch("")
+            listView.entryModel.setSearchFilter(0, false, false, 0)
         }
     }
 
@@ -44,10 +52,310 @@ SilicaListView {
     property string searchText: ""
     property string searchedText: ""
 
+    property int originFeedId: 0
+    property string originFeedName: ""
+    property int offeredFeedId: listView.originFeedId
+    property string offeredFeedName: listView.originFeedName
+    property int searchFeedId: listView.originFeedId
+    property bool searchUnread: false
+    property bool searchFavourite: false
+    property string searchDate: "any"
+    readonly property bool filtered: listView.searchFeedId !== 0 || listView.searchUnread
+                                     || listView.searchFavourite
+                                     || listView.searchDate !== "any"
+    readonly property var dateChoices: [
+        //% "Any time"
+        { value: "any", label: qsTrId("vuo-search-date-menu-any") },
+        //% "Today"
+        { value: "today", label: qsTrId("vuo-search-date-menu-today") },
+        //% "Past week"
+        { value: "week", label: qsTrId("vuo-search-date-menu-week") },
+        //% "Past month"
+        { value: "month", label: qsTrId("vuo-search-date-menu-month") },
+        //% "This year"
+        { value: "year", label: qsTrId("vuo-search-date-menu-year") }
+    ]
+
+    function dateLabel(value) {
+        for (var i = 0; i < listView.dateChoices.length; i++) {
+            if (listView.dateChoices[i].value === value) {
+                return listView.dateChoices[i].label
+            }
+        }
+        return ""
+    }
+
+    function searchSince(preset, now) {
+        var day = 24 * 60 * 60 * 1000
+        var from
+        if (preset === "today") {
+            from = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+        } else if (preset === "week") {
+            from = new Date(now.getTime() - 7 * day)
+        } else if (preset === "month") {
+            from = new Date(now.getTime() - 30 * day)
+        } else if (preset === "year") {
+            from = new Date(now.getFullYear(), 0, 1)
+        } else {
+            return 0
+        }
+        return Math.floor(from.getTime() / 1000)
+    }
+
+    function applyFilter() {
+        if (listView.searching && listView.entryModel) {
+            listView.entryModel.setSearchFilter(
+                        listView.searchFeedId, listView.searchUnread,
+                        listView.searchFavourite,
+                        listView.searchSince(listView.searchDate, new Date()))
+        }
+    }
+
+    function searchInFeed(feedId, name) {
+        listView.offeredFeedId = feedId
+        listView.offeredFeedName = name
+        listView.searchFeedId = feedId
+    }
+
+    function chooseFeed() {
+        var picker = pageStack.push(Qt.resolvedUrl("../pages/FeedPickerPage.qml"), {
+            model: listView.hostPage ? listView.hostPage.feedModel : null
+        })
+        picker.picked.connect(listView.searchInFeed)
+    }
+
+    onSearchFeedIdChanged: listView.applyFilter()
+    onSearchUnreadChanged: listView.applyFilter()
+    onSearchFavouriteChanged: listView.applyFilter()
+    onSearchDateChanged: listView.applyFilter()
+
     function search(text) {
         if (listView.entryModel) {
             listView.searchedText = text
             listView.entryModel.setSearch(text)
+        }
+    }
+
+    function searchNow() {
+        searchDelay.stop()
+        listView.search(listView.searchText)
+    }
+
+    property Item headingHost: null
+    readonly property Item searchHeading: headingBox.item
+    readonly property real headingHeight: listView.headingHost && headingBox.item
+                                          ? headingBox.item.height : 0
+
+    Loader {
+        id: headingBox
+
+        parent: listView.headingHost
+        width: parent ? parent.width : 0
+        active: listView.searching
+
+        sourceComponent: SilicaFlickable {
+            id: heading
+
+            width: parent ? parent.width : 0
+            height: filters.y + filters.height
+            contentWidth: width
+            contentHeight: height
+
+            PageHeader {
+                id: pageTitle
+
+                width: heading.width
+                title: listView.scopeLabel
+                description: listView.entryModel && listView.entryModel.count > 0
+                             //% "%n article(s)"
+                             ? qsTrId("vuo-list-header-count", listView.entryModel.count)
+                             : "\u00a0"
+            }
+
+            SearchField {
+                id: searchField
+                objectName: "searchField"
+
+                y: pageTitle.height
+                width: heading.width
+                //% "Search articles"
+                placeholderText: qsTrId("vuo-search-placeholder")
+                inputMethodHints: Qt.ImhNoPredictiveText
+                onTextChanged: listView.searchText = searchField.text
+                Keys.onReturnPressed: searchField.submit()
+                Keys.onEnterPressed: searchField.submit()
+
+                property bool _focused: false
+
+                function submit() {
+                    listView.searchNow()
+                    searchField.focus = false
+                }
+
+                function raiseKeyboard() {
+                    if (listView.searching && !searchField._focused && listView.hostPage
+                            && listView.hostPage.status === PageStatus.Active
+                            && Qt.application.active) {
+                        searchField._focused = true
+                        searchField.forceActiveFocus()
+                    }
+                }
+
+                Connections {
+                    target: listView.hostPage
+                    onStatusChanged: searchField.raiseKeyboard()
+                }
+                Connections {
+                    target: Qt.application
+                    onActiveChanged: searchField.raiseKeyboard()
+                }
+            }
+
+            Item {
+                id: filters
+
+                readonly property Item openMenu: feedMenu.active ? feedMenu
+                                                 : dateMenu.active ? dateMenu : null
+
+                function show(menu) {
+                    if (filters.openMenu && filters.openMenu !== menu) {
+                        filters.openMenu.close()
+                    }
+                    if (!menu.active) {
+                        menu.open(filters)
+                    }
+                }
+
+                function toggle(menu) {
+                    var wasOpen = filters.openMenu
+                    if (wasOpen) {
+                        wasOpen.close()
+                    }
+                    if (wasOpen !== menu) {
+                        menu.open(filters)
+                    }
+                }
+
+                y: searchField.y + searchField.height
+                width: heading.width
+                height: pillStrip.height + feedMenu.height + dateMenu.height
+
+                Flickable {
+                    id: pillStrip
+
+                    objectName: "filterPills"
+                    width: parent.width
+                    height: pills.height + Theme.paddingMedium
+                    contentWidth: pills.width + 2 * Theme.horizontalPageMargin
+                    flickableDirection: Flickable.HorizontalFlick
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+
+                    Row {
+                        id: pills
+
+                        x: Theme.horizontalPageMargin
+                        spacing: Theme.paddingMedium
+
+                        FilterPill {
+                            objectName: "feedPill"
+                            maxLabelWidth: Math.max(
+                                               Theme.itemSizeSmall,
+                                               pillStrip.width - 2 * Theme.horizontalPageMargin
+                                               - unreadPill.width - favouritePill.width
+                                               - datePill.width - 3 * pills.spacing
+                                               - 2 * Theme.paddingLarge)
+                            text: listView.searchFeedId !== 0 ? listView.offeredFeedName
+                                                              //% "Feed"
+                                                              : qsTrId("vuo-search-pill-feed")
+                            checked: listView.searchFeedId !== 0
+                            open: feedMenu.active
+                            onClicked: filters.toggle(feedMenu)
+                            onPressAndHold: filters.show(feedMenu)
+                        }
+                        FilterPill {
+                            id: unreadPill
+
+                            objectName: "unreadPill"
+                            //% "Unread"
+                            text: qsTrId("vuo-search-pill-unread")
+                            checked: listView.searchUnread
+                            onClicked: listView.searchUnread = !listView.searchUnread
+                        }
+                        FilterPill {
+                            id: favouritePill
+
+                            objectName: "favouritePill"
+                            //% "Favourite"
+                            text: qsTrId("vuo-search-pill-favourite")
+                            checked: listView.searchFavourite
+                            onClicked: listView.searchFavourite = !listView.searchFavourite
+                        }
+                        FilterPill {
+                            id: datePill
+
+                            objectName: "datePill"
+                            text: listView.searchDate !== "any"
+                                  //% "Date"
+                                  ? listView.dateLabel(listView.searchDate) : qsTrId("vuo-search-pill-date")
+                            checked: listView.searchDate !== "any"
+                            open: dateMenu.active
+                            onClicked: filters.toggle(dateMenu)
+                            onPressAndHold: filters.show(dateMenu)
+                        }
+                    }
+                }
+
+                ContextMenu {
+                    id: feedMenu
+
+                    objectName: "feedMenu"
+
+                    MenuItem {
+                        objectName: "allFeeds"
+                        readonly property bool current: listView.searchFeedId === 0
+
+                        //% "All feeds"
+                        text: qsTrId("vuo-search-feed-menu-all")
+                        color: current || down ? Theme.highlightColor : Theme.primaryColor
+                        onClicked: listView.searchFeedId = 0
+                    }
+                    MenuItem {
+                        objectName: "offeredFeed"
+                        visible: listView.offeredFeedId !== 0
+                        readonly property bool current: listView.searchFeedId !== 0
+
+                        text: listView.offeredFeedName
+                        color: current || down ? Theme.highlightColor : Theme.primaryColor
+                        onClicked: listView.searchFeedId = listView.offeredFeedId
+                    }
+                    MenuItem {
+                        objectName: "chooseFeed"
+                        //% "Choose a feed…"
+                        text: qsTrId("vuo-search-feed-menu-choose")
+                        onClicked: listView.chooseFeed()
+                    }
+                }
+
+                ContextMenu {
+                    id: dateMenu
+
+                    objectName: "dateMenu"
+
+                    Repeater {
+                        model: listView.dateChoices
+
+                        MenuItem {
+                            objectName: "dateChoice"
+                            readonly property bool current: modelData.value === listView.searchDate
+
+                            text: modelData.label
+                            color: current || down ? Theme.highlightColor : Theme.primaryColor
+                            onClicked: listView.searchDate = modelData.value
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -112,7 +420,7 @@ SilicaListView {
         id: head
 
         width: listView.width
-        height: searchBox.y + searchBox.height
+        height: nameLabel.y + (listView.title.length > 0 ? nameLabel.height : 0)
 
         Item {
             id: stripSpace
@@ -124,16 +432,18 @@ SilicaListView {
         PageHeader {
             id: pageTitle
 
+            objectName: "listTitle"
             y: stripSpace.height
             width: parent.width
-            visible: !listView.showScopeTabs
-            height: listView.showScopeTabs ? 0 : implicitHeight
+            visible: !listView.showScopeTabs && !listView.searching
+            height: listView.showScopeTabs || listView.searching ? 0 : implicitHeight
             title: listView.scopeLabel
             description: listView.selecting
-                         ? qsTr("%n selected", "", listView.selectedCount)
+                         //% "%n selected"
+                         ? qsTrId("vuo-list-header-selected", listView.selectedCount)
                          : (listView.entryModel && listView.entryModel.count > 0
-                            ? qsTr("%n article(s)", "", listView.entryModel.count)
-                            : "")
+                            //% "%n article(s)"
+                            ? qsTrId("vuo-list-header-count", listView.entryModel.count) : "")
         }
 
         Label {
@@ -150,52 +460,6 @@ SilicaListView {
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeLarge
             color: Theme.highlightColor
-        }
-
-        Loader {
-            id: searchBox
-
-            y: nameLabel.y + (listView.title.length > 0 ? nameLabel.height : 0)
-            width: parent.width
-            active: listView.searching
-
-            sourceComponent: SearchField {
-                id: searchField
-                objectName: "searchField"
-
-                width: parent.width
-                placeholderText: qsTr("Search articles")
-                inputMethodHints: Qt.ImhNoPredictiveText
-                onTextChanged: listView.searchText = searchField.text
-                Keys.onReturnPressed: searchField.submit()
-                Keys.onEnterPressed: searchField.submit()
-
-                property bool _focused: false
-
-                function submit() {
-                    searchDelay.stop()
-                    listView.search(listView.searchText)
-                    searchField.focus = false
-                }
-
-                function raiseKeyboard() {
-                    if (listView.searching && !searchField._focused && listView.hostPage
-                            && listView.hostPage.status === PageStatus.Active
-                            && Qt.application.active) {
-                        searchField._focused = true
-                        searchField.forceActiveFocus()
-                    }
-                }
-
-                Connections {
-                    target: listView.hostPage
-                    onStatusChanged: searchField.raiseKeyboard()
-                }
-                Connections {
-                    target: Qt.application
-                    onActiveChanged: searchField.raiseKeyboard()
-                }
-            }
         }
     }
 
@@ -216,64 +480,77 @@ SilicaListView {
 
         MenuItem {
             visible: listView.selecting
-            text: listView.selectedCount < listView.count ? qsTr("Select all")
-                                                          : qsTr("Deselect all")
+            //% "Select all"
+            text: listView.selectedCount < listView.count ? qsTrId("vuo-list-menu-select-all")
+                                                          //% "Deselect all"
+                                                          : qsTrId("vuo-list-menu-deselect-all")
             onClicked: listView.selectAll(listView.selectedCount < listView.count)
         }
         MenuItem {
             visible: listView.selecting && listView.selectedCount > 0
-            text: qsTr("Mark as unread")
+            //% "Mark as unread"
+            text: qsTrId("vuo-list-menu-selected-unread")
             onClicked: listView.applyRead(false)
         }
         MenuItem {
             visible: listView.selecting && listView.selectedCount > 0
-            text: qsTr("Mark as read")
+            //% "Mark as read"
+            text: qsTrId("vuo-list-menu-selected-read")
             onClicked: listView.applyRead(true)
         }
 
         MenuItem {
             visible: !listView.selecting && !listView.searching
-            text: qsTr("Settings")
+            //% "Settings"
+            text: qsTrId("vuo-list-menu-settings")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/SettingsPage.qml"))
         }
         MenuItem {
             visible: !listView.selecting && !listView.searching
-            text: qsTr("Feeds")
+            //% "Feeds"
+            text: qsTrId("vuo-list-menu-feeds")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/FeedListPage.qml"),
                                       { model: listView.hostPage ? listView.hostPage.feedModel : null,
+                                        searchModel: listView.hostPage ? listView.hostPage.searchModel : null,
                                         entryModel: listView.hostPage ? listView.hostPage.browseModel : null,
                                         noticeModel: listView.hostPage ? listView.hostPage.noticeModel : null })
         }
         MenuItem {
             visible: !listView.selecting && !listView.searching && listView.count > 0
-            text: qsTr("Select articles")
+            //% "Select articles"
+            text: qsTrId("vuo-list-menu-select")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/EntryListPage.qml"), {
                 model: listView.entryModel,
                 feedModel: listView.hostPage ? listView.hostPage.feedModel : null,
                 noticeModel: listView.hostPage ? listView.hostPage.noticeModel : null,
                 scopeKind: listView.scopeKind,
                 scopeId: listView.scopeId,
-                scopeLabel: qsTr("Select articles"),
+                //% "Select articles"
+                scopeLabel: qsTrId("vuo-list-select-title"),
                 selecting: true
             })
         }
         MenuItem {
-            text: qsTr("Mark all as read")
+            //% "Mark all as read"
+            text: qsTrId("vuo-list-menu-all-read")
             visible: !listView.selecting && !listView.searching
                      && listView.scopeKind !== 2
             onClicked: {
                 var kind = listView.scopeKind
                 var id = listView.scopeId
                 var model = listView.entryModel
-                remorse.execute(qsTr("Marking all as read"), function() {
+                //% "Marking all as read"
+                remorse.execute(qsTrId("vuo-list-remorse-all-read"), function() {
                     model.markAllReadIn(kind, id)
                 })
             }
         }
         MenuItem {
             visible: !listView.selecting && !listView.searching
-                     && listView.showScopeTabs
-            text: qsTr("Search", "menu item")
+                     && (listView.showScopeTabs || listView.scopeKind === 3)
+                     && listView.hostPage && listView.hostPage.searchModel
+            //% "Search"
+            text: qsTrId("vuo-list-menu-search")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/EntryListPage.qml"), {
                 model: listView.hostPage ? listView.hostPage.searchModel : null,
                 searchModel: listView.hostPage ? listView.hostPage.searchModel : null,
@@ -281,13 +558,17 @@ SilicaListView {
                 feedModel: listView.hostPage ? listView.hostPage.feedModel : null,
                 noticeModel: listView.hostPage ? listView.hostPage.noticeModel : null,
                 scopeKind: 5,
-                scopeLabel: qsTr("Search", "page title"),
+                //% "Search"
+                scopeLabel: qsTrId("vuo-search-title"),
+                searchFeedId: listView.scopeKind === 3 ? listView.scopeId : 0,
+                searchFeedName: listView.scopeKind === 3 ? listView.title : "",
                 searching: true
             })
         }
         MenuItem {
             visible: !listView.selecting && !listView.searching
-            text: qsTr("Refresh")
+            //% "Refresh"
+            text: qsTrId("vuo-list-menu-refresh")
             onClicked: pulley.refreshPending = true
         }
     }
@@ -305,6 +586,11 @@ SilicaListView {
 
     ViewPlaceholder {
         objectName: "placeholder"
+        verticalOffset: listView.placeholderDrop(
+                            !listView.hostPage || listView.hostPage.isPortrait ? Screen.height : Screen.width,
+                            height,
+                            listView.headerItem ? listView.headerItem.height : 0,
+                            listView.headingHeight)
         enabled: listView.entryModel
                  ? (listView.entryModel.ready
                     && listView.entryModel.count === 0
@@ -314,20 +600,34 @@ SilicaListView {
         text: listView.searching
               ? (listView.searchedText.trim().length === 0
                  || (listView.entryModel && listView.entryModel.count > 0)
-                 ? "" : qsTr("No articles found"))
-              : (listView.scopeKind === 1 ? qsTr("No favourites")
-                                          : qsTr("Nothing to read"))
+                 //% "No articles found"
+                 ? "" : qsTrId("vuo-search-empty"))
+              //% "No favourites"
+              : (listView.scopeKind === 1 ? qsTrId("vuo-list-empty-favourites")
+                                          //% "Nothing to read"
+                                          : qsTrId("vuo-list-empty-unread"))
         hintText: listView.searching
-                  ? qsTr("Vuo searches the title and text of every article on this device, and the names of your feeds.")
+                  ? (listView.filtered && listView.searchedText.trim().length > 0
+                     //% "Remove a filter to search more articles."
+                     ? qsTrId("vuo-search-empty-filtered-hint")
+                     //% "Vuo searches the title and text of every article on this device, and the names of your feeds."
+                     : qsTrId("vuo-search-empty-hint"))
                   : (listView.scopeKind === 1
-                     ? qsTr("Articles you add to favourites appear here")
-                     : qsTr("Pull down to refresh"))
+                     //% "Articles you add to favourites appear here"
+                     ? qsTrId("vuo-list-empty-favourites-hint")
+                     //% "Pull down to refresh"
+                     : qsTrId("vuo-list-empty-hint"))
     }
 
     section.property: listView.searching ? "matchKind" : ""
     section.delegate: SectionHeader {
         objectName: "sectionHeader"
         text: listView.sectionTitle(section)
+    }
+
+    function placeholderDrop(windowHeight, ownHeight, headerBottom, headingHeight) {
+        return Math.max(-headingHeight, headerBottom + Theme.paddingLarge
+                        - (windowHeight / 3 - ownHeight / 2))
     }
 
     function groupTotal(kind) {
@@ -366,10 +666,12 @@ SilicaListView {
     function loadMoreText(kind) {
         var next = listView.groupNextLoad(kind)
         if (next <= 0) {
-            return qsTr("Load all results")
+            //% "Load all results"
+            return qsTrId("vuo-search-load-all")
         }
         var left = listView.groupTotal(kind) - listView.groupShown(kind)
-        return qsTr("Load %n more", "", Math.min(next, left))
+        //% "Load %n more"
+        return qsTrId("vuo-search-load-more", Math.min(next, left))
     }
 
     function sectionTitle(kind) {
@@ -377,20 +679,26 @@ SilicaListView {
         var shown = listView.groupShown(kind)
         if (shown < total) {
             if (kind === "title") {
-                return qsTr("In titles (%1 of %2)").arg(shown).arg(total)
+                //% "In titles (%1 of %2)"
+                return qsTrId("vuo-search-section-titles-some").arg(shown).arg(total)
             }
             if (kind === "feed") {
-                return qsTr("Feeds (%1 of %2)").arg(shown).arg(total)
+                //% "Feeds (%1 of %2)"
+                return qsTrId("vuo-search-section-feeds-some").arg(shown).arg(total)
             }
-            return qsTr("In article text (%1 of %2)").arg(shown).arg(total)
+            //% "In article text (%1 of %2)"
+            return qsTrId("vuo-search-section-text-some").arg(shown).arg(total)
         }
         if (kind === "title") {
-            return qsTr("In titles (%1)").arg(total)
+            //% "In titles (%1)"
+            return qsTrId("vuo-search-section-titles").arg(total)
         }
         if (kind === "feed") {
-            return qsTr("Feeds (%1)").arg(total)
+            //% "Feeds (%1)"
+            return qsTrId("vuo-search-section-feeds").arg(total)
         }
-        return qsTr("In article text (%1)").arg(total)
+        //% "In article text (%1)"
+        return qsTrId("vuo-search-section-text").arg(total)
     }
 
     function openFeed(feedId, name) {
@@ -400,7 +708,8 @@ SilicaListView {
             browseModel: host ? host.browseModel : null,
             feedModel: host ? host.feedModel : null,
             noticeModel: host ? host.noticeModel : null,
-            scopeLabel: qsTr("Feed"),
+            //% "Feed"
+            scopeLabel: qsTrId("vuo-feed-title"),
             title: name,
             scopeKind: 3,
             scopeId: feedId
@@ -526,8 +835,10 @@ SilicaListView {
                             var age = date ? Format.formatDate(date, Formatter.DurationElapsed) : ""
                             var shortAge = date ? Format.formatDate(date, Formatter.DurationElapsedShort)
                                                 : ""
-                            var readLong = readingTime > 0 ? qsTr("%n min read", "", readingTime) : ""
-                            var readShort = readingTime > 0 ? qsTr("%n min", "", readingTime) : ""
+                            //% "%n min read"
+                            var readLong = readingTime > 0 ? qsTrId("vuo-list-row-read-time", readingTime) : ""
+                            //% "%n min"
+                            var readShort = readingTime > 0 ? qsTrId("vuo-list-row-read-time-short", readingTime) : ""
 
                             var rungs = [
                                 [age, readLong],
@@ -646,15 +957,24 @@ SilicaListView {
             menu: Component {
                 ContextMenu {
                     MenuItem {
-                        text: unread ? qsTr("Mark as read") : qsTr("Mark as unread")
+                        text: unread
+                              //% "Mark as read"
+                              ? qsTrId("vuo-list-row-menu-read")
+                              //% "Mark as unread"
+                              : qsTrId("vuo-list-row-menu-unread")
                         onClicked: listView.entryModel.setRead(index, unread)
                     }
                     MenuItem {
-                        text: starred ? qsTr("Remove favourite") : qsTr("Add favourite")
+                        text: starred
+                              //% "Remove favourite"
+                              ? qsTrId("vuo-list-row-menu-unfavourite")
+                              //% "Add favourite"
+                              : qsTrId("vuo-list-row-menu-favourite")
                         onClicked: listView.entryModel.setStarred(index, !starred)
                     }
                     MenuItem {
-                        text: qsTr("Open in browser")
+                        //% "Open in browser"
+                        text: qsTrId("vuo-list-row-menu-browser")
                         visible: url.length > 0
                         onClicked: Qt.openUrlExternally(url)
                     }

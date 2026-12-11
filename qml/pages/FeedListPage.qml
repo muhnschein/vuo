@@ -5,6 +5,7 @@ Page {
     id: page
     property var model
     property var entryModel
+    property var searchModel: null
     property var noticeModel: null
 
     onStatusChanged: if (status === PageStatus.Activating && page.model) {
@@ -17,11 +18,13 @@ Page {
         anchors.fill: parent
         model: page.model
 
-        header: PageHeader { title: qsTr("Feeds") }
+        //% "Feeds"
+        header: PageHeader { title: qsTrId("vuo-feeds-title") }
 
         PullDownMenu {
             MenuItem {
-                text: qsTr("Add feed")
+                //% "Add feed"
+                text: qsTrId("vuo-feeds-menu-add")
                 onClicked: pageStack.push(Qt.resolvedUrl("AddFeedPage.qml"),
                                           { model: page.model })
             }
@@ -29,8 +32,10 @@ Page {
 
         ViewPlaceholder {
             enabled: page.model ? page.model.count === 0 : true
-            text: qsTr("No feeds")
-            hintText: qsTr("Pull down to add a feed")
+            //% "No feeds"
+            text: qsTrId("vuo-feeds-empty")
+            //% "Pull down to add a feed"
+            hintText: qsTrId("vuo-feeds-empty-hint")
         }
 
         delegate: ListItem {
@@ -99,9 +104,11 @@ Page {
             onClicked: pageStack.push(Qt.resolvedUrl("EntryListPage.qml"), {
                 model: page.entryModel,
                 browseModel: page.entryModel,
+                searchModel: page.searchModel,
                 feedModel: page.model,
                 noticeModel: page.noticeModel,
-                scopeLabel: qsTr("Feed"),
+                //% "Feed"
+                scopeLabel: qsTrId("vuo-feed-title"),
                 title: title,
                 scopeKind: 3,
                 scopeId: feedId
@@ -110,7 +117,8 @@ Page {
             menu: Component {
                 ContextMenu {
                     MenuItem {
-                        text: qsTr("Feed settings")
+                        //% "Feed settings"
+                        text: qsTrId("vuo-feeds-row-menu-settings")
                         onClicked: pageStack.push(Qt.resolvedUrl("EditFeedPage.qml"), {
                             model: page.model,
                             row: index,
@@ -122,12 +130,15 @@ Page {
                         })
                     }
                     MenuItem {
-                        text: qsTr("Mark feed as read")
+                        //% "Mark feed as read"
+                        text: qsTrId("vuo-feeds-row-menu-read")
                         onClicked: page.model.markFeedRead(index)
                     }
                     MenuItem {
-                        text: qsTr("Unsubscribe")
-                        onClicked: feedRow.remorseAction(qsTr("Unsubscribing"), function() {
+                        //% "Unsubscribe"
+                        text: qsTrId("vuo-feeds-row-menu-unsubscribe")
+                        //% "Unsubscribing"
+                        onClicked: feedRow.remorseAction(qsTrId("vuo-feeds-remorse-unsubscribe"), function() {
                             page.model.unsubscribe(index)
                         })
                     }

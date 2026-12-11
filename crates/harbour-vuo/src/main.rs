@@ -61,35 +61,39 @@ fn install_context() -> vuo_core::Result<()> {
 #[cfg(feature = "sailfishapp")]
 fn run() {
     use cpp::cpp;
+    use qmetaobject::QString;
 
     cpp! {{
         #include <sailfishapp.h>
         #include <QtQuick>
         #include <QGuiApplication>
         #include <QQuickView>
-        #include <QLocale>
-        #include <QTranslator>
     }}
 
     unsafe {
         cpp!([] {
-            int argc = 1;
-            char name[] = "harbour-vuo";
-            char *argv[] = { name, nullptr };
-            QGuiApplication *app = SailfishApp::application(argc, argv);
+            static int argc = 1;
+            static char name[] = "harbour-vuo";
+            static char *argv[] = { name, nullptr };
+            SailfishApp::application(argc, argv);
+        });
+    }
 
-            QTranslator *translator = new QTranslator(app);
-            if (translator->load(QLocale(), QStringLiteral("harbour-vuo"),
-                                 QStringLiteral("-"),
-                                 SailfishApp::pathTo(QStringLiteral("translations"))
-                                     .toLocalFile())) {
-                app->installTranslator(translator);
-            }
+    let translations = unsafe {
+        cpp!([] -> QString as "QString" {
+            return SailfishApp::pathTo(QStringLiteral("translations")).toLocalFile();
+        })
+    };
+    if !vuo_shim::translations::install(&translations.to_string()) {
+        tracing::warn!(%translations, "no English catalogue: screens show string ids");
+    }
 
+    unsafe {
+        cpp!([] {
             QQuickView *view = SailfishApp::createView();
             view->setSource(SailfishApp::pathTo("qml/harbour-vuo.qml"));
             view->show();
-            app->exec();
+            QGuiApplication::exec();
         });
     }
 }
@@ -99,7 +103,13 @@ fn run() {
     let root = std::env::var("VUO_QML_ROOT").unwrap_or_else(|_| "qml".to_owned());
     let stubs = std::env::var("VUO_QML_STUBS").unwrap_or_else(|_| "qml-stubs".to_owned());
 
+    let translations =
+        std::env::var("VUO_TRANSLATIONS").unwrap_or_else(|_| "translations".to_owned());
+
     let mut engine = QmlEngine::new();
+    if !vuo_shim::translations::install(&translations) {
+        tracing::warn!(%translations, "no English catalogue: screens show string ids");
+    }
     engine.add_import_path(QString::from(stubs));
     engine.add_import_path(QString::from(root.clone()));
     engine.load_file(QString::from(format!("{root}/harbour-vuo.qml")));

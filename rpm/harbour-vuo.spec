@@ -128,7 +128,7 @@ cargo build $jobs_opt \
     --features sailfishapp \
     $OFFLINE
 
-lrelease translations/*.ts || :
+lrelease -idbased translations/*.ts
 
 %install
 install -D %{targetdir}/harbour-vuo %{buildroot}%{_bindir}/harbour-vuo
