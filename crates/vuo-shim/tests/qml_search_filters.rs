@@ -212,6 +212,17 @@ const PROBE_QML: &str = r#"
             return [shown, titleRoom, rows, side, tall,
                     landscape ? fits : '- ' + pills.x + ' ' + (strip.contentWidth - pills.width - pills.x), field.height > 0 && strip.height > 0].join('|')
         }
+        function feedChangeShowsFirstPill() {
+            headingSlot.width = 200
+            loader.item.searchInFeed(9, 'A feed with a very long name')
+            var strip = findAll(loader.item, 'filterPills', [])[0]
+            strip.contentX = 40
+            loader.item.searchFeedId = 0
+            var out = '' + strip.contentX
+            headingSlot.width = 540
+            loader.item.searchInFeed(0, '')
+            return out
+        }
         function hold(name) {
             findAll(findAll(loader.item, name, [])[0], 'pillTouch', [])[0].pressAndHold(null)
             return menus()
@@ -374,6 +385,11 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         call!(engine, "headingLayout", true, QString::from(""), 2000),
         "false|true|one row|beside|field high|fits 8 24|true",
         "landscape on a wide screen: the pills take what they need, the field the rest"
+    );
+    assert_eq!(
+        call!(engine, "feedChangeShowsFirstPill"),
+        "0",
+        "a new feed label brings the strip back to its first pill"
     );
     assert_eq!(call!(engine, "menus"), "false|false");
     assert_eq!(

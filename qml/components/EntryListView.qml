@@ -286,6 +286,7 @@ SilicaListView {
                             open: feedMenu.active
                             onClicked: filters.toggle(feedMenu)
                             onPressAndHold: filters.show(feedMenu)
+                            onTextChanged: pillStrip.contentX = 0
                         }
                         FilterPill {
                             id: unreadPill
