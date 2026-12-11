@@ -242,6 +242,19 @@ fn english_shows_for_a_language_vuo_has_no_catalogue_for() {
 }
 
 #[test]
+fn english_plurals_show_when_no_locale_is_set() {
+    run_child_if_asked();
+    let (installed, shows) = shown_in(
+        "english_plurals_show_when_no_locale_is_set",
+        &translations_dir(),
+        "C",
+        &[("vuo-list-header-count", 1), ("vuo-list-header-count", 5)],
+    );
+    assert!(installed);
+    assert_eq!(shows, ["1 article", "5 articles"]);
+}
+
+#[test]
 fn the_readers_catalogue_shows_over_english_country_before_language() {
     run_child_if_asked();
     let test = "the_readers_catalogue_shows_over_english_country_before_language";
