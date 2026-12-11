@@ -106,8 +106,13 @@ CoverBackground {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: cover._showFailure
-                  ? (cover.syncErrorIsAuth ? qsTr("Sign-in failed") : qsTr("Refresh failed"))
-                  : (cover.syncing ? qsTr("Refreshing") : "")
+                  ? (cover.syncErrorIsAuth
+                     //% "Sign-in failed"
+                     ? qsTrId("vuo-cover-sign-in-failed")
+                     //% "Refresh failed"
+                     : qsTrId("vuo-cover-refresh-failed"))
+                  //% "Refreshing"
+                  : (cover.syncing ? qsTrId("vuo-cover-refreshing") : "")
             font.pixelSize: Theme.fontSizeExtraSmall
             color: cover._showFailure ? Theme.errorColor : Theme.secondaryHighlightColor
 

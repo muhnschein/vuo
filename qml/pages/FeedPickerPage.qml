@@ -15,11 +15,13 @@ Page {
         anchors.fill: parent
         model: page.model
 
-        header: PageHeader { title: qsTr("Feeds") }
+        //% "Feeds"
+        header: PageHeader { title: qsTrId("vuo-picker-title") }
 
         ViewPlaceholder {
             enabled: page.model ? page.model.count === 0 : true
-            text: qsTr("No feeds")
+            //% "No feeds"
+            text: qsTrId("vuo-picker-empty")
         }
 
         delegate: BackgroundItem {

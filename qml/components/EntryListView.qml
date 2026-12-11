@@ -64,11 +64,16 @@ SilicaListView {
                                      || listView.searchFavourite
                                      || listView.searchDate !== "any"
     readonly property var dateChoices: [
-        { value: "any", label: qsTr("Any time") },
-        { value: "today", label: qsTr("Today") },
-        { value: "week", label: qsTr("Past week") },
-        { value: "month", label: qsTr("Past month") },
-        { value: "year", label: qsTr("This year") }
+        //% "Any time"
+        { value: "any", label: qsTrId("vuo-search-date-menu-any") },
+        //% "Today"
+        { value: "today", label: qsTrId("vuo-search-date-menu-today") },
+        //% "Past week"
+        { value: "week", label: qsTrId("vuo-search-date-menu-week") },
+        //% "Past month"
+        { value: "month", label: qsTrId("vuo-search-date-menu-month") },
+        //% "This year"
+        { value: "year", label: qsTrId("vuo-search-date-menu-year") }
     ]
 
     function dateLabel(value) {
@@ -162,7 +167,8 @@ SilicaListView {
                 width: heading.width
                 title: listView.scopeLabel
                 description: listView.entryModel && listView.entryModel.count > 0
-                             ? qsTr("%n article(s)", "", listView.entryModel.count)
+                             //% "%n article(s)"
+                             ? qsTrId("vuo-list-header-count", listView.entryModel.count)
                              : "\u00a0"
             }
 
@@ -172,7 +178,8 @@ SilicaListView {
 
                 y: pageTitle.height
                 width: heading.width
-                placeholderText: qsTr("Search articles")
+                //% "Search articles"
+                placeholderText: qsTrId("vuo-search-placeholder")
                 inputMethodHints: Qt.ImhNoPredictiveText
                 onTextChanged: listView.searchText = searchField.text
                 Keys.onReturnPressed: searchField.submit()
@@ -259,7 +266,8 @@ SilicaListView {
                                                - datePill.width - 3 * pills.spacing
                                                - 2 * Theme.paddingLarge)
                             text: listView.searchFeedId !== 0 ? listView.offeredFeedName
-                                                              : qsTr("Feed")
+                                                              //% "Feed"
+                                                              : qsTrId("vuo-search-pill-feed")
                             checked: listView.searchFeedId !== 0
                             open: feedMenu.active
                             onClicked: filters.toggle(feedMenu)
@@ -269,7 +277,8 @@ SilicaListView {
                             id: unreadPill
 
                             objectName: "unreadPill"
-                            text: qsTr("Unread")
+                            //% "Unread"
+                            text: qsTrId("vuo-search-pill-unread")
                             checked: listView.searchUnread
                             onClicked: listView.searchUnread = !listView.searchUnread
                         }
@@ -277,7 +286,8 @@ SilicaListView {
                             id: favouritePill
 
                             objectName: "favouritePill"
-                            text: qsTr("Favourite")
+                            //% "Favourite"
+                            text: qsTrId("vuo-search-pill-favourite")
                             checked: listView.searchFavourite
                             onClicked: listView.searchFavourite = !listView.searchFavourite
                         }
@@ -286,7 +296,8 @@ SilicaListView {
 
                             objectName: "datePill"
                             text: listView.searchDate !== "any"
-                                  ? listView.dateLabel(listView.searchDate) : qsTr("Date")
+                                  //% "Date"
+                                  ? listView.dateLabel(listView.searchDate) : qsTrId("vuo-search-pill-date")
                             checked: listView.searchDate !== "any"
                             open: dateMenu.active
                             onClicked: filters.toggle(dateMenu)
@@ -304,7 +315,8 @@ SilicaListView {
                         objectName: "allFeeds"
                         readonly property bool current: listView.searchFeedId === 0
 
-                        text: qsTr("All feeds")
+                        //% "All feeds"
+                        text: qsTrId("vuo-search-feed-menu-all")
                         color: current || down ? Theme.highlightColor : Theme.primaryColor
                         onClicked: listView.searchFeedId = 0
                     }
@@ -319,7 +331,8 @@ SilicaListView {
                     }
                     MenuItem {
                         objectName: "chooseFeed"
-                        text: qsTr("Choose a feed…")
+                        //% "Choose a feed…"
+                        text: qsTrId("vuo-search-feed-menu-choose")
                         onClicked: listView.chooseFeed()
                     }
                 }
@@ -426,9 +439,11 @@ SilicaListView {
             height: visible ? implicitHeight : 0
             title: listView.scopeLabel
             description: listView.selecting
-                         ? qsTr("%n selected", "", listView.selectedCount)
+                         //% "%n selected"
+                         ? qsTrId("vuo-list-header-selected", listView.selectedCount)
                          : (listView.entryModel && listView.entryModel.count > 0
-                            ? qsTr("%n article(s)", "", listView.entryModel.count) : "")
+                            //% "%n article(s)"
+                            ? qsTrId("vuo-list-header-count", listView.entryModel.count) : "")
         }
 
         Label {
@@ -465,29 +480,35 @@ SilicaListView {
 
         MenuItem {
             visible: listView.selecting
-            text: listView.selectedCount < listView.count ? qsTr("Select all")
-                                                          : qsTr("Deselect all")
+            //% "Select all"
+            text: listView.selectedCount < listView.count ? qsTrId("vuo-list-menu-select-all")
+                                                          //% "Deselect all"
+                                                          : qsTrId("vuo-list-menu-deselect-all")
             onClicked: listView.selectAll(listView.selectedCount < listView.count)
         }
         MenuItem {
             visible: listView.selecting && listView.selectedCount > 0
-            text: qsTr("Mark as unread")
+            //% "Mark as unread"
+            text: qsTrId("vuo-list-menu-selected-unread")
             onClicked: listView.applyRead(false)
         }
         MenuItem {
             visible: listView.selecting && listView.selectedCount > 0
-            text: qsTr("Mark as read")
+            //% "Mark as read"
+            text: qsTrId("vuo-list-menu-selected-read")
             onClicked: listView.applyRead(true)
         }
 
         MenuItem {
             visible: !listView.selecting && !listView.searching
-            text: qsTr("Settings")
+            //% "Settings"
+            text: qsTrId("vuo-list-menu-settings")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/SettingsPage.qml"))
         }
         MenuItem {
             visible: !listView.selecting && !listView.searching
-            text: qsTr("Feeds")
+            //% "Feeds"
+            text: qsTrId("vuo-list-menu-feeds")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/FeedListPage.qml"),
                                       { model: listView.hostPage ? listView.hostPage.feedModel : null,
                                         searchModel: listView.hostPage ? listView.hostPage.searchModel : null,
@@ -496,26 +517,30 @@ SilicaListView {
         }
         MenuItem {
             visible: !listView.selecting && !listView.searching && listView.count > 0
-            text: qsTr("Select articles")
+            //% "Select articles"
+            text: qsTrId("vuo-list-menu-select")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/EntryListPage.qml"), {
                 model: listView.entryModel,
                 feedModel: listView.hostPage ? listView.hostPage.feedModel : null,
                 noticeModel: listView.hostPage ? listView.hostPage.noticeModel : null,
                 scopeKind: listView.scopeKind,
                 scopeId: listView.scopeId,
-                scopeLabel: qsTr("Select articles"),
+                //% "Select articles"
+                scopeLabel: qsTrId("vuo-list-select-title"),
                 selecting: true
             })
         }
         MenuItem {
-            text: qsTr("Mark all as read")
+            //% "Mark all as read"
+            text: qsTrId("vuo-list-menu-all-read")
             visible: !listView.selecting && !listView.searching
                      && listView.scopeKind !== 2
             onClicked: {
                 var kind = listView.scopeKind
                 var id = listView.scopeId
                 var model = listView.entryModel
-                remorse.execute(qsTr("Marking all as read"), function() {
+                //% "Marking all as read"
+                remorse.execute(qsTrId("vuo-list-remorse-all-read"), function() {
                     model.markAllReadIn(kind, id)
                 })
             }
@@ -524,7 +549,8 @@ SilicaListView {
             visible: !listView.selecting && !listView.searching
                      && (listView.showScopeTabs || listView.scopeKind === 3)
                      && listView.hostPage && listView.hostPage.searchModel
-            text: qsTr("Search", "menu item")
+            //% "Search"
+            text: qsTrId("vuo-list-menu-search")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/EntryListPage.qml"), {
                 model: listView.hostPage ? listView.hostPage.searchModel : null,
                 searchModel: listView.hostPage ? listView.hostPage.searchModel : null,
@@ -532,7 +558,8 @@ SilicaListView {
                 feedModel: listView.hostPage ? listView.hostPage.feedModel : null,
                 noticeModel: listView.hostPage ? listView.hostPage.noticeModel : null,
                 scopeKind: 5,
-                scopeLabel: qsTr("Search", "page title"),
+                //% "Search"
+                scopeLabel: qsTrId("vuo-search-title"),
                 searchFeedId: listView.scopeKind === 3 ? listView.scopeId : 0,
                 searchFeedName: listView.scopeKind === 3 ? listView.title : "",
                 searching: true
@@ -540,7 +567,8 @@ SilicaListView {
         }
         MenuItem {
             visible: !listView.selecting && !listView.searching
-            text: qsTr("Refresh")
+            //% "Refresh"
+            text: qsTrId("vuo-list-menu-refresh")
             onClicked: pulley.refreshPending = true
         }
     }
@@ -572,16 +600,23 @@ SilicaListView {
         text: listView.searching
               ? (listView.searchedText.trim().length === 0
                  || (listView.entryModel && listView.entryModel.count > 0)
-                 ? "" : qsTr("No articles found"))
-              : (listView.scopeKind === 1 ? qsTr("No favourites")
-                                          : qsTr("Nothing to read"))
+                 //% "No articles found"
+                 ? "" : qsTrId("vuo-search-empty"))
+              //% "No favourites"
+              : (listView.scopeKind === 1 ? qsTrId("vuo-list-empty-favourites")
+                                          //% "Nothing to read"
+                                          : qsTrId("vuo-list-empty-unread"))
         hintText: listView.searching
                   ? (listView.filtered && listView.searchedText.trim().length > 0
-                     ? qsTr("Remove a filter to search more articles.")
-                     : qsTr("Vuo searches the title and text of every article on this device, and the names of your feeds."))
+                     //% "Remove a filter to search more articles."
+                     ? qsTrId("vuo-search-empty-filtered-hint")
+                     //% "Vuo searches the title and text of every article on this device, and the names of your feeds."
+                     : qsTrId("vuo-search-empty-hint"))
                   : (listView.scopeKind === 1
-                     ? qsTr("Articles you add to favourites appear here")
-                     : qsTr("Pull down to refresh"))
+                     //% "Articles you add to favourites appear here"
+                     ? qsTrId("vuo-list-empty-favourites-hint")
+                     //% "Pull down to refresh"
+                     : qsTrId("vuo-list-empty-hint"))
     }
 
     section.property: listView.searching ? "matchKind" : ""
@@ -631,10 +666,12 @@ SilicaListView {
     function loadMoreText(kind) {
         var next = listView.groupNextLoad(kind)
         if (next <= 0) {
-            return qsTr("Load all results")
+            //% "Load all results"
+            return qsTrId("vuo-search-load-all")
         }
         var left = listView.groupTotal(kind) - listView.groupShown(kind)
-        return qsTr("Load %n more", "", Math.min(next, left))
+        //% "Load %n more"
+        return qsTrId("vuo-search-load-more", Math.min(next, left))
     }
 
     function sectionTitle(kind) {
@@ -642,20 +679,26 @@ SilicaListView {
         var shown = listView.groupShown(kind)
         if (shown < total) {
             if (kind === "title") {
-                return qsTr("In titles (%1 of %2)").arg(shown).arg(total)
+                //% "In titles (%1 of %2)"
+                return qsTrId("vuo-search-section-titles-some").arg(shown).arg(total)
             }
             if (kind === "feed") {
-                return qsTr("Feeds (%1 of %2)").arg(shown).arg(total)
+                //% "Feeds (%1 of %2)"
+                return qsTrId("vuo-search-section-feeds-some").arg(shown).arg(total)
             }
-            return qsTr("In article text (%1 of %2)").arg(shown).arg(total)
+            //% "In article text (%1 of %2)"
+            return qsTrId("vuo-search-section-text-some").arg(shown).arg(total)
         }
         if (kind === "title") {
-            return qsTr("In titles (%1)").arg(total)
+            //% "In titles (%1)"
+            return qsTrId("vuo-search-section-titles").arg(total)
         }
         if (kind === "feed") {
-            return qsTr("Feeds (%1)").arg(total)
+            //% "Feeds (%1)"
+            return qsTrId("vuo-search-section-feeds").arg(total)
         }
-        return qsTr("In article text (%1)").arg(total)
+        //% "In article text (%1)"
+        return qsTrId("vuo-search-section-text").arg(total)
     }
 
     function openFeed(feedId, name) {
@@ -665,7 +708,8 @@ SilicaListView {
             browseModel: host ? host.browseModel : null,
             feedModel: host ? host.feedModel : null,
             noticeModel: host ? host.noticeModel : null,
-            scopeLabel: qsTr("Feed"),
+            //% "Feed"
+            scopeLabel: qsTrId("vuo-feed-title"),
             title: name,
             scopeKind: 3,
             scopeId: feedId
@@ -785,8 +829,10 @@ SilicaListView {
                             var age = date ? Format.formatDate(date, Formatter.DurationElapsed) : ""
                             var shortAge = date ? Format.formatDate(date, Formatter.DurationElapsedShort)
                                                 : ""
-                            var readLong = readingTime > 0 ? qsTr("%n min read", "", readingTime) : ""
-                            var readShort = readingTime > 0 ? qsTr("%n min", "", readingTime) : ""
+                            //% "%n min read"
+                            var readLong = readingTime > 0 ? qsTrId("vuo-list-row-read-time", readingTime) : ""
+                            //% "%n min"
+                            var readShort = readingTime > 0 ? qsTrId("vuo-list-row-read-time-short", readingTime) : ""
 
                             var rungs = [
                                 [age, readLong],
@@ -905,15 +951,24 @@ SilicaListView {
             menu: Component {
                 ContextMenu {
                     MenuItem {
-                        text: unread ? qsTr("Mark as read") : qsTr("Mark as unread")
+                        text: unread
+                              //% "Mark as read"
+                              ? qsTrId("vuo-list-row-menu-read")
+                              //% "Mark as unread"
+                              : qsTrId("vuo-list-row-menu-unread")
                         onClicked: listView.entryModel.setRead(index, unread)
                     }
                     MenuItem {
-                        text: starred ? qsTr("Remove favourite") : qsTr("Add favourite")
+                        text: starred
+                              //% "Remove favourite"
+                              ? qsTrId("vuo-list-row-menu-unfavourite")
+                              //% "Add favourite"
+                              : qsTrId("vuo-list-row-menu-favourite")
                         onClicked: listView.entryModel.setStarred(index, !starred)
                     }
                     MenuItem {
-                        text: qsTr("Open in browser")
+                        //% "Open in browser"
+                        text: qsTrId("vuo-list-row-menu-browser")
                         visible: url.length > 0
                         onClicked: Qt.openUrlExternally(url)
                     }

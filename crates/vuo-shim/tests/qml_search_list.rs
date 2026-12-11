@@ -190,6 +190,10 @@ fn repo_root() -> std::path::PathBuf {
 #[test]
 fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
     let mut engine = QmlEngine::new();
+    assert!(
+        vuo_shim::translations::install(&repo_root().join("translations").to_string_lossy()),
+        "English catalogue"
+    );
     engine.add_import_path(QString::from(
         repo_root().join("qml-stubs").to_string_lossy().into_owned(),
     ));
