@@ -234,7 +234,7 @@ SilicaListView {
                     }
                 }
 
-                readonly property real stripRoom: heading.wide ? heading.width * 0.6 : heading.width
+                readonly property real stripRoom: heading.wide ? heading.width * 0.68 : heading.width
 
                 y: heading.wide ? searchField.y : searchField.y + searchField.height
                 width: heading.width
@@ -250,7 +250,7 @@ SilicaListView {
                     width: heading.wide ? Math.min(pillStrip.contentWidth, filters.stripRoom)
                                         : filters.stripRoom
                     height: pills.height + Theme.paddingMedium
-                    contentWidth: pills.width + 2 * Theme.horizontalPageMargin
+                    contentWidth: pills.x + pills.width + Theme.horizontalPageMargin
                     flickableDirection: Flickable.HorizontalFlick
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
@@ -258,7 +258,7 @@ SilicaListView {
                     Row {
                         id: pills
 
-                        x: Theme.horizontalPageMargin
+                        x: heading.wide ? Theme.paddingMedium : Theme.horizontalPageMargin
                         spacing: Theme.paddingMedium
 
                         FilterPill {

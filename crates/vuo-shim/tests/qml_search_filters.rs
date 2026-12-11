@@ -183,7 +183,8 @@ const PROBE_QML: &str = r#"
                     && findAll(loader.item.contentItem, 'listTitle', [])[0].visible
                     ? 'clear' : 'offset ' + got + ', want ' + want + ', header ' + header
         }
-        function headingLayout(landscape, feedName) {
+        function headingLayout(landscape, feedName, width) {
+            headingSlot.width = width
             host.isLandscape = landscape
             host.isPortrait = !landscape
             loader.item.searchInFeed(feedName.length > 0 ? 9 : 0, feedName)
@@ -193,19 +194,23 @@ const PROBE_QML: &str = r#"
             var heading = loader.item.searchHeading
             var rows = strip.parent.y === field.y ? 'one row'
                      : strip.parent.y === field.y + field.height ? 'two rows' : 'apart'
-            var side = field.width + strip.width === 540 && strip.x === field.width ? 'beside'
-                     : field.width === 540 && strip.width === 540 && strip.x === 0 ? 'below'
+            var side = field.width + strip.width === width && strip.x === field.width ? 'beside'
+                     : field.width === width && strip.width === width && strip.x === 0 ? 'below'
                      : 'off ' + field.width + ',' + strip.x + ',' + strip.width
             var tall = heading.height === field.y + field.height ? 'field high'
                      : heading.height === field.y + field.height + strip.height ? 'field and pills high'
                      : 'height ' + heading.height
-            var fits = strip.contentWidth <= 324 ? 'fits' : strip.width === 324 ? 'scrolls' : 'wide'
+            var pills = findAll(loader.item, 'feedPill', [])[0].parent
+            var room = width * 0.68
+            var fits = (strip.contentWidth <= room && strip.width === strip.contentWidth ? 'fits' : strip.width === room ? 'scrolls' : 'wide')
+                    + ' ' + pills.x + ' ' + (strip.contentWidth - pills.width - pills.x)
             var shown = title.visible
             var titleRoom = title.height === (landscape ? 0 : 80) && field.y === title.height
             host.isLandscape = false
             host.isPortrait = true
+            headingSlot.width = 540
             return [shown, titleRoom, rows, side, tall,
-                    landscape ? fits : '-', field.height > 0 && strip.height > 0].join('|')
+                    landscape ? fits : '- ' + pills.x + ' ' + (strip.contentWidth - pills.width - pills.x), field.height > 0 && strip.height > 0].join('|')
         }
         function hold(name) {
             findAll(findAll(loader.item, name, [])[0], 'pillTouch', [])[0].pressAndHold(null)
@@ -336,13 +341,13 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         "the page holds the heading above a list that starts below it"
     );
     assert_eq!(
-        call!(engine, "headingLayout", false, QString::from("")),
-        "true|true|two rows|below|field and pills high|-|true",
+        call!(engine, "headingLayout", false, QString::from(""), 540),
+        "true|true|two rows|below|field and pills high|- 24 24|true",
         "portrait: title, then the field, then the pills"
     );
     assert_eq!(
-        call!(engine, "headingLayout", true, QString::from("")),
-        "false|true|one row|beside|field high|scrolls|true",
+        call!(engine, "headingLayout", true, QString::from(""), 540),
+        "false|true|one row|beside|field high|scrolls 8 24|true",
         "landscape: no title, the pills beside the field"
     );
     assert_eq!(
@@ -350,15 +355,21 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
             engine,
             "headingLayout",
             true,
-            QString::from("A feed with a very long name that would not fit the row at all")
+            QString::from("A feed with a very long name that would not fit the row at all"),
+            540
         ),
-        "false|true|one row|beside|field high|scrolls|true",
+        "false|true|one row|beside|field high|scrolls 8 24|true",
         "landscape: however long the feed name, the field keeps its share"
     );
     assert_eq!(
-        call!(engine, "headingLayout", false, QString::from("")),
-        "true|true|two rows|below|field and pills high|-|true",
+        call!(engine, "headingLayout", false, QString::from(""), 540),
+        "true|true|two rows|below|field and pills high|- 24 24|true",
         "and back"
+    );
+    assert_eq!(
+        call!(engine, "headingLayout", true, QString::from(""), 2000),
+        "false|true|one row|beside|field high|fits 8 24|true",
+        "landscape on a wide screen: the pills take what they need, the field the rest"
     );
     assert_eq!(call!(engine, "menus"), "false|false");
     assert_eq!(
