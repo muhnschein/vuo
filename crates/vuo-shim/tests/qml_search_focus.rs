@@ -51,13 +51,20 @@ const VIEW_QML: &str = r#"
             property var searches: []
             function loadMoreIn(kind) {}
             function setSearch(text) { searches.push(text) }
+            function setSearchFilter(feed, unread, favourite, since) {}
             function setScope(kind, id) {}
             function requestSync() {}
         }
-        Loader { id: loader; anchors.fill: parent; focus: true }
+        FocusScope {
+            id: headingSlot
+            width: parent.width
+            focus: true
+        }
+        Loader { id: loader; anchors.fill: parent }
         function findIn(node, name) {
             if (!node) { return null }
             if (node.objectName === name) { return node }
+            if (node.searchHeading) { return findIn(node.searchHeading, name) || findIn(node.contentItem, name) }
             var kids = node.data !== undefined ? node.data : node.children
             for (var i = 0; kids && i < kids.length; i++) {
                 var hit = findIn(kids[i], name)
@@ -67,7 +74,8 @@ const VIEW_QML: &str = r#"
         }
         function load(url, searching) {
             fake.clear()
-            loader.setSource(url, { searching: searching, entryModel: fake })
+            loader.setSource(url, { searching: searching, entryModel: fake,
+                                    headingHost: headingSlot })
             return loader.status === Loader.Ready ? 'ok' : 'load-failed'
         }
         function type() {

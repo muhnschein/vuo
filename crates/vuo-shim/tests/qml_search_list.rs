@@ -41,6 +41,7 @@ const PROBE_QML: &str = r#"
             function loadMoreIn(kind) { loadedMoreIn = kind }
             property string searched: ""
             function setSearch(text) { searched = text }
+            function setSearchFilter(feed, unread, favourite, since) {}
             function setScope(kind, id) {}
             function requestSync() {}
             ListElement {
@@ -118,6 +119,7 @@ const PROBE_QML: &str = r#"
         function findAll(node, name, out) {
             if (!node) { return out }
             if (node.objectName === name) { out.push(node) }
+            if (node.searchHeading) { findAll(node.searchHeading, name, out) }
             var kids = node.data !== undefined ? node.data : node.children
             for (var i = 0; kids && i < kids.length; i++) { findAll(kids[i], name, out) }
             return out
@@ -188,6 +190,10 @@ fn repo_root() -> std::path::PathBuf {
 #[test]
 fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
     let mut engine = QmlEngine::new();
+    assert!(
+        vuo_shim::translations::install(&repo_root().join("translations").to_string_lossy()),
+        "English catalogue"
+    );
     engine.add_import_path(QString::from(
         repo_root().join("qml-stubs").to_string_lossy().into_owned(),
     ));

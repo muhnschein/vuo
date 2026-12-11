@@ -7,7 +7,8 @@ Page {
 
     property var model
     property var feedModel
-    property string scopeLabel: qsTr("Unread")
+    //% "Unread"
+    property string scopeLabel: qsTrId("vuo-tab-unread")
     property string title: ""
     property int scopeKind: 0
     property int scopeId: 0
@@ -25,6 +26,8 @@ Page {
     property var searchModel: null
 
     property bool searching: false
+    property int searchFeedId: 0
+    property string searchFeedName: ""
 
     property var noticeModel: page.currentModel
 
@@ -57,6 +60,7 @@ Page {
     allowedOrientations: Orientation.All
 
     readonly property real stripBand: page.showScopeTabs ? scopeTabs.height : 0
+    readonly property real headingBand: pager.currentItem ? pager.currentItem.headingHeight : 0
 
     ScopeTabBar {
         id: scopeTabs
@@ -68,18 +72,34 @@ Page {
         z: page.yOffset < 0 ? -1 : 1
 
         hostPage: page
-        titles: [qsTr("Unread"), qsTr("Favourites"), qsTr("All")]
+        titles: [
+            //% "Unread"
+            qsTrId("vuo-tab-unread"),
+            //% "Favourites"
+            qsTrId("vuo-tab-favourites"),
+            //% "All"
+            qsTrId("vuo-tab-all")
+        ]
         currentIndex: pager.currentIndex
         onTabClicked: page.selectTab(index)
     }
 
     Item {
+        id: headingSlot
+
+        objectName: "headingHost"
+        width: page.width
+        height: page.headingBand
+    }
+
+    Item {
         id: viewport
 
+        objectName: "viewport"
         x: 0
         width: page.width
-        y: page.stripBand
-        height: page.height - page.stripBand
+        y: page.stripBand + page.headingBand
+        height: page.height - page.stripBand - page.headingBand
         clip: page.yOffset > 0
 
         PagedView {
@@ -88,7 +108,7 @@ Page {
             x: 0
             y: -page.stripBand
             width: viewport.width
-            height: page.height
+            height: page.height - page.headingBand
 
         model: page.showScopeTabs ? page.scopeTabKinds.length : 1
         interactive: page.showScopeTabs
@@ -112,6 +132,7 @@ Page {
             height: pager.height
 
             hostPage: page
+            headingHost: headingSlot
             entryModel: page.showScopeTabs ? page.scopeModels[index] : page.model
             current: pager.currentIndex === index
             scopeKind: page.showScopeTabs ? page.scopeTabKinds[index] : page.scopeKind
@@ -123,6 +144,8 @@ Page {
             title: page.title
             selecting: page.selecting
             searching: page.searching
+            originFeedId: page.searchFeedId
+            originFeedName: page.searchFeedName
             }
         }
     }
@@ -143,10 +166,13 @@ Page {
         if (page._failureToken.length === 0) {
             notice.dismiss()
         } else if (page.noticeModel.syncErrorIsAuth) {
-            notice.post(qsTr("The server rejected the API key."), true,
-                        qsTr("Open settings"))
+            //% "The server rejected the API key."
+            notice.post(qsTrId("vuo-list-notice-key-rejected"), true,
+                        //% "Open settings"
+                        qsTrId("vuo-list-notice-open-settings"))
         } else {
-            notice.post(qsTr("Refresh failed: %1").arg(page.noticeModel.syncError),
+            //% "Refresh failed: %1"
+            notice.post(qsTrId("vuo-list-notice-refresh-failed").arg(page.noticeModel.syncError),
                         true, "")
         }
     }

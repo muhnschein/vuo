@@ -8,6 +8,7 @@ YES = "// yes"
 DOC = "/// Doc."
 NOTE = "# note"
 CPP = "a.cpp"
+QML = "A.qml"
 
 
 def found(path, text):
@@ -79,6 +80,18 @@ class Rust(unittest.TestCase):
 
 
 class Qml(unittest.TestCase):
+    def test_lupdate_source_text_kept(self):
+        text = 'Label {\n    //% "Copy"\n    text: qsTrId("vuo-copy") // id\n}\n'
+        self.assertEqual(found(QML, text), ["// id"])
+
+    def test_lupdate_marker_is_js_only(self):
+        self.assertEqual(found("a.rs", '//% "x"\n'), ['//% "x"'])
+        self.assertEqual(found(QML, '//%"x"\n'), ['//%"x"'])
+
+    def test_lupdate_source_text_survives_fix(self):
+        text = 'Label {\n    // why\n    //% "Copy"\n    text: qsTrId("vuo-copy")\n}\n'
+        self.assertEqual(nc.strip(QML, text), 'Label {\n    //% "Copy"\n    text: qsTrId("vuo-copy")\n}\n')
+
     def test_regex_literal_is_no_comment(self):
         text = 'var x = s.replace(/\\/+$/, "")\nvar y = a / b // half\nvar z = /[/]/.test(s)\n'
         self.assertEqual(found("a.js", text), ["// half"])

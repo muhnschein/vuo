@@ -17,7 +17,8 @@ WebViewPage {
 
     PageHeader {
         visible: !site.active
-        title: qsTr("Website")
+        //% "Website"
+        title: qsTrId("vuo-site-title")
     }
 
     Loader {
@@ -28,18 +29,21 @@ WebViewPage {
         sourceComponent: WebViewFlickable {
             id: flickable
 
-            header: PageHeader { title: qsTr("Website") }
+            //% "Website"
+            header: PageHeader { title: qsTrId("vuo-site-title") }
 
             Component.onCompleted: flickable.webView.url = page.url
 
             PullDownMenu {
                 MenuItem {
-                    text: qsTr("Back")
+                    //% "Back"
+                    text: qsTrId("vuo-site-menu-back")
                     visible: flickable.webView.canGoBack
                     onClicked: flickable.webView.goBack()
                 }
                 MenuItem {
-                    text: qsTr("Open in browser")
+                    //% "Open in browser"
+                    text: qsTrId("vuo-site-menu-browser")
                     onClicked: Qt.openUrlExternally(page.url)
                 }
             }

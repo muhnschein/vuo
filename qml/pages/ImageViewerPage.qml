@@ -160,7 +160,8 @@ Page {
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
         color: Theme.secondaryHighlightColor
-        text: qsTr("The image could not be loaded.")
+        //% "The image could not be loaded."
+        text: qsTrId("vuo-image-failed")
     }
 
     Label {

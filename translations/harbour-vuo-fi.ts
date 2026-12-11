@@ -2,816 +2,681 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="fi" sourcelanguage="en">
 <context>
-    <name>AddFeedPage</name>
-    <message>
-        <location filename="../qml/pages/AddFeedPage.qml" line="19"/>
-        <source>Subscribe</source>
-        <translation>Tilaa</translation>
+    <name></name>
+    <message id="vuo-search-date-menu-any">
+        <source>Any time</source>
+        <translation>Milloin tahansa</translation>
     </message>
-    <message>
-        <location filename="../qml/pages/AddFeedPage.qml" line="23"/>
-        <source>Feed or site address</source>
-        <translation>Syötteen tai sivuston osoite</translation>
+    <message id="vuo-search-date-menu-today">
+        <source>Today</source>
+        <translation>Tänään</translation>
     </message>
-    <message>
-        <location filename="../qml/pages/AddFeedPage.qml" line="24"/>
-        <source>https://example.com/feed.xml</source>
-        <translation>https://esimerkki.fi/syote.xml</translation>
+    <message id="vuo-search-date-menu-week">
+        <source>Past week</source>
+        <translation>Viime viikko</translation>
     </message>
-</context>
-<context>
-    <name>ArticlePage</name>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="136"/>
-        <source>Article</source>
-        <translation>Artikkeli</translation>
+    <message id="vuo-search-date-menu-month">
+        <source>Past month</source>
+        <translation>Viime kuukausi</translation>
     </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="159"/>
-        <source>Read</source>
-        <extracomment>The state of the one article on screen.</extracomment>
-        <translation>Luettu</translation>
+    <message id="vuo-search-date-menu-year">
+        <source>This year</source>
+        <translation>Tämä vuosi</translation>
     </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="162"/>
-        <source>Unread</source>
-        <extracomment>The state of the one article on screen, so singular: not the plural name of the Unread tab.</extracomment>
-        <translation>Lukematta</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="169"/>
-        <source>★ Favourite</source>
-        <translation>★ Suosikki</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../qml/pages/ArticlePage.qml" line="184"/>
-        <source>%n image(s) are not proxied by your server and were not loaded.</source>
-        <translation>
-            <numerusform>%n kuva ei kulje palvelimesi kautta, eikä sitä ladattu.</numerusform>
-            <numerusform>%n kuvaa ei kulje palvelimesi kautta, eikä niitä ladattu.</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="199"/>
-        <source>This article was too large to display in full.</source>
-        <translation>Artikkeli oli liian suuri näytettäväksi kokonaan.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="204"/>
-        <source>Mark as unread</source>
-        <translation>Merkitse lukemattomaksi</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="204"/>
-        <source>Mark as read</source>
-        <translation>Merkitse luetuksi</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="213"/>
-        <source>Remove favourite</source>
-        <translation>Poista suosikeista</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="214"/>
-        <source>Add favourite</source>
-        <translation>Lisää suosikkeihin</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="218"/>
-        <source>Open in browser</source>
-        <translation>Avaa selaimessa</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="230"/>
-        <source>Fetch original content</source>
-        <translation>Hae alkuperäinen sisältö</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="238"/>
-        <source>Fetching the original article…</source>
-        <translation>Haetaan alkuperäistä artikkelia…</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="531"/>
-        <source>The original article was loaded.</source>
-        <translation>Alkuperäinen artikkeli on ladattu.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="538"/>
-        <source>This feed already contains the full article.</source>
-        <translation>Tämä syöte sisältää jo koko artikkelin.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="395"/>
-        <source>Tap to load images from %1</source>
-        <translation>Napauta ladataksesi kuvat sivustolta %1</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="535"/>
-        <source>The server could not extract the original article.</source>
-        <translation>Palvelin ei saanut poimittua alkuperäistä artikkelia.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="540"/>
-        <source>The server rejected the API key.</source>
-        <translation>Palvelin hylkäsi API-avaimen.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/ArticlePage.qml" line="544"/>
-        <source>Could not fetch the original article: %1</source>
-        <translation>Alkuperäistä artikkelia ei voitu hakea: %1</translation>
-    </message>
-</context>
-<context>
-    <name>CoverPage</name>
-    <message>
-        <location filename="../qml/cover/CoverPage.qml" line="237"/>
-        <source>Sign-in failed</source>
-        <translation>Kirjautuminen epäonnistui</translation>
-    </message>
-    <message>
-        <location filename="../qml/cover/CoverPage.qml" line="237"/>
-        <source>Refresh failed</source>
-        <translation>Päivitys epäonnistui</translation>
-    </message>
-    <message>
-        <location filename="../qml/cover/CoverPage.qml" line="238"/>
-        <source>Refreshing</source>
-        <translation>Päivitetään</translation>
-    </message>
-</context>
-<context>
-    <name>EditFeedPage</name>
-    <message>
-        <location filename="../qml/pages/EditFeedPage.qml" line="100"/>
-        <source>Could not save: %1</source>
-        <translation>Tallennus epäonnistui: %1</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EditFeedPage.qml" line="112"/>
-        <source>Feed settings</source>
-        <translation>Syötteen asetukset</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EditFeedPage.qml" line="117"/>
-        <location filename="../qml/pages/EditFeedPage.qml" line="118"/>
-        <source>Name</source>
-        <translation>Nimi</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EditFeedPage.qml" line="138"/>
-        <source>Fetch original content</source>
-        <translation>Hae alkuperäinen sisältö</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EditFeedPage.qml" line="139"/>
-        <source>The server downloads each article from its website instead of using the text in the feed.</source>
-        <translation>Palvelin lataa kunkin artikkelin sen omalta sivustolta syötteen tekstin sijaan.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EditFeedPage.qml" line="153"/>
-        <source>Hide from Unread and All</source>
-        <extracomment>The tab names, as this catalog translates them.</extracomment>
-        <translation>Piilota Lukematta- ja Kaikki-listoilta</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EditFeedPage.qml" line="162"/>
-        <source>Do not refresh this feed</source>
-        <translation>Älä päivitä tätä syötettä</translation>
-    </message>
-</context>
-<context>
-    <name>EntryListPage</name>
-    <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="11"/>
-        <location filename="../qml/pages/EntryListPage.qml" line="176"/>
-        <source>Unread</source>
-        <translation>Lukematta</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="176"/>
-        <source>Favourites</source>
-        <translation>Suosikit</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="176"/>
-        <source>All</source>
-        <translation>Kaikki</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="327"/>
-        <source>The server rejected the API key.</source>
-        <translation>Palvelin hylkäsi API-avaimen.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="328"/>
-        <source>Open settings</source>
-        <translation>Avaa asetukset</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/EntryListPage.qml" line="330"/>
-        <source>Refresh failed: %1</source>
-        <translation>Päivitys epäonnistui: %1</translation>
-    </message>
-</context>
-<context>
-    <name>EntryListView</name>
-    <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="237"/>
-        <source>%n selected</source>
-        <translation>
-            <numerusform>%n valittu</numerusform>
-            <numerusform>%n valittu</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="239"/>
+    <message id="vuo-list-header-count" numerus="yes">
         <source>%n article(s)</source>
         <translation>
             <numerusform>%n artikkeli</numerusform>
             <numerusform>%n artikkelia</numerusform>
         </translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="274"/>
+    <message id="vuo-search-placeholder">
         <source>Search articles</source>
-        <extracomment>Placeholder in the empty search field.</extracomment>
         <translation>Hae artikkeleita</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="356"/>
+    <message id="vuo-search-pill-feed">
+        <source>Feed</source>
+        <translation>Syöte</translation>
+    </message>
+    <message id="vuo-search-pill-unread">
+        <source>Unread</source>
+        <translation>Lukematta</translation>
+    </message>
+    <message id="vuo-search-pill-favourite">
+        <source>Favourite</source>
+        <translation>Suosikki</translation>
+    </message>
+    <message id="vuo-search-pill-date">
+        <source>Date</source>
+        <translation>Päivämäärä</translation>
+    </message>
+    <message id="vuo-search-feed-menu-all">
+        <source>All feeds</source>
+        <translation>Kaikki syötteet</translation>
+    </message>
+    <message id="vuo-search-feed-menu-choose">
+        <source>Choose a feed…</source>
+        <translation>Valitse syöte…</translation>
+    </message>
+    <message id="vuo-list-header-selected" numerus="yes">
+        <source>%n selected</source>
+        <translation>
+            <numerusform>%n valittu</numerusform>
+            <numerusform>%n valittu</numerusform>
+        </translation>
+    </message>
+    <message id="vuo-list-menu-select-all">
         <source>Select all</source>
         <translation>Valitse kaikki</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="357"/>
+    <message id="vuo-list-menu-deselect-all">
         <source>Deselect all</source>
         <translation>Poista valinnat</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="362"/>
-        <location filename="../qml/components/EntryListView.qml" line="950"/>
+    <message id="vuo-list-menu-selected-unread">
         <source>Mark as unread</source>
         <translation>Merkitse lukemattomaksi</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="367"/>
-        <location filename="../qml/components/EntryListView.qml" line="950"/>
+    <message id="vuo-list-menu-selected-read">
         <source>Mark as read</source>
         <translation>Merkitse luetuksi</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="374"/>
+    <message id="vuo-list-menu-settings">
         <source>Settings</source>
         <translation>Asetukset</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="379"/>
+    <message id="vuo-list-menu-feeds">
         <source>Feeds</source>
         <translation>Syötteet</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="394"/>
-        <location filename="../qml/components/EntryListView.qml" line="401"/>
+    <message id="vuo-list-menu-select">
         <source>Select articles</source>
         <translation>Valitse artikkeleita</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="406"/>
+    <message id="vuo-list-select-title">
+        <source>Select articles</source>
+        <translation>Valitse artikkeleita</translation>
+    </message>
+    <message id="vuo-list-menu-all-read">
         <source>Mark all as read</source>
         <translation>Merkitse kaikki luetuiksi</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="426"/>
+    <message id="vuo-list-remorse-all-read">
         <source>Marking all as read</source>
         <translation>Merkitään kaikki luetuiksi</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="437"/>
+    <message id="vuo-list-menu-search">
         <source>Search</source>
-        <comment>menu item</comment>
-        <extracomment>Pulley menu item. A verb: it opens the search page.</extracomment>
         <translation>Hae</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="447"/>
+    <message id="vuo-search-title">
         <source>Search</source>
-        <comment>page title</comment>
-        <extracomment>The search page&apos;s title. A noun.</extracomment>
         <translation>Haku</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="453"/>
+    <message id="vuo-list-menu-refresh">
         <source>Refresh</source>
         <translation>Päivitä</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="502"/>
+    <message id="vuo-search-empty">
         <source>No articles found</source>
         <translation>Artikkeleita ei löytynyt</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="503"/>
+    <message id="vuo-list-empty-favourites">
         <source>No favourites</source>
         <translation>Ei suosikkeja</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="504"/>
+    <message id="vuo-list-empty-unread">
         <source>Nothing to read</source>
         <translation>Ei luettavaa</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="509"/>
+    <message id="vuo-search-empty-filtered-hint">
+        <source>Remove a filter to search more articles.</source>
+        <translation>Poista suodatin, niin haku kattaa useampia artikkeleita.</translation>
+    </message>
+    <message id="vuo-search-empty-hint">
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>Vuo hakee tämän laitteen kaikkien artikkeleiden otsikoista ja teksteistä sekä syötteidesi nimistä.</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="589"/>
-        <source>Feeds (%1 of %2)</source>
-        <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
-        <translation>Syötteet (%1/%2)</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="602"/>
-        <source>Feeds (%1)</source>
-        <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
-        <translation>Syötteet (%1)</translation>
-    </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="511"/>
+    <message id="vuo-list-empty-favourites-hint">
         <source>Articles you add to favourites appear here</source>
         <translation>Suosikkeihin lisäämäsi artikkelit näytetään täällä</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="512"/>
+    <message id="vuo-list-empty-hint">
         <source>Pull down to refresh</source>
         <translation>Vedä alas päivittääksesi</translation>
     </message>
-    <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="572"/>
+    <message id="vuo-search-load-all">
+        <source>Load all results</source>
+        <translation>Lataa kaikki</translation>
+    </message>
+    <message id="vuo-search-load-more" numerus="yes">
         <source>Load %n more</source>
-        <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
             <numerusform>Lataa %n lisää</numerusform>
             <numerusform>Lataa %n lisää</numerusform>
         </translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="584"/>
+    <message id="vuo-search-section-titles-some">
         <source>In titles (%1 of %2)</source>
-        <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>Otsikoissa (%1/%2)</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="592"/>
+    <message id="vuo-search-section-feeds-some">
+        <source>Feeds (%1 of %2)</source>
+        <translation>Syötteet (%1/%2)</translation>
+    </message>
+    <message id="vuo-search-section-text-some">
         <source>In article text (%1 of %2)</source>
-        <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>Artikkelien tekstissä (%1/%2)</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="597"/>
+    <message id="vuo-search-section-titles">
         <source>In titles (%1)</source>
-        <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>Otsikoissa (%1)</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="606"/>
+    <message id="vuo-search-section-feeds">
+        <source>Feeds (%1)</source>
+        <translation>Syötteet (%1)</translation>
+    </message>
+    <message id="vuo-search-section-text">
         <source>In article text (%1)</source>
-        <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>Artikkelien tekstissä (%1)</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="618"/>
+    <message id="vuo-feed-title">
         <source>Feed</source>
         <translation>Syöte</translation>
     </message>
-    <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="822"/>
+    <message id="vuo-list-row-read-time" numerus="yes">
         <source>%n min read</source>
         <translation>
             <numerusform>%n min lukuaika</numerusform>
             <numerusform>%n min lukuaika</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="823"/>
+    <message id="vuo-list-row-read-time-short" numerus="yes">
         <source>%n min</source>
         <translation>
             <numerusform>%n min</numerusform>
             <numerusform>%n min</numerusform>
         </translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="954"/>
+    <message id="vuo-list-row-menu-read">
+        <source>Mark as read</source>
+        <translation>Merkitse luetuksi</translation>
+    </message>
+    <message id="vuo-list-row-menu-unread">
+        <source>Mark as unread</source>
+        <translation>Merkitse lukemattomaksi</translation>
+    </message>
+    <message id="vuo-list-row-menu-unfavourite">
         <source>Remove favourite</source>
         <translation>Poista suosikeista</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="954"/>
+    <message id="vuo-list-row-menu-favourite">
         <source>Add favourite</source>
         <translation>Lisää suosikkeihin</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="958"/>
+    <message id="vuo-list-row-menu-browser">
         <source>Open in browser</source>
         <translation>Avaa selaimessa</translation>
     </message>
-    <message>
-        <location filename="../qml/components/EntryListView.qml" line="568"/>
-        <source>Load all results</source>
-        <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
-        <translation>Lataa kaikki</translation>
-    </message>
-</context>
-<context>
-    <name>FeedListPage</name>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="35"/>
-        <source>Feeds</source>
-        <translation>Syötteet</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="47"/>
-        <source>No feeds</source>
-        <translation>Ei syötteitä</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="39"/>
-        <source>Add feed</source>
-        <translation>Lisää syöte</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="48"/>
-        <source>Pull down to add a feed</source>
-        <translation>Vedä alas lisätäksesi syötteen</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="146"/>
-        <source>Feed</source>
-        <translation>Syöte</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="154"/>
-        <source>Feed settings</source>
-        <translation>Syötteen asetukset</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="169"/>
-        <source>Mark feed as read</source>
-        <translation>Merkitse syöte luetuksi</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="173"/>
-        <source>Unsubscribe</source>
-        <translation>Lopeta tilaus</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/FeedListPage.qml" line="174"/>
-        <source>Unsubscribing</source>
-        <translation>Lopetetaan tilausta</translation>
-    </message>
-</context>
-<context>
-    <name>ImageViewerPage</name>
-    <message>
-        <location filename="../qml/pages/ImageViewerPage.qml" line="235"/>
-        <source>The image could not be loaded.</source>
-        <translation>Kuvaa ei voitu ladata.</translation>
-    </message>
-</context>
-<context>
-    <name>OnboardingPage</name>
-    <message>
-        <location filename="../qml/pages/OnboardingPage.qml" line="72"/>
-        <source>Focus on what matters.</source>
-        <translation>Keskity olennaiseen.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/OnboardingPage.qml" line="82"/>
-        <source>Continue</source>
-        <translation>Jatka</translation>
-    </message>
-</context>
-<context>
-    <name>SettingsPage</name>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="73"/>
-        <source>Settings</source>
-        <translation>Asetukset</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="75"/>
-        <source>Account</source>
-        <translation>Tili</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="80"/>
-        <source>Server address</source>
-        <translation>Palvelimen osoite</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="81"/>
-        <source>https://miniflux.example.com</source>
-        <translation>https://miniflux.esimerkki.fi</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="89"/>
-        <source>API key</source>
-        <translation>API-avain</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="106"/>
-        <source>Create a key in Miniflux under Settings → API Keys.</source>
-        <translation>Luo avain Minifluxissa kohdassa Asetukset → API-avaimet.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="111"/>
-        <source>Test connection</source>
-        <translation>Testaa yhteys</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="132"/>
-        <source>Connected as %1</source>
-        <translation>Yhdistetty käyttäjänä %1</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="133"/>
-        <source>Test failed: %1</source>
-        <translation>Testi epäonnistui: %1</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="136"/>
-        <source>Reading</source>
-        <translation>Lukeminen</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="141"/>
-        <source>Mark as read when opened</source>
-        <translation>Merkitse luetuksi avattaessa</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="143"/>
-        <source>Never</source>
-        <translation>Ei koskaan</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="144"/>
-        <source>Immediately</source>
-        <translation>Heti</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="145"/>
-        <source>After 5 seconds</source>
-        <translation>5 sekunnin kuluttua</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="146"/>
-        <source>After 15 seconds</source>
-        <translation>15 sekunnin kuluttua</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="147"/>
-        <source>After 30 seconds</source>
-        <translation>30 sekunnin kuluttua</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="173"/>
-        <source>By default, Miniflux proxies only http:// images. Loading an image directly tells its website your IP address and when you read the article.</source>
-        <translation>Oletuksena Minifluxin kautta kulkevat vain http://-kuvat. Kun kuva ladataan suoraan, sen sivusto saa tietää IP-osoitteesi ja sen, milloin luet artikkelia.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="204"/>
-        <source>Vuo syncs only while it is open or on the cover. How often Miniflux checks your feeds is set on the server.</source>
-        <translation>Vuo synkronoi vain, kun sovellus on auki tai kansikuvana. Se, kuinka usein Miniflux tarkistaa syötteesi, asetetaan palvelimella.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="214"/>
-        <source>Automatic syncs wait for Wi-Fi. A refresh that you start yourself runs on any connection.</source>
-        <translation>Automaattiset synkronoinnit odottavat Wi-Fi-yhteyttä. Itse käynnistämäsi päivitys toimii millä tahansa yhteydellä.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="259"/>
-        <source>Read articles older than this are deleted from this phone, but not from your Miniflux server. Favourites and unread articles are always kept.</source>
-        <translation>Valittua aikaa vanhemmat luetut artikkelit poistetaan tästä puhelimesta, mutta ei Miniflux-palvelimeltasi. Suosikit ja lukemattomat artikkelit säilytetään aina.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="281"/>
-        <source>Copy the certificate to ~/.local/share/harbour-vuo/harbour-vuo/ca.pem.</source>
-        <translation>Kopioi varmenne polkuun ~/.local/share/harbour-vuo/harbour-vuo/ca.pem.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="282"/>
-        <source>A certificate is used only with an https:// server address.</source>
-        <translation>Varmennetta käytetään vain, kun palvelimen osoite alkaa https://.</translation>
-    </message>
-    <message numerus="yes">
-        <location filename="../qml/pages/SettingsPage.qml" line="294"/>
-        <source>%n change(s) are waiting to be sent to the server.</source>
-        <translation>
-            <numerusform>%n muutos odottaa lähetystä palvelimelle.</numerusform>
-            <numerusform>%n muutosta odottaa lähetystä palvelimelle.</numerusform>
-        </translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="152"/>
-        <source>Images</source>
-        <translation>Kuvat</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="157"/>
-        <source>Images not proxied by your server</source>
-        <translation>Kuvat, jotka eivät kulje palvelimesi kautta</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="159"/>
-        <source>Never load</source>
-        <translation>Älä lataa koskaan</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="160"/>
-        <source>Ask each site</source>
-        <translation>Kysy sivustokohtaisesti</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="161"/>
-        <source>Always load</source>
-        <translation>Lataa aina</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="176"/>
-        <source>Synchronisation</source>
-        <translation>Synkronointi</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="184"/>
-        <source>Sync with server</source>
-        <translation>Synkronoi palvelimen kanssa</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="186"/>
-        <source>Manual only</source>
-        <translation>Vain käsin</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="187"/>
-        <source>Every 15 minutes</source>
-        <translation>15 minuutin välein</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="188"/>
-        <source>Every 30 minutes</source>
-        <translation>30 minuutin välein</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="189"/>
-        <source>Hourly</source>
-        <translation>Tunnin välein</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="190"/>
-        <source>Every 6 hours</source>
-        <translation>6 tunnin välein</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="213"/>
-        <source>Only sync on Wi-Fi</source>
-        <translation>Synkronoi vain Wi-Fi-yhteydellä</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="223"/>
-        <source>Notify about new articles</source>
-        <translation>Ilmoita uusista artikkeleista</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="238"/>
-        <source>Keep read articles</source>
-        <translation>Säilytä luetut artikkelit</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="240"/>
-        <source>Forever</source>
-        <translation>Ikuisesti</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="241"/>
-        <source>For a month</source>
-        <translation>Kuukauden</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="242"/>
-        <source>For three months</source>
-        <translation>Kolme kuukautta</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="243"/>
-        <source>For six months</source>
-        <translation>Kuusi kuukautta</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="244"/>
-        <source>For a year</source>
-        <translation>Vuoden</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="270"/>
-        <source>Advanced</source>
-        <translation>Lisäasetukset</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SettingsPage.qml" line="274"/>
-        <source>Use a custom CA certificate</source>
-        <translation>Käytä omaa CA-varmennetta</translation>
-    </message>
-</context>
-<context>
-    <name>SetupDialog</name>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="101"/>
-        <source>Your Miniflux server</source>
-        <translation>Miniflux-palvelimesi</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="102"/>
-        <source>Start reading</source>
-        <translation>Aloita lukeminen</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="112"/>
-        <source>Your Miniflux server fetches your feeds, and Vuo shows them.</source>
-        <translation>Miniflux-palvelimesi hakee syötteesi, ja Vuo näyttää ne.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="118"/>
-        <source>Server address</source>
-        <translation>Palvelimen osoite</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="119"/>
-        <source>https://miniflux.example.com</source>
-        <translation>https://miniflux.esimerkki.fi</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="126"/>
-        <source>API key</source>
-        <translation>API-avain</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="142"/>
-        <source>Create a key in Miniflux under Settings → API Keys.</source>
-        <translation>Luo avain Minifluxissa kohdassa Asetukset → API-avaimet.</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="151"/>
-        <source>Test connection</source>
-        <translation>Testaa yhteys</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="175"/>
-        <source>Connected as %1</source>
-        <translation>Yhdistetty käyttäjänä %1</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SetupDialog.qml" line="176"/>
-        <source>Test failed: %1</source>
-        <translation>Testi epäonnistui: %1</translation>
-    </message>
-</context>
-<context>
-    <name>SitePage</name>
-    <message>
-        <location filename="../qml/pages/SitePage.qml" line="47"/>
-        <location filename="../qml/pages/SitePage.qml" line="58"/>
-        <source>Website</source>
-        <translation>Verkkosivusto</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SitePage.qml" line="68"/>
-        <source>Back</source>
-        <translation>Takaisin</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/SitePage.qml" line="73"/>
-        <source>Open in browser</source>
-        <translation>Avaa selaimessa</translation>
-    </message>
-</context>
-<context>
-    <name>harbour-vuo</name>
-    <message numerus="yes">
-        <location filename="../qml/harbour-vuo.qml" line="132"/>
+    <message id="vuo-cover-sign-in-failed">
+        <source>Sign-in failed</source>
+        <translation>Kirjautuminen epäonnistui</translation>
+    </message>
+    <message id="vuo-cover-refresh-failed">
+        <source>Refresh failed</source>
+        <translation>Päivitys epäonnistui</translation>
+    </message>
+    <message id="vuo-cover-refreshing">
+        <source>Refreshing</source>
+        <translation>Päivitetään</translation>
+    </message>
+    <message id="vuo-notification-new" numerus="yes">
         <source>%n new article(s)</source>
         <translation>
             <numerusform>%n uusi artikkeli</numerusform>
             <numerusform>%n uutta artikkelia</numerusform>
         </translation>
     </message>
-    <message numerus="yes">
-        <location filename="../qml/harbour-vuo.qml" line="139"/>
+    <message id="vuo-notification-unread" numerus="yes">
         <source>%n unread</source>
         <translation>
             <numerusform>%n lukematta</numerusform>
             <numerusform>%n lukematta</numerusform>
         </translation>
+    </message>
+    <message id="vuo-addfeed-accept">
+        <source>Subscribe</source>
+        <translation>Tilaa</translation>
+    </message>
+    <message id="vuo-addfeed-url-label">
+        <source>Feed or site address</source>
+        <translation>Syötteen tai sivuston osoite</translation>
+    </message>
+    <message id="vuo-addfeed-url-placeholder">
+        <source>https://example.com/feed.xml</source>
+        <translation>https://esimerkki.fi/syote.xml</translation>
+    </message>
+    <message id="vuo-article-title">
+        <source>Article</source>
+        <translation>Artikkeli</translation>
+    </message>
+    <message id="vuo-article-state-read">
+        <source>Read</source>
+        <translation>Luettu</translation>
+    </message>
+    <message id="vuo-article-state-unread">
+        <source>Unread</source>
+        <translation>Lukematta</translation>
+    </message>
+    <message id="vuo-article-state-favourite">
+        <source>★ Favourite</source>
+        <translation>★ Suosikki</translation>
+    </message>
+    <message id="vuo-article-images-blocked" numerus="yes">
+        <source>%n image(s) are not proxied by your server and were not loaded.</source>
+        <translation>
+            <numerusform>%n kuva ei kulje palvelimesi kautta, eikä sitä ladattu.</numerusform>
+            <numerusform>%n kuvaa ei kulje palvelimesi kautta, eikä niitä ladattu.</numerusform>
+        </translation>
+    </message>
+    <message id="vuo-article-too-large">
+        <source>This article was too large to display in full.</source>
+        <translation>Artikkeli oli liian suuri näytettäväksi kokonaan.</translation>
+    </message>
+    <message id="vuo-article-menu-unread">
+        <source>Mark as unread</source>
+        <translation>Merkitse lukemattomaksi</translation>
+    </message>
+    <message id="vuo-article-menu-read">
+        <source>Mark as read</source>
+        <translation>Merkitse luetuksi</translation>
+    </message>
+    <message id="vuo-article-menu-unfavourite">
+        <source>Remove favourite</source>
+        <translation>Poista suosikeista</translation>
+    </message>
+    <message id="vuo-article-menu-favourite">
+        <source>Add favourite</source>
+        <translation>Lisää suosikkeihin</translation>
+    </message>
+    <message id="vuo-article-menu-browser">
+        <source>Open in browser</source>
+        <translation>Avaa selaimessa</translation>
+    </message>
+    <message id="vuo-article-menu-original">
+        <source>Fetch original content</source>
+        <translation>Hae alkuperäinen sisältö</translation>
+    </message>
+    <message id="vuo-article-notice-fetching">
+        <source>Fetching the original article…</source>
+        <translation>Haetaan alkuperäistä artikkelia…</translation>
+    </message>
+    <message id="vuo-article-image-tap-to-load">
+        <source>Tap to load images from %1</source>
+        <translation>Napauta ladataksesi kuvat sivustolta %1</translation>
+    </message>
+    <message id="vuo-article-notice-original-loaded">
+        <source>The original article was loaded.</source>
+        <translation>Alkuperäinen artikkeli on ladattu.</translation>
+    </message>
+    <message id="vuo-article-notice-original-failed">
+        <source>The server could not extract the original article.</source>
+        <translation>Palvelin ei saanut poimittua alkuperäistä artikkelia.</translation>
+    </message>
+    <message id="vuo-article-notice-already-full">
+        <source>This feed already contains the full article.</source>
+        <translation>Tämä syöte sisältää jo koko artikkelin.</translation>
+    </message>
+    <message id="vuo-article-notice-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Palvelin hylkäsi API-avaimen.</translation>
+    </message>
+    <message id="vuo-article-notice-fetch-error">
+        <source>Could not fetch the original article: %1</source>
+        <translation>Alkuperäistä artikkelia ei voitu hakea: %1</translation>
+    </message>
+    <message id="vuo-editfeed-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Tallennus epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-editfeed-title">
+        <source>Feed settings</source>
+        <translation>Syötteen asetukset</translation>
+    </message>
+    <message id="vuo-editfeed-name-label">
+        <source>Name</source>
+        <translation>Nimi</translation>
+    </message>
+    <message id="vuo-editfeed-name-placeholder">
+        <source>Name</source>
+        <translation>Nimi</translation>
+    </message>
+    <message id="vuo-editfeed-original">
+        <source>Fetch original content</source>
+        <translation>Hae alkuperäinen sisältö</translation>
+    </message>
+    <message id="vuo-editfeed-original-description">
+        <source>The server downloads each article from its website instead of using the text in the feed.</source>
+        <translation>Palvelin lataa kunkin artikkelin sen omalta sivustolta syötteen tekstin sijaan.</translation>
+    </message>
+    <message id="vuo-editfeed-hide">
+        <source>Hide from Unread and All</source>
+        <translation>Piilota Lukematta- ja Kaikki-listoilta</translation>
+    </message>
+    <message id="vuo-editfeed-no-refresh">
+        <source>Do not refresh this feed</source>
+        <translation>Älä päivitä tätä syötettä</translation>
+    </message>
+    <message id="vuo-tab-unread">
+        <source>Unread</source>
+        <translation>Lukematta</translation>
+    </message>
+    <message id="vuo-tab-favourites">
+        <source>Favourites</source>
+        <translation>Suosikit</translation>
+    </message>
+    <message id="vuo-tab-all">
+        <source>All</source>
+        <translation>Kaikki</translation>
+    </message>
+    <message id="vuo-list-notice-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Palvelin hylkäsi API-avaimen.</translation>
+    </message>
+    <message id="vuo-list-notice-open-settings">
+        <source>Open settings</source>
+        <translation>Avaa asetukset</translation>
+    </message>
+    <message id="vuo-list-notice-refresh-failed">
+        <source>Refresh failed: %1</source>
+        <translation>Päivitys epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-feeds-title">
+        <source>Feeds</source>
+        <translation>Syötteet</translation>
+    </message>
+    <message id="vuo-feeds-menu-add">
+        <source>Add feed</source>
+        <translation>Lisää syöte</translation>
+    </message>
+    <message id="vuo-feeds-empty">
+        <source>No feeds</source>
+        <translation>Ei syötteitä</translation>
+    </message>
+    <message id="vuo-feeds-empty-hint">
+        <source>Pull down to add a feed</source>
+        <translation>Vedä alas lisätäksesi syötteen</translation>
+    </message>
+    <message id="vuo-feeds-row-menu-settings">
+        <source>Feed settings</source>
+        <translation>Syötteen asetukset</translation>
+    </message>
+    <message id="vuo-feeds-row-menu-read">
+        <source>Mark feed as read</source>
+        <translation>Merkitse syöte luetuksi</translation>
+    </message>
+    <message id="vuo-feeds-row-menu-unsubscribe">
+        <source>Unsubscribe</source>
+        <translation>Lopeta tilaus</translation>
+    </message>
+    <message id="vuo-feeds-remorse-unsubscribe">
+        <source>Unsubscribing</source>
+        <translation>Lopetetaan tilausta</translation>
+    </message>
+    <message id="vuo-picker-title">
+        <source>Feeds</source>
+        <translation>Syötteet</translation>
+    </message>
+    <message id="vuo-picker-empty">
+        <source>No feeds</source>
+        <translation>Ei syötteitä</translation>
+    </message>
+    <message id="vuo-image-failed">
+        <source>The image could not be loaded.</source>
+        <translation>Kuvaa ei voitu ladata.</translation>
+    </message>
+    <message id="vuo-onboarding-tagline">
+        <source>Focus on what matters.</source>
+        <translation>Keskity olennaiseen.</translation>
+    </message>
+    <message id="vuo-onboarding-continue">
+        <source>Continue</source>
+        <translation>Jatka</translation>
+    </message>
+    <message id="vuo-settings-title">
+        <source>Settings</source>
+        <translation>Asetukset</translation>
+    </message>
+    <message id="vuo-settings-header-account">
+        <source>Account</source>
+        <translation>Tili</translation>
+    </message>
+    <message id="vuo-settings-server-label">
+        <source>Server address</source>
+        <translation>Palvelimen osoite</translation>
+    </message>
+    <message id="vuo-settings-server-placeholder">
+        <source>https://miniflux.example.com</source>
+        <translation>https://miniflux.esimerkki.fi</translation>
+    </message>
+    <message id="vuo-settings-key-label">
+        <source>API key</source>
+        <translation>API-avain</translation>
+    </message>
+    <message id="vuo-settings-key-hint">
+        <source>Create a key in Miniflux under Settings → API Keys.</source>
+        <translation>Luo avain Minifluxissa kohdassa Asetukset → API-avaimet.</translation>
+    </message>
+    <message id="vuo-settings-test-button">
+        <source>Test connection</source>
+        <translation>Testaa yhteys</translation>
+    </message>
+    <message id="vuo-settings-test-ok">
+        <source>Connected as %1</source>
+        <translation>Yhdistetty käyttäjänä %1</translation>
+    </message>
+    <message id="vuo-settings-test-failed">
+        <source>Test failed: %1</source>
+        <translation>Testi epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-settings-header-reading">
+        <source>Reading</source>
+        <translation>Lukeminen</translation>
+    </message>
+    <message id="vuo-settings-mark-read-label">
+        <source>Mark as read when opened</source>
+        <translation>Merkitse luetuksi avattaessa</translation>
+    </message>
+    <message id="vuo-settings-mark-read-never">
+        <source>Never</source>
+        <translation>Ei koskaan</translation>
+    </message>
+    <message id="vuo-settings-mark-read-immediately">
+        <source>Immediately</source>
+        <translation>Heti</translation>
+    </message>
+    <message id="vuo-settings-mark-read-5s">
+        <source>After 5 seconds</source>
+        <translation>5 sekunnin kuluttua</translation>
+    </message>
+    <message id="vuo-settings-mark-read-15s">
+        <source>After 15 seconds</source>
+        <translation>15 sekunnin kuluttua</translation>
+    </message>
+    <message id="vuo-settings-mark-read-30s">
+        <source>After 30 seconds</source>
+        <translation>30 sekunnin kuluttua</translation>
+    </message>
+    <message id="vuo-settings-header-images">
+        <source>Images</source>
+        <translation>Kuvat</translation>
+    </message>
+    <message id="vuo-settings-images-label">
+        <source>Images not proxied by your server</source>
+        <translation>Kuvat, jotka eivät kulje palvelimesi kautta</translation>
+    </message>
+    <message id="vuo-settings-images-never">
+        <source>Never load</source>
+        <translation>Älä lataa koskaan</translation>
+    </message>
+    <message id="vuo-settings-images-ask">
+        <source>Ask each site</source>
+        <translation>Kysy sivustokohtaisesti</translation>
+    </message>
+    <message id="vuo-settings-images-always">
+        <source>Always load</source>
+        <translation>Lataa aina</translation>
+    </message>
+    <message id="vuo-settings-images-description">
+        <source>By default, Miniflux proxies only http:// images. Loading an image directly tells its website your IP address and when you read the article.</source>
+        <translation>Oletuksena Minifluxin kautta kulkevat vain http://-kuvat. Kun kuva ladataan suoraan, sen sivusto saa tietää IP-osoitteesi ja sen, milloin luet artikkelia.</translation>
+    </message>
+    <message id="vuo-settings-header-sync">
+        <source>Synchronisation</source>
+        <translation>Synkronointi</translation>
+    </message>
+    <message id="vuo-settings-sync-label">
+        <source>Sync with server</source>
+        <translation>Synkronoi palvelimen kanssa</translation>
+    </message>
+    <message id="vuo-settings-sync-manual">
+        <source>Manual only</source>
+        <translation>Vain käsin</translation>
+    </message>
+    <message id="vuo-settings-sync-15m">
+        <source>Every 15 minutes</source>
+        <translation>15 minuutin välein</translation>
+    </message>
+    <message id="vuo-settings-sync-30m">
+        <source>Every 30 minutes</source>
+        <translation>30 minuutin välein</translation>
+    </message>
+    <message id="vuo-settings-sync-hourly">
+        <source>Hourly</source>
+        <translation>Tunnin välein</translation>
+    </message>
+    <message id="vuo-settings-sync-6h">
+        <source>Every 6 hours</source>
+        <translation>6 tunnin välein</translation>
+    </message>
+    <message id="vuo-settings-sync-description">
+        <source>Vuo syncs only while it is open or on the cover. How often Miniflux checks your feeds is set on the server.</source>
+        <translation>Vuo synkronoi vain, kun sovellus on auki tai kansikuvana. Se, kuinka usein Miniflux tarkistaa syötteesi, asetetaan palvelimella.</translation>
+    </message>
+    <message id="vuo-settings-wifi">
+        <source>Only sync on Wi-Fi</source>
+        <translation>Synkronoi vain Wi-Fi-yhteydellä</translation>
+    </message>
+    <message id="vuo-settings-wifi-description">
+        <source>Automatic syncs wait for Wi-Fi. A refresh that you start yourself runs on any connection.</source>
+        <translation>Automaattiset synkronoinnit odottavat Wi-Fi-yhteyttä. Itse käynnistämäsi päivitys toimii millä tahansa yhteydellä.</translation>
+    </message>
+    <message id="vuo-settings-notify">
+        <source>Notify about new articles</source>
+        <translation>Ilmoita uusista artikkeleista</translation>
+    </message>
+    <message id="vuo-settings-keep-label">
+        <source>Keep read articles</source>
+        <translation>Säilytä luetut artikkelit</translation>
+    </message>
+    <message id="vuo-settings-keep-forever">
+        <source>Forever</source>
+        <translation>Ikuisesti</translation>
+    </message>
+    <message id="vuo-settings-keep-month">
+        <source>For a month</source>
+        <translation>Kuukauden</translation>
+    </message>
+    <message id="vuo-settings-keep-3months">
+        <source>For three months</source>
+        <translation>Kolme kuukautta</translation>
+    </message>
+    <message id="vuo-settings-keep-6months">
+        <source>For six months</source>
+        <translation>Kuusi kuukautta</translation>
+    </message>
+    <message id="vuo-settings-keep-year">
+        <source>For a year</source>
+        <translation>Vuoden</translation>
+    </message>
+    <message id="vuo-settings-keep-description">
+        <source>Read articles older than this are deleted from this phone, but not from your Miniflux server. Favourites and unread articles are always kept.</source>
+        <translation>Valittua aikaa vanhemmat luetut artikkelit poistetaan tästä puhelimesta, mutta ei Miniflux-palvelimeltasi. Suosikit ja lukemattomat artikkelit säilytetään aina.</translation>
+    </message>
+    <message id="vuo-settings-header-advanced">
+        <source>Advanced</source>
+        <translation>Lisäasetukset</translation>
+    </message>
+    <message id="vuo-settings-ca">
+        <source>Use a custom CA certificate</source>
+        <translation>Käytä omaa CA-varmennetta</translation>
+    </message>
+    <message id="vuo-settings-ca-description">
+        <source>Copy the certificate to ~/.local/share/harbour-vuo/harbour-vuo/ca.pem.</source>
+        <translation>Kopioi varmenne polkuun ~/.local/share/harbour-vuo/harbour-vuo/ca.pem.</translation>
+    </message>
+    <message id="vuo-settings-ca-https-only">
+        <source>A certificate is used only with an https:// server address.</source>
+        <translation>Varmennetta käytetään vain, kun palvelimen osoite alkaa https://.</translation>
+    </message>
+    <message id="vuo-settings-pending" numerus="yes">
+        <source>%n change(s) are waiting to be sent to the server.</source>
+        <translation>
+            <numerusform>%n muutos odottaa lähetystä palvelimelle.</numerusform>
+            <numerusform>%n muutosta odottaa lähetystä palvelimelle.</numerusform>
+        </translation>
+    </message>
+    <message id="vuo-setup-title">
+        <source>Your Miniflux server</source>
+        <translation>Miniflux-palvelimesi</translation>
+    </message>
+    <message id="vuo-setup-accept">
+        <source>Start reading</source>
+        <translation>Aloita lukeminen</translation>
+    </message>
+    <message id="vuo-setup-intro">
+        <source>Your Miniflux server fetches your feeds, and Vuo shows them.</source>
+        <translation>Miniflux-palvelimesi hakee syötteesi, ja Vuo näyttää ne.</translation>
+    </message>
+    <message id="vuo-setup-server-label">
+        <source>Server address</source>
+        <translation>Palvelimen osoite</translation>
+    </message>
+    <message id="vuo-setup-server-placeholder">
+        <source>https://miniflux.example.com</source>
+        <translation>https://miniflux.esimerkki.fi</translation>
+    </message>
+    <message id="vuo-setup-key-label">
+        <source>API key</source>
+        <translation>API-avain</translation>
+    </message>
+    <message id="vuo-setup-key-hint">
+        <source>Create a key in Miniflux under Settings → API Keys.</source>
+        <translation>Luo avain Minifluxissa kohdassa Asetukset → API-avaimet.</translation>
+    </message>
+    <message id="vuo-setup-test-button">
+        <source>Test connection</source>
+        <translation>Testaa yhteys</translation>
+    </message>
+    <message id="vuo-setup-test-ok">
+        <source>Connected as %1</source>
+        <translation>Yhdistetty käyttäjänä %1</translation>
+    </message>
+    <message id="vuo-setup-test-failed">
+        <source>Test failed: %1</source>
+        <translation>Testi epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-site-title">
+        <source>Website</source>
+        <translation>Verkkosivusto</translation>
+    </message>
+    <message id="vuo-site-menu-back">
+        <source>Back</source>
+        <translation>Takaisin</translation>
+    </message>
+    <message id="vuo-site-menu-browser">
+        <source>Open in browser</source>
+        <translation>Avaa selaimessa</translation>
     </message>
 </context>
 </TS>

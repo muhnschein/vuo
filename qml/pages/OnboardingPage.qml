@@ -47,7 +47,8 @@ Page {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: qsTr("Focus on what matters.")
+            //% "Focus on what matters."
+            text: qsTrId("vuo-onboarding-tagline")
             font.pixelSize: Theme.fontSizeLarge
             color: Theme.primaryColor
         }
@@ -57,7 +58,8 @@ Page {
         Button {
             objectName: "continueButton"
             anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("Continue")
+            //% "Continue"
+            text: qsTrId("vuo-onboarding-continue")
             onClicked: page.continued()
         }
     }

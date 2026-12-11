@@ -234,7 +234,7 @@ badly layered or belongs behind an explicit opt-in gate.
 | `vendor-crates.sh` + `--with vendor` spec flag | **Verbatim** | Same OBS no-network constraint, same solution. |
 | Env-var-gated live integration test | **Pattern only** | Their gate points at a bundled binary; ours points at a Miniflux base URL and token (§8.3). |
 | GitHub Actions layout | **Structure** | Host job (fmt/clippy/test/qmllint) plus an MSRV job. Device builds need the SDK and do not run on stock runners; the RPM build stays local or on OBS. |
-| Host-build dependency list | **Verbatim** | `qtbase5-dev`, `qtdeclarative5-dev`, `qtdeclarative5-dev-tools` (for `qmllint`), `qml-module-qtquick2`. The `-dev` packages omit the QtQuick runtime plugin, which is a confusing failure if missed. |
+| Host-build dependency list | **Verbatim** | `qtbase5-dev`, `qtdeclarative5-dev`, `qtdeclarative5-dev-tools` (for `qmllint`), `qttools5-dev-tools` (for `lupdate`, `lrelease`), `qml-module-qtquick2`. The `-dev` packages omit the QtQuick runtime plugin, which is a confusing failure if missed. |
 
 ### 8.2 What does not transplant
 

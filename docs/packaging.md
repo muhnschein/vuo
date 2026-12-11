@@ -231,7 +231,7 @@ build needs neither of the tools:
 
 | File | Made by | Needs |
 | --- | --- | --- |
-| `translations/*.qm` | `lrelease` | Qt's linguist tools |
+| `translations/*.qm` | `make translations` (`lrelease -idbased`) | Qt's linguist tools |
 | `qml/art/onboarding.png` | `make textart` (`scripts/render-textart.sh onboarding`) | a QML runtime and a display (or `xvfb`) |
 | `qml/art/cover/*.png` | `make textart` (`scripts/render-textart.sh cover`) | the same, plus the digits' font; the device's own font if you have it |
 | `qml/art/cover/*-edge.png` | the same run | the same; one outline per count, written beside its pattern (none for `none.png`) |

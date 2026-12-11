@@ -73,7 +73,7 @@ Every added or changed test, before push:
 
 - Silica stock components, built like existing pages (e.g. `qml/pages/EntryListPage.qml`). Jolla app has same pattern → match it. Miniflux web UI = reference for features and setting labels.
 - "Design first" / "no PR yet" → mockup on canvas, wait for approval, then code.
-- Every `qsTr()` string: `docs/architecture.md` "The words on screen". Changed strings → `lupdate` over all `translations/*.ts`, fill all catalogs, `lrelease`, commit `.qm`. `make check` fails on drift.
+- Every string `qsTrId("vuo-<page>-<role>")` with `//% "English"` above it; id says where it shows (`-menu-`, `-title`, `-placeholder`): translators read ids, no notes. Words: `docs/architecture.md` "The words on screen". Changed strings → `make translations`, fill all catalogs, commit `.ts` and `.qm`. `make check` fails on drift, gap, stale `.qm`.
 - QML tests (`crates/vuo-shim/tests`) stub Silica, no layout: looks unproven until device test. Say so.
 - Phone = battery: no always-running animations, timers, polling; stop work when app is in background. One process, no background service (Harbour).
 
@@ -83,7 +83,7 @@ Every added or changed test, before push:
 - No code comments, except public API docs: no why, issue reference, TODO, commented-out code; in Rust, QML, shell, Python, Makefile, YAML, TOML, spec, properties. Names and tests say what code does. `make check` runs `tools/no_comments.py`.
 - No workarounds for this rule: no comment archive, no notes or doc file standing in for comments, no comment text hidden in strings or names. Only an absolutely critical fact (code breaks or regresses without it) gets written down: project memory, one short sentence each.
 - Public API docs, concise (one line where it fits): Rust `//!` and `///` only where `missing_docs` or clippy (`# Errors`, `# Panics`, `# Safety`) demand them. No doc comment on private items.
-- Kept, because a tool reads them: shebang; `// SAFETY:` above `unsafe`; bare `// NOSONAR`; `# zizmor: ignore[...]` in workflows; `## target: text` help line in `Makefile` (`make help`). Lint skips `third_party/`, `fixtures/`, formats it doesn't list (Markdown, JSON, HTML, `.ts`).
+- Kept, because a tool reads them: shebang; `// SAFETY:` above `unsafe`; `//%` lupdate source text in QML; bare `// NOSONAR`; `# zizmor: ignore[...]` in workflows; `## target: text` help line in `Makefile` (`make help`). Lint skips `third_party/`, `fixtures/`, formats it doesn't list (Markdown, JSON, HTML, `.ts`).
 - Branch from before the ban (lint red after merging `main`): `python3 tools/no_comments.py --fix`, then `cargo fmt --all`.
 - `docs/*.md` edits, this file: caveman-full. What is true now and why; keep constraints. No changelog, bug story, history (git's job).
 - `README.md`, release notes (`%changelog` in both `rpm/*.spec`), forum posts: plain prose for users, as short and to the point as possible.
