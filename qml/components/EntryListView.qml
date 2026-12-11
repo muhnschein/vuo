@@ -252,6 +252,9 @@ SilicaListView {
                     height: pills.height + Theme.paddingMedium
                     contentWidth: pills.x + pills.width + Theme.horizontalPageMargin
                     flickableDirection: Flickable.HorizontalFlick
+                    onContentWidthChanged: pillStrip.contentX = Math.max(
+                                               0, Math.min(pillStrip.contentX,
+                                                           pillStrip.contentWidth - pillStrip.width))
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
 

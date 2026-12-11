@@ -217,7 +217,7 @@
 <context>
     <name>EntryListView</name>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="440"/>
+        <location filename="../qml/components/EntryListView.qml" line="443"/>
         <source>%n selected</source>
         <translation>
             <numerusform>%n valittu</numerusform>
@@ -226,7 +226,7 @@
     </message>
     <message numerus="yes">
         <location filename="../qml/components/EntryListView.qml" line="170"/>
-        <location filename="../qml/components/EntryListView.qml" line="442"/>
+        <location filename="../qml/components/EntryListView.qml" line="445"/>
         <source>%n article(s)</source>
         <translation>
             <numerusform>%n artikkeli</numerusform>
@@ -240,136 +240,136 @@
         <translation>Hae artikkeleita</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="283"/>
+        <location filename="../qml/components/EntryListView.qml" line="286"/>
         <source>Unread</source>
         <translation>Lukematta</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="291"/>
+        <location filename="../qml/components/EntryListView.qml" line="294"/>
         <source>Favourite</source>
         <translation>Suosikki</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="300"/>
+        <location filename="../qml/components/EntryListView.qml" line="303"/>
         <source>Date</source>
         <translation>Päivämäärä</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="318"/>
+        <location filename="../qml/components/EntryListView.qml" line="321"/>
         <source>All feeds</source>
         <translation>Kaikki syötteet</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="333"/>
+        <location filename="../qml/components/EntryListView.qml" line="336"/>
         <source>Choose a feed…</source>
         <translation>Valitse syöte…</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="479"/>
+        <location filename="../qml/components/EntryListView.qml" line="482"/>
         <source>Select all</source>
         <translation>Valitse kaikki</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="480"/>
+        <location filename="../qml/components/EntryListView.qml" line="483"/>
         <source>Deselect all</source>
         <translation>Poista valinnat</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="485"/>
-        <location filename="../qml/components/EntryListView.qml" line="919"/>
+        <location filename="../qml/components/EntryListView.qml" line="488"/>
+        <location filename="../qml/components/EntryListView.qml" line="922"/>
         <source>Mark as unread</source>
         <translation>Merkitse lukemattomaksi</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="490"/>
-        <location filename="../qml/components/EntryListView.qml" line="919"/>
+        <location filename="../qml/components/EntryListView.qml" line="493"/>
+        <location filename="../qml/components/EntryListView.qml" line="922"/>
         <source>Mark as read</source>
         <translation>Merkitse luetuksi</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="496"/>
+        <location filename="../qml/components/EntryListView.qml" line="499"/>
         <source>Settings</source>
         <translation>Asetukset</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="501"/>
+        <location filename="../qml/components/EntryListView.qml" line="504"/>
         <source>Feeds</source>
         <translation>Syötteet</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="510"/>
-        <location filename="../qml/components/EntryListView.qml" line="517"/>
+        <location filename="../qml/components/EntryListView.qml" line="513"/>
+        <location filename="../qml/components/EntryListView.qml" line="520"/>
         <source>Select articles</source>
         <translation>Valitse artikkeleita</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="522"/>
+        <location filename="../qml/components/EntryListView.qml" line="525"/>
         <source>Mark all as read</source>
         <translation>Merkitse kaikki luetuiksi</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="529"/>
+        <location filename="../qml/components/EntryListView.qml" line="532"/>
         <source>Marking all as read</source>
         <translation>Merkitään kaikki luetuiksi</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="538"/>
+        <location filename="../qml/components/EntryListView.qml" line="541"/>
         <source>Search</source>
         <comment>menu item</comment>
         <extracomment>Pulley menu item. A verb: it opens the search page.</extracomment>
         <translation>Hae</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="546"/>
+        <location filename="../qml/components/EntryListView.qml" line="549"/>
         <source>Search</source>
         <comment>page title</comment>
         <extracomment>The search page&apos;s title. A noun.</extracomment>
         <translation>Haku</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="554"/>
+        <location filename="../qml/components/EntryListView.qml" line="557"/>
         <source>Refresh</source>
         <translation>Päivitä</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="586"/>
+        <location filename="../qml/components/EntryListView.qml" line="589"/>
         <source>No articles found</source>
         <translation>Artikkeleita ei löytynyt</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="587"/>
+        <location filename="../qml/components/EntryListView.qml" line="590"/>
         <source>No favourites</source>
         <translation>Ei suosikkeja</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="588"/>
+        <location filename="../qml/components/EntryListView.qml" line="591"/>
         <source>Nothing to read</source>
         <translation>Ei luettavaa</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="591"/>
+        <location filename="../qml/components/EntryListView.qml" line="594"/>
         <source>Remove a filter to search more articles.</source>
         <translation>Poista suodatin, niin haku kattaa useampia artikkeleita.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="592"/>
+        <location filename="../qml/components/EntryListView.qml" line="595"/>
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>Vuo hakee tämän laitteen kaikkien artikkeleiden otsikoista ja teksteistä sekä syötteidesi nimistä.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="659"/>
+        <location filename="../qml/components/EntryListView.qml" line="662"/>
         <source>Feeds (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
         <translation>Syötteet (%1/%2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="667"/>
+        <location filename="../qml/components/EntryListView.qml" line="670"/>
         <source>Feeds (%1)</source>
         <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
         <translation>Syötteet (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="594"/>
+        <location filename="../qml/components/EntryListView.qml" line="597"/>
         <source>Articles you add to favourites appear here</source>
         <translation>Suosikkeihin lisäämäsi artikkelit näytetään täällä</translation>
     </message>
@@ -399,12 +399,12 @@
         <translation>Tämä vuosi</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="595"/>
+        <location filename="../qml/components/EntryListView.qml" line="598"/>
         <source>Pull down to refresh</source>
         <translation>Vedä alas päivittääksesi</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="648"/>
+        <location filename="../qml/components/EntryListView.qml" line="651"/>
         <source>Load %n more</source>
         <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
@@ -413,37 +413,37 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="656"/>
+        <location filename="../qml/components/EntryListView.qml" line="659"/>
         <source>In titles (%1 of %2)</source>
         <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>Otsikoissa (%1/%2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="661"/>
+        <location filename="../qml/components/EntryListView.qml" line="664"/>
         <source>In article text (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>Artikkelien tekstissä (%1/%2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="664"/>
+        <location filename="../qml/components/EntryListView.qml" line="667"/>
         <source>In titles (%1)</source>
         <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>Otsikoissa (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="669"/>
+        <location filename="../qml/components/EntryListView.qml" line="672"/>
         <source>In article text (%1)</source>
         <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>Artikkelien tekstissä (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="273"/>
-        <location filename="../qml/components/EntryListView.qml" line="679"/>
+        <location filename="../qml/components/EntryListView.qml" line="276"/>
+        <location filename="../qml/components/EntryListView.qml" line="682"/>
         <source>Feed</source>
         <translation>Syöte</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="799"/>
+        <location filename="../qml/components/EntryListView.qml" line="802"/>
         <source>%n min read</source>
         <translation>
             <numerusform>%n min lukuaika</numerusform>
@@ -451,7 +451,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="800"/>
+        <location filename="../qml/components/EntryListView.qml" line="803"/>
         <source>%n min</source>
         <translation>
             <numerusform>%n min</numerusform>
@@ -459,22 +459,22 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="923"/>
+        <location filename="../qml/components/EntryListView.qml" line="926"/>
         <source>Remove favourite</source>
         <translation>Poista suosikeista</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="923"/>
+        <location filename="../qml/components/EntryListView.qml" line="926"/>
         <source>Add favourite</source>
         <translation>Lisää suosikkeihin</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="927"/>
+        <location filename="../qml/components/EntryListView.qml" line="930"/>
         <source>Open in browser</source>
         <translation>Avaa selaimessa</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="645"/>
+        <location filename="../qml/components/EntryListView.qml" line="648"/>
         <source>Load all results</source>
         <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
         <translation>Lataa kaikki</translation>

@@ -217,7 +217,7 @@
 <context>
     <name>EntryListView</name>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="440"/>
+        <location filename="../qml/components/EntryListView.qml" line="443"/>
         <source>%n selected</source>
         <translation>
             <numerusform>%n selecionado</numerusform>
@@ -226,7 +226,7 @@
     </message>
     <message numerus="yes">
         <location filename="../qml/components/EntryListView.qml" line="170"/>
-        <location filename="../qml/components/EntryListView.qml" line="442"/>
+        <location filename="../qml/components/EntryListView.qml" line="445"/>
         <source>%n article(s)</source>
         <translation>
             <numerusform>%n artigo</numerusform>
@@ -240,136 +240,136 @@
         <translation>Pesquisar artigos</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="283"/>
+        <location filename="../qml/components/EntryListView.qml" line="286"/>
         <source>Unread</source>
         <translation>Por ler</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="291"/>
+        <location filename="../qml/components/EntryListView.qml" line="294"/>
         <source>Favourite</source>
         <translation>Favorito</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="300"/>
+        <location filename="../qml/components/EntryListView.qml" line="303"/>
         <source>Date</source>
         <translation>Data</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="318"/>
+        <location filename="../qml/components/EntryListView.qml" line="321"/>
         <source>All feeds</source>
         <translation>Todos os feeds</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="333"/>
+        <location filename="../qml/components/EntryListView.qml" line="336"/>
         <source>Choose a feed…</source>
         <translation>Escolher um feed…</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="479"/>
+        <location filename="../qml/components/EntryListView.qml" line="482"/>
         <source>Select all</source>
         <translation>Selecionar tudo</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="480"/>
+        <location filename="../qml/components/EntryListView.qml" line="483"/>
         <source>Deselect all</source>
         <translation>Desmarcar tudo</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="485"/>
-        <location filename="../qml/components/EntryListView.qml" line="919"/>
+        <location filename="../qml/components/EntryListView.qml" line="488"/>
+        <location filename="../qml/components/EntryListView.qml" line="922"/>
         <source>Mark as unread</source>
         <translation>Marcar como por ler</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="490"/>
-        <location filename="../qml/components/EntryListView.qml" line="919"/>
+        <location filename="../qml/components/EntryListView.qml" line="493"/>
+        <location filename="../qml/components/EntryListView.qml" line="922"/>
         <source>Mark as read</source>
         <translation>Marcar como lido</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="496"/>
+        <location filename="../qml/components/EntryListView.qml" line="499"/>
         <source>Settings</source>
         <translation>Definições</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="501"/>
+        <location filename="../qml/components/EntryListView.qml" line="504"/>
         <source>Feeds</source>
         <translation>Feeds</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="510"/>
-        <location filename="../qml/components/EntryListView.qml" line="517"/>
+        <location filename="../qml/components/EntryListView.qml" line="513"/>
+        <location filename="../qml/components/EntryListView.qml" line="520"/>
         <source>Select articles</source>
         <translation>Selecionar artigos</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="522"/>
+        <location filename="../qml/components/EntryListView.qml" line="525"/>
         <source>Mark all as read</source>
         <translation>Marcar tudo como lido</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="529"/>
+        <location filename="../qml/components/EntryListView.qml" line="532"/>
         <source>Marking all as read</source>
         <translation>A marcar tudo como lido</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="538"/>
+        <location filename="../qml/components/EntryListView.qml" line="541"/>
         <source>Search</source>
         <comment>menu item</comment>
         <extracomment>Pulley menu item. A verb: it opens the search page.</extracomment>
         <translation>Pesquisar</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="546"/>
+        <location filename="../qml/components/EntryListView.qml" line="549"/>
         <source>Search</source>
         <comment>page title</comment>
         <extracomment>The search page&apos;s title. A noun.</extracomment>
         <translation>Pesquisa</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="554"/>
+        <location filename="../qml/components/EntryListView.qml" line="557"/>
         <source>Refresh</source>
         <translation>Atualizar</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="586"/>
+        <location filename="../qml/components/EntryListView.qml" line="589"/>
         <source>No articles found</source>
         <translation>Nenhum artigo encontrado</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="587"/>
+        <location filename="../qml/components/EntryListView.qml" line="590"/>
         <source>No favourites</source>
         <translation>Sem favoritos</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="588"/>
+        <location filename="../qml/components/EntryListView.qml" line="591"/>
         <source>Nothing to read</source>
         <translation>Nada para ler</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="591"/>
+        <location filename="../qml/components/EntryListView.qml" line="594"/>
         <source>Remove a filter to search more articles.</source>
         <translation>Remova um filtro para pesquisar em mais artigos.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="592"/>
+        <location filename="../qml/components/EntryListView.qml" line="595"/>
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
         <translation>O Vuo pesquisa o título e o texto de todos os artigos neste dispositivo e os nomes dos seus feeds.</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="659"/>
+        <location filename="../qml/components/EntryListView.qml" line="662"/>
         <source>Feeds (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the feeds whose name matched.</extracomment>
         <translation>Feeds (%1 de %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="667"/>
+        <location filename="../qml/components/EntryListView.qml" line="670"/>
         <source>Feeds (%1)</source>
         <extracomment>Search results: the group of feeds whose name matched. %1 is how many there are.</extracomment>
         <translation>Feeds (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="594"/>
+        <location filename="../qml/components/EntryListView.qml" line="597"/>
         <source>Articles you add to favourites appear here</source>
         <translation>Os artigos que adicionar aos favoritos aparecem aqui</translation>
     </message>
@@ -399,12 +399,12 @@
         <translation>Este ano</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="595"/>
+        <location filename="../qml/components/EntryListView.qml" line="598"/>
         <source>Pull down to refresh</source>
         <translation>Puxe para baixo para atualizar</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="648"/>
+        <location filename="../qml/components/EntryListView.qml" line="651"/>
         <source>Load %n more</source>
         <extracomment>Under a group of search results: shows %n more of the group.</extracomment>
         <translation>
@@ -413,37 +413,37 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="656"/>
+        <location filename="../qml/components/EntryListView.qml" line="659"/>
         <source>In titles (%1 of %2)</source>
         <extracomment>Search results: the group of articles whose title matched, when only some of them are shown. %1 is how many are shown, %2 how many there are.</extracomment>
         <translation>Nos títulos (%1 de %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="661"/>
+        <location filename="../qml/components/EntryListView.qml" line="664"/>
         <source>In article text (%1 of %2)</source>
         <extracomment>As &quot;In titles (%1 of %2)&quot;, for the articles whose text matched.</extracomment>
         <translation>No texto dos artigos (%1 de %2)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="664"/>
+        <location filename="../qml/components/EntryListView.qml" line="667"/>
         <source>In titles (%1)</source>
         <extracomment>Search results: the group of articles whose title matched. %1 is how many there are.</extracomment>
         <translation>Nos títulos (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="669"/>
+        <location filename="../qml/components/EntryListView.qml" line="672"/>
         <source>In article text (%1)</source>
         <extracomment>Search results: the group of articles whose text matched. %1 is how many there are.</extracomment>
         <translation>No texto dos artigos (%1)</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="273"/>
-        <location filename="../qml/components/EntryListView.qml" line="679"/>
+        <location filename="../qml/components/EntryListView.qml" line="276"/>
+        <location filename="../qml/components/EntryListView.qml" line="682"/>
         <source>Feed</source>
         <translation>Feed</translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="799"/>
+        <location filename="../qml/components/EntryListView.qml" line="802"/>
         <source>%n min read</source>
         <translation>
             <numerusform>%n min de leitura</numerusform>
@@ -451,7 +451,7 @@
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../qml/components/EntryListView.qml" line="800"/>
+        <location filename="../qml/components/EntryListView.qml" line="803"/>
         <source>%n min</source>
         <translation>
             <numerusform>%n min</numerusform>
@@ -459,22 +459,22 @@
         </translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="923"/>
+        <location filename="../qml/components/EntryListView.qml" line="926"/>
         <source>Remove favourite</source>
         <translation>Retirar dos favoritos</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="923"/>
+        <location filename="../qml/components/EntryListView.qml" line="926"/>
         <source>Add favourite</source>
         <translation>Adicionar aos favoritos</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="927"/>
+        <location filename="../qml/components/EntryListView.qml" line="930"/>
         <source>Open in browser</source>
         <translation>Abrir no navegador</translation>
     </message>
     <message>
-        <location filename="../qml/components/EntryListView.qml" line="645"/>
+        <location filename="../qml/components/EntryListView.qml" line="648"/>
         <source>Load all results</source>
         <extracomment>Under a group of search results: shows all the rest of the group.</extracomment>
         <translation>Carregar tudo</translation>
