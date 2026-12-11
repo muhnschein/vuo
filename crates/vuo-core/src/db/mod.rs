@@ -67,6 +67,24 @@ impl Database {
         Ok(db)
     }
 
+    /// Open mirror at `path` read-only, for reads off the UI thread.
+    ///
+    /// No migration, no WAL switch: writable connection opened first did both.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Db`](crate::error::Error::Db) if file can't open or search
+    /// function can't register.
+    pub fn open_read_only(path: &Path) -> Result<Self> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        crate::search::register(&conn)?;
+        Ok(Database { conn })
+    }
+
     fn configure(conn: &Connection) -> Result<()> {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         Self::ensure_wal(conn)?;

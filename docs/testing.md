@@ -238,6 +238,8 @@ Every launch starts the worker, whether or not there is an account:
 the sync worker thread is spawned    # the Qt thread, as `spawn` returns
 the sync worker thread is running    # the worker thread's own first statement
 the sync runtime is up
+the search thread is spawned         # same pair for the search thread
+the search thread is running
 ```
 
 Those two are a deliberate pair. Once the process is gone, nothing else says

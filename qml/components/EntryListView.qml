@@ -301,9 +301,12 @@ SilicaListView {
     RemorsePopup { id: remorse }
 
     BusyIndicator {
+        objectName: "busy"
         anchors.centerIn: parent
         size: BusyIndicatorSize.Large
-        running: listView.entryModel ? listView.entryModel.syncing : false
+        running: listView.entryModel
+                 ? (listView.entryModel.syncing || listView.entryModel.searchBusy)
+                 : false
     }
 
     ViewPlaceholder {
@@ -311,7 +314,8 @@ SilicaListView {
         enabled: listView.entryModel
                  ? (listView.entryModel.ready
                     && listView.entryModel.count === 0
-                    && !listView.entryModel.syncing)
+                    && !listView.entryModel.syncing
+                    && !listView.entryModel.searchBusy)
                  : false
         text: listView.searching
               ? (listView.searchedText.trim().length === 0

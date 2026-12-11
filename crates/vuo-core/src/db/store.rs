@@ -648,11 +648,18 @@ pub struct SearchHit {
 /// Keeps only id and group per match (few bytes): enough for counts and order.
 /// Every body examined, none held; shown rows read by [`search_hits`].
 ///
+/// `stop` checked per article: set from another thread, scan ends early.
+///
 /// # Errors
 ///
-/// [`Error::Db`](crate::error::Error::Db) if query fails, incl. inside
-/// `vuo_search_kind` SQL function.
-pub fn search_matches(conn: &rusqlite::Connection, query: &str) -> Result<Vec<SearchMatch>> {
+/// - [`Error::Db`](crate::error::Error::Db) if query fails, incl. inside
+///   `vuo_search_kind` SQL function.
+/// - [`Error::Cancelled`](crate::error::Error::Cancelled) once `stop` is set.
+pub fn search_matches(
+    conn: &rusqlite::Connection,
+    query: &str,
+    stop: &std::sync::atomic::AtomicBool,
+) -> Result<Vec<SearchMatch>> {
     if crate::search::SearchQuery::parse(query).is_none() {
         return Ok(Vec::new());
     }
@@ -663,6 +670,9 @@ pub fn search_matches(conn: &rusqlite::Connection, query: &str) -> Result<Vec<Se
     let mut rows = stmt.query([query])?;
     let mut found: Vec<(MatchKind, Option<i64>, i64)> = Vec::new();
     while let Some(row) = rows.next()? {
+        if stop.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(crate::error::Error::Cancelled);
+        }
         if let Some(kind) = MatchKind::from_sql(row.get(2)?) {
             found.push((kind, row.get(1)?, row.get(0)?));
         }
@@ -692,16 +702,12 @@ pub fn search_feeds(conn: &rusqlite::Connection, query: &str) -> Result<Vec<Feed
     let Some(parsed) = crate::search::SearchQuery::parse(query) else {
         return Ok(Vec::new());
     };
-    let mut stmt = conn.prepare(
-        "SELECT f.id, f.title, \
-         (SELECT COUNT(*) FROM entries e WHERE e.feed_id = f.id AND e.status = 'unread') \
-         FROM feeds f",
-    )?;
+    let mut stmt = conn.prepare("SELECT id, title FROM feeds")?;
     let rows = stmt.query_map([], |r| {
         Ok(FeedMatch {
             id: FeedId(r.get(0)?),
             title: r.get(1)?,
-            unread: r.get(2)?,
+            unread: 0,
         })
     })?;
     let mut out = Vec::new();
@@ -709,6 +715,12 @@ pub fn search_feeds(conn: &rusqlite::Connection, query: &str) -> Result<Vec<Feed
         let feed = row?;
         if parsed.matches(&feed.title) {
             out.push(feed);
+        }
+    }
+    if !out.is_empty() {
+        let unread = unread_counts_by_feed(conn)?;
+        for feed in &mut out {
+            feed.unread = unread.get(&feed.id.get()).copied().unwrap_or(0);
         }
     }
     out.sort_by_cached_key(|f| (name_sort_key(&f.title), f.id.get()));
@@ -1236,6 +1248,7 @@ mod tests {
     use crate::db::outbox;
     use crate::db::Database;
     use crate::model::{Category, Enclosure, EntryStatus};
+    use std::sync::atomic::AtomicBool;
 
     fn ts(secs: i64) -> Option<time::UtcDateTime> {
         time::UtcDateTime::from_unix_timestamp(secs).ok()
@@ -1578,7 +1591,8 @@ mod tests {
             upsert_feed(tx, &times, 1)
         })
         .expect("seed");
-        let search = |q: &str| search_matches(db.conn(), q).expect("search");
+        let search =
+            |q: &str| search_matches(db.conn(), q, &AtomicBool::new(false)).expect("search");
         let ids = |r: &[SearchMatch]| r.iter().map(|m| m.id.get()).collect::<Vec<_>>();
 
         let found = search("harbour");
@@ -1684,6 +1698,61 @@ mod tests {
     }
 
     #[test]
+    fn a_stopped_search_ends_with_nothing_found() {
+        let db = populated();
+        let stop = AtomicBool::new(true);
+        assert!(
+            matches!(
+                search_matches(db.conn(), "entry", &stop),
+                Err(crate::error::Error::Cancelled)
+            ),
+            "a stopped scan hands back no partial list"
+        );
+        assert_eq!(
+            search_matches(db.conn(), "entry", &AtomicBool::new(false))
+                .expect("search")
+                .len(),
+            6
+        );
+    }
+
+    #[test]
+    fn a_read_only_mirror_finds_what_the_writer_wrote_and_writes_nothing() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("m.sqlite");
+        let mut writer = Database::open(&path).expect("mirror");
+        writer
+            .with_tx(|tx| {
+                upsert_feed(tx, &feed_in(10, None), 1)?;
+                let mut a = entry_at(7, 10, EntryStatus::Unread, false, 700);
+                a.title = "Harbour at dusk".to_owned();
+                upsert_entry(tx, &a, 1, Arrival::Quiet)?;
+                let mut b = entry_at(8, 10, EntryStatus::Unread, false, 800);
+                b.content = "<p>by the harbour</p>".to_owned();
+                upsert_entry(tx, &b, 1, Arrival::Quiet)
+            })
+            .expect("seed");
+
+        let reader = Database::open_read_only(&path).expect("read-only mirror");
+        let stop = AtomicBool::new(false);
+        assert_eq!(
+            search_matches(reader.conn(), "harbour", &stop).expect("search"),
+            search_matches(writer.conn(), "harbour", &stop).expect("search"),
+            "same matches, same order, on either connection"
+        );
+        assert_eq!(
+            search_matches(reader.conn(), "harbour", &stop)
+                .expect("search")
+                .len(),
+            2
+        );
+        assert!(
+            reader.conn().execute("DELETE FROM entries", []).is_err(),
+            "the search connection cannot change the mirror"
+        );
+    }
+
+    #[test]
     fn search_terms_are_literal() {
         let mut db = populated();
         db.with_tx(|tx| {
@@ -1693,7 +1762,7 @@ mod tests {
         })
         .expect("seed");
         let search = |q: &str| {
-            search_matches(db.conn(), q)
+            search_matches(db.conn(), q, &AtomicBool::new(false))
                 .expect("search")
                 .iter()
                 .map(|m| m.id.get())

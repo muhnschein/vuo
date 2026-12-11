@@ -27,6 +27,7 @@ const PROBE_QML: &str = r#"
             id: fake
             property bool ready: true
             property bool syncing: false
+            property bool searchBusy: false
             property int titleMatches: 4
             property int feedMatches: 2
             property int textMatches: 3
@@ -363,6 +364,16 @@ fn a_search_lists_its_results_grouped_and_marked_and_nothing_else_does() {
         "No articles found",
         "searched, nothing found: said"
     );
+    assert_eq!(get!("placeholder", 0, "enabled"), "true");
+    assert_eq!(get!("busy", 0, "running"), "false");
+    assert_eq!(call!("set", QString::from("searchBusy"), true), "ok");
+    assert_eq!(
+        get!("placeholder", 0, "enabled"),
+        "false",
+        "still searching: nothing found is not yet the answer"
+    );
+    assert_eq!(get!("busy", 0, "running"), "true", "the spinner says so");
+    assert_eq!(call!("set", QString::from("searchBusy"), false), "ok");
     assert_eq!(
         call!("setOnList", QString::from("searchText"), QString::from(" ")),
         "ok"
