@@ -636,6 +636,19 @@ pub struct SearchHit {
     pub excerpt: Option<String>,
 }
 
+/// Which articles a search looks at. Default: all of them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchFilter {
+    /// Only this feed's articles.
+    pub feed: Option<FeedId>,
+    /// Only unread articles.
+    pub unread: bool,
+    /// Only starred articles.
+    pub starred: bool,
+    /// Only articles published at or after this Unix time; undated ones out.
+    pub since: Option<i64>,
+}
+
 /// Every article search matches, by id: grouped by where (title, then body),
 /// newest first in group. Feeds: [`search_feeds`].
 ///
@@ -648,6 +661,8 @@ pub struct SearchHit {
 /// Keeps only id and group per match (few bytes): enough for counts and order.
 /// Every body examined, none held; shown rows read by [`search_hits`].
 ///
+/// `filter` narrows in SQL: body of article it leaves out never read.
+///
 /// `stop` checked per article: set from another thread, scan ends early.
 ///
 /// # Errors
@@ -658,6 +673,7 @@ pub struct SearchHit {
 pub fn search_matches(
     conn: &rusqlite::Connection,
     query: &str,
+    filter: &SearchFilter,
     stop: &std::sync::atomic::AtomicBool,
 ) -> Result<Vec<SearchMatch>> {
     if crate::search::SearchQuery::parse(query).is_none() {
@@ -665,9 +681,19 @@ pub fn search_matches(
     }
     let mut stmt = conn.prepare(
         "SELECT e.id, e.published_at, \
-         vuo_search_kind(?1, e.title, e.content) FROM entries e",
+         vuo_search_kind(?1, e.title, e.content) FROM entries e \
+         WHERE (?2 IS NULL OR e.feed_id = ?2) \
+         AND (NOT ?3 OR e.status = 'unread') \
+         AND (NOT ?4 OR e.starred = 1) \
+         AND (?5 IS NULL OR e.published_at >= ?5)",
     )?;
-    let mut rows = stmt.query([query])?;
+    let mut rows = stmt.query(rusqlite::params![
+        query,
+        filter.feed.map(FeedId::get),
+        filter.unread,
+        filter.starred,
+        filter.since,
+    ])?;
     let mut found: Vec<(MatchKind, Option<i64>, i64)> = Vec::new();
     while let Some(row) = rows.next()? {
         if stop.load(std::sync::atomic::Ordering::Relaxed) {
@@ -693,15 +719,23 @@ pub fn search_matches(
 /// [`crate::search::SearchQuery::matches`]).
 ///
 /// Every feed, hidden or not, as [`search_matches`]. Held whole, not by id: few
-/// dozen feeds, name and count each.
+/// dozen feeds, name and count each. None when `filter` names a feed: reader
+/// is already in it.
 ///
 /// # Errors
 ///
 /// [`Error::Db`](crate::error::Error::Db) if query fails.
-pub fn search_feeds(conn: &rusqlite::Connection, query: &str) -> Result<Vec<FeedMatch>> {
+pub fn search_feeds(
+    conn: &rusqlite::Connection,
+    query: &str,
+    filter: &SearchFilter,
+) -> Result<Vec<FeedMatch>> {
     let Some(parsed) = crate::search::SearchQuery::parse(query) else {
         return Ok(Vec::new());
     };
+    if filter.feed.is_some() {
+        return Ok(Vec::new());
+    }
     let mut stmt = conn.prepare("SELECT id, title FROM feeds")?;
     let rows = stmt.query_map([], |r| {
         Ok(FeedMatch {
@@ -1591,8 +1625,15 @@ mod tests {
             upsert_feed(tx, &times, 1)
         })
         .expect("seed");
-        let search =
-            |q: &str| search_matches(db.conn(), q, &AtomicBool::new(false)).expect("search");
+        let search = |q: &str| {
+            search_matches(
+                db.conn(),
+                q,
+                &SearchFilter::default(),
+                &AtomicBool::new(false),
+            )
+            .expect("search")
+        };
         let ids = |r: &[SearchMatch]| r.iter().map(|m| m.id.get()).collect::<Vec<_>>();
 
         let found = search("harbour");
@@ -1607,7 +1648,7 @@ mod tests {
             vec![MatchKind::Title, MatchKind::Title, MatchKind::Text]
         );
 
-        let feeds = search_feeds(db.conn(), "HARBOUR").expect("feeds");
+        let feeds = search_feeds(db.conn(), "HARBOUR", &SearchFilter::default()).expect("feeds");
         assert_eq!(
             feeds
                 .iter()
@@ -1617,7 +1658,7 @@ mod tests {
             "by name, any case, with each feed's unread count"
         );
         assert_eq!(
-            search_feeds(db.conn(), "harbour gaz")
+            search_feeds(db.conn(), "harbour gaz", &SearchFilter::default())
                 .expect("feeds")
                 .iter()
                 .map(|f| f.id.get())
@@ -1625,7 +1666,10 @@ mod tests {
             vec![40],
             "every term must be in the name"
         );
-        assert_eq!(search_feeds(db.conn(), " ").expect("feeds"), Vec::new());
+        assert_eq!(
+            search_feeds(db.conn(), " ", &SearchFilter::default()).expect("feeds"),
+            Vec::new()
+        );
         assert_eq!(
             SearchCounts::of(&found, &feeds),
             SearchCounts {
@@ -1698,20 +1742,127 @@ mod tests {
     }
 
     #[test]
+    fn search_filters_narrow_to_feed_unread_starred_and_date_alone_and_together() {
+        let mut db = Database::open_in_memory().expect("mirror");
+        db.with_tx(|tx| {
+            let mut port = feed_in(10, None);
+            port.title = "Entry Gazette".to_owned();
+            upsert_feed(tx, &port, 1)?;
+            upsert_feed(tx, &feed_in(20, None), 1)?;
+            for e in [
+                entry_at(1, 10, EntryStatus::Unread, false, 100),
+                entry_at(2, 10, EntryStatus::Read, true, 200),
+                entry_at(3, 20, EntryStatus::Unread, true, 300),
+                entry_at(4, 20, EntryStatus::Read, false, 400),
+            ] {
+                upsert_entry(tx, &e, 1, Arrival::Quiet)?;
+            }
+            let mut undated = entry_at(5, 20, EntryStatus::Unread, true, 0);
+            undated.published_at = None;
+            upsert_entry(tx, &undated, 1, Arrival::Quiet)
+        })
+        .expect("seed");
+        let found = |filter: SearchFilter| {
+            let mut ids: Vec<i64> =
+                search_matches(db.conn(), "entry", &filter, &AtomicBool::new(false))
+                    .expect("search")
+                    .iter()
+                    .map(|m| m.id.get())
+                    .collect();
+            ids.sort_unstable();
+            ids
+        };
+        let all = SearchFilter::default();
+
+        assert_eq!(found(all), vec![1, 2, 3, 4, 5], "no filter: every article");
+        assert_eq!(
+            found(SearchFilter {
+                feed: Some(FeedId(10)),
+                ..all
+            }),
+            vec![1, 2]
+        );
+        assert_eq!(
+            found(SearchFilter {
+                unread: true,
+                ..all
+            }),
+            vec![1, 3, 5]
+        );
+        assert_eq!(
+            found(SearchFilter {
+                starred: true,
+                ..all
+            }),
+            vec![2, 3, 5]
+        );
+        assert_eq!(
+            found(SearchFilter {
+                since: Some(200),
+                ..all
+            }),
+            vec![2, 3, 4],
+            "the cut-off itself is in; an article with no date is out"
+        );
+        assert_eq!(
+            found(SearchFilter {
+                feed: Some(FeedId(20)),
+                unread: true,
+                starred: true,
+                since: Some(300),
+            }),
+            vec![3],
+            "filters add up"
+        );
+
+        let feeds = |filter: SearchFilter| {
+            search_feeds(db.conn(), "entry", &filter)
+                .expect("feeds")
+                .iter()
+                .map(|f| f.id.get())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(feeds(all), vec![10]);
+        assert_eq!(
+            feeds(SearchFilter {
+                unread: true,
+                starred: true,
+                since: Some(1000),
+                ..all
+            }),
+            vec![10],
+            "article filters do not hide a feed found by name"
+        );
+        assert_eq!(
+            feeds(SearchFilter {
+                feed: Some(FeedId(20)),
+                ..all
+            }),
+            Vec::<i64>::new(),
+            "inside one feed, no feed is offered"
+        );
+    }
+
+    #[test]
     fn a_stopped_search_ends_with_nothing_found() {
         let db = populated();
         let stop = AtomicBool::new(true);
         assert!(
             matches!(
-                search_matches(db.conn(), "entry", &stop),
+                search_matches(db.conn(), "entry", &SearchFilter::default(), &stop),
                 Err(crate::error::Error::Cancelled)
             ),
             "a stopped scan hands back no partial list"
         );
         assert_eq!(
-            search_matches(db.conn(), "entry", &AtomicBool::new(false))
-                .expect("search")
-                .len(),
+            search_matches(
+                db.conn(),
+                "entry",
+                &SearchFilter::default(),
+                &AtomicBool::new(false)
+            )
+            .expect("search")
+            .len(),
             6
         );
     }
@@ -1736,12 +1887,14 @@ mod tests {
         let reader = Database::open_read_only(&path).expect("read-only mirror");
         let stop = AtomicBool::new(false);
         assert_eq!(
-            search_matches(reader.conn(), "harbour", &stop).expect("search"),
-            search_matches(writer.conn(), "harbour", &stop).expect("search"),
+            search_matches(reader.conn(), "harbour", &SearchFilter::default(), &stop)
+                .expect("search"),
+            search_matches(writer.conn(), "harbour", &SearchFilter::default(), &stop)
+                .expect("search"),
             "same matches, same order, on either connection"
         );
         assert_eq!(
-            search_matches(reader.conn(), "harbour", &stop)
+            search_matches(reader.conn(), "harbour", &SearchFilter::default(), &stop)
                 .expect("search")
                 .len(),
             2
@@ -1762,11 +1915,16 @@ mod tests {
         })
         .expect("seed");
         let search = |q: &str| {
-            search_matches(db.conn(), q, &AtomicBool::new(false))
-                .expect("search")
-                .iter()
-                .map(|m| m.id.get())
-                .collect::<Vec<_>>()
+            search_matches(
+                db.conn(),
+                q,
+                &SearchFilter::default(),
+                &AtomicBool::new(false),
+            )
+            .expect("search")
+            .iter()
+            .map(|m| m.id.get())
+            .collect::<Vec<_>>()
         };
         assert_eq!(search("50%"), vec![7]);
         assert_eq!(search("%"), vec![7]);

@@ -25,6 +25,8 @@ Page {
     property var searchModel: null
 
     property bool searching: false
+    property int searchFeedId: 0
+    property string searchFeedName: ""
 
     property var noticeModel: page.currentModel
 
@@ -123,6 +125,8 @@ Page {
             title: page.title
             selecting: page.selecting
             searching: page.searching
+            originFeedId: page.searchFeedId
+            originFeedName: page.searchFeedName
             }
         }
     }

@@ -17,6 +17,8 @@ pub struct SearchRequest {
     pub database: PathBuf,
     /// Search text, as typed.
     pub query: String,
+    /// Which articles to look at.
+    pub filter: store::SearchFilter,
 }
 
 /// What the scan found.
@@ -193,7 +195,7 @@ pub fn scan_mirror(request: &SearchRequest, stop: &AtomicBool) -> Found {
             return Found::default();
         }
     };
-    let matches = match store::search_matches(db.conn(), &request.query, stop) {
+    let matches = match store::search_matches(db.conn(), &request.query, &request.filter, stop) {
         Ok(matches) => matches,
         Err(vuo_core::Error::Cancelled) => return Found::default(),
         Err(e) => {
@@ -201,7 +203,7 @@ pub fn scan_mirror(request: &SearchRequest, stop: &AtomicBool) -> Found {
             Vec::new()
         }
     };
-    let feeds = store::search_feeds(db.conn(), &request.query).unwrap_or_default();
+    let feeds = store::search_feeds(db.conn(), &request.query, &request.filter).unwrap_or_default();
     Found { matches, feeds }
 }
 
@@ -242,6 +244,7 @@ mod tests {
         SearchRequest {
             database: PathBuf::from("unused"),
             query: query.to_owned(),
+            filter: store::SearchFilter::default(),
         }
     }
 
@@ -463,11 +466,27 @@ mod tests {
         let asked = SearchRequest {
             database: path,
             query: "harbour".to_owned(),
+            filter: store::SearchFilter::default(),
         };
 
         let found = scan_mirror(&asked, &AtomicBool::new(false));
         assert_eq!(found.matches.len(), 1);
         assert_eq!(found.feeds.len(), 1);
+        assert_eq!(
+            scan_mirror(
+                &SearchRequest {
+                    filter: store::SearchFilter {
+                        starred: true,
+                        feed: Some(vuo_core::model::FeedId(1)),
+                        ..store::SearchFilter::default()
+                    },
+                    ..asked.clone()
+                },
+                &AtomicBool::new(false),
+            ),
+            Found::default(),
+            "the request's filter reaches the scan: article and feed both out"
+        );
         assert_eq!(
             scan_mirror(&asked, &AtomicBool::new(true)),
             Found::default(),
@@ -478,6 +497,7 @@ mod tests {
                 &SearchRequest {
                     database: dir.path().join("absent.sqlite"),
                     query: "harbour".to_owned(),
+                    filter: store::SearchFilter::default(),
                 },
                 &AtomicBool::new(false),
             ),

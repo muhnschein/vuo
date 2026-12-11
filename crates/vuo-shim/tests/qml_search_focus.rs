@@ -51,6 +51,7 @@ const VIEW_QML: &str = r#"
             property var searches: []
             function loadMoreIn(kind) {}
             function setSearch(text) { searches.push(text) }
+            function setSearchFilter(feed, unread, favourite, since) {}
             function setScope(kind, id) {}
             function requestSync() {}
         }

@@ -29,6 +29,7 @@ const PROBE_QML: &str = r#"
             function loadMoreIn(kind) {}
             property string searched: ""
             function setSearch(text) { searched = text }
+            function setSearchFilter(feed, unread, favourite, since) {}
             function setScope(kind, id) {}
             function requestSync() {}
         }

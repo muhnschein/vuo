@@ -92,6 +92,10 @@ Search scan reads every article body: seconds on slow phone. Own thread
 scan. Qt thread submits, polls every 50 ms while scan runs, never waits. Newer
 text stops running scan; older answer never drawn.
 
+Search filters (feed, unread, favourite, date) narrow scan in SQL `WHERE`:
+body of article filter leaves out never read. No full-text index: search rare,
+index costs every sync.
+
 Both threads start in `main`, before UI: see "A crash that only happens on a
 device" in `testing.md`.
 
