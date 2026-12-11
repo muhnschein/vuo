@@ -217,6 +217,10 @@ fn repo_root() -> std::path::PathBuf {
 
 fn engine() -> (QmlEngine, QString) {
     let mut engine = QmlEngine::new();
+    assert!(
+        vuo_shim::translations::install(&repo_root().join("translations").to_string_lossy()),
+        "English catalogue"
+    );
     engine.add_import_path(QString::from(
         repo_root().join("qml-stubs").to_string_lossy().into_owned(),
     ));

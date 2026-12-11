@@ -65,7 +65,8 @@ Page {
         header: Column {
             width: blocks.width
 
-            PageHeader { title: qsTr("Article") }
+            //% "Article"
+            PageHeader { title: qsTrId("vuo-article-title") }
 
             Label {
                 x: Theme.horizontalPageMargin
@@ -83,15 +84,18 @@ Page {
 
                 Label {
                     text: article.isRead
-                          ? qsTr("Read")
-                          : qsTr("Unread")
+                          //% "Read"
+                          ? qsTrId("vuo-article-state-read")
+                          //% "Unread"
+                          : qsTrId("vuo-article-state-unread")
                     textFormat: Text.PlainText
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: article.isRead ? Theme.secondaryColor : Theme.highlightColor
                 }
                 Label {
                     visible: article.isStarred
-                    text: qsTr("★ Favourite")
+                    //% "★ Favourite"
+                    text: qsTrId("vuo-article-state-favourite")
                     textFormat: Text.PlainText
                     font.pixelSize: Theme.fontSizeExtraSmall
                     color: Theme.highlightColor
@@ -106,8 +110,8 @@ Page {
                 textFormat: Text.PlainText
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryHighlightColor
-                text: qsTr("%n image(s) are not proxied by your server and were not loaded.",
-                           "", article.blockedImages)
+                //% "%n image(s) are not proxied by your server and were not loaded."
+                text: qsTrId("vuo-article-images-blocked", article.blockedImages)
             }
         }
 
@@ -119,24 +123,32 @@ Page {
             textFormat: Text.PlainText
             font.pixelSize: Theme.fontSizeExtraSmall
             color: Theme.secondaryHighlightColor
-            text: qsTr("This article was too large to display in full.")
+            //% "This article was too large to display in full."
+            text: qsTrId("vuo-article-too-large")
         }
 
         PullDownMenu {
             MenuItem {
-                text: article.isRead ? qsTr("Mark as unread") : qsTr("Mark as read")
+                text: article.isRead
+                      //% "Mark as unread"
+                      ? qsTrId("vuo-article-menu-unread")
+                      //% "Mark as read"
+                      : qsTrId("vuo-article-menu-read")
                 onClicked: {
                     page.autoMarkArmed = false
                     article.toggleRead()
                 }
             }
             MenuItem {
-                text: article.isStarred ? qsTr("Remove favourite")
-                                        : qsTr("Add favourite")
+                //% "Remove favourite"
+                text: article.isStarred ? qsTrId("vuo-article-menu-unfavourite")
+                                        //% "Add favourite"
+                                        : qsTrId("vuo-article-menu-favourite")
                 onClicked: article.toggleStarred()
             }
             MenuItem {
-                text: qsTr("Open in browser")
+                //% "Open in browser"
+                text: qsTrId("vuo-article-menu-browser")
                 onClicked: {
                     var target = article.openInBrowser()
                     if (target.length > 0) {
@@ -145,11 +157,13 @@ Page {
                 }
             }
             MenuItem {
-                text: qsTr("Fetch original content")
+                //% "Fetch original content"
+                text: qsTrId("vuo-article-menu-original")
                 onClicked: {
                     article.fetchOriginal()
                     if (article.fetching) {
-                        notice.post(qsTr("Fetching the original article…"),
+                        //% "Fetching the original article…"
+                        notice.post(qsTrId("vuo-article-notice-fetching"),
                                     false, "")
                     }
                 }
@@ -287,7 +301,8 @@ Page {
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryHighlightColor
                             text: needsConsent
-                                  ? qsTr("Tap to load images from %1").arg(imageHost)
+                                  //% "Tap to load images from %1"
+                                  ? qsTrId("vuo-article-image-tap-to-load").arg(imageHost)
                                   : ""
                         }
                     }
@@ -373,16 +388,21 @@ Page {
             return
         }
         if (page.fetchStatus === page.fetchOk) {
-            notice.post(qsTr("The original article was loaded."), false, "")
+            //% "The original article was loaded."
+            notice.post(qsTrId("vuo-article-notice-original-loaded"), false, "")
         } else if (page.fetchStatus === page.fetchEmpty) {
-            notice.post(qsTr("The server could not extract the original article."),
+            //% "The server could not extract the original article."
+            notice.post(qsTrId("vuo-article-notice-original-failed"),
                         true, "")
         } else if (page.fetchStatus === page.fetchUnchanged) {
-            notice.post(qsTr("This feed already contains the full article."), false, "")
+            //% "This feed already contains the full article."
+            notice.post(qsTrId("vuo-article-notice-already-full"), false, "")
         } else if (page.fetchStatus === page.fetchAuth) {
-            notice.post(qsTr("The server rejected the API key."), true, "")
+            //% "The server rejected the API key."
+            notice.post(qsTrId("vuo-article-notice-key-rejected"), true, "")
         } else {
-            notice.post(qsTr("Could not fetch the original article: %1")
+            //% "Could not fetch the original article: %1"
+            notice.post(qsTrId("vuo-article-notice-fetch-error")
                             .arg(article.fetchMessage), true, "")
         }
         article.clearFetchStatus()

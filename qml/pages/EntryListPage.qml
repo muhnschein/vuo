@@ -7,7 +7,8 @@ Page {
 
     property var model
     property var feedModel
-    property string scopeLabel: qsTr("Unread")
+    //% "Unread"
+    property string scopeLabel: qsTrId("vuo-tab-unread")
     property string title: ""
     property int scopeKind: 0
     property int scopeId: 0
@@ -71,7 +72,14 @@ Page {
         z: page.yOffset < 0 ? -1 : 1
 
         hostPage: page
-        titles: [qsTr("Unread"), qsTr("Favourites"), qsTr("All")]
+        titles: [
+            //% "Unread"
+            qsTrId("vuo-tab-unread"),
+            //% "Favourites"
+            qsTrId("vuo-tab-favourites"),
+            //% "All"
+            qsTrId("vuo-tab-all")
+        ]
         currentIndex: pager.currentIndex
         onTabClicked: page.selectTab(index)
     }
@@ -158,10 +166,13 @@ Page {
         if (page._failureToken.length === 0) {
             notice.dismiss()
         } else if (page.noticeModel.syncErrorIsAuth) {
-            notice.post(qsTr("The server rejected the API key."), true,
-                        qsTr("Open settings"))
+            //% "The server rejected the API key."
+            notice.post(qsTrId("vuo-list-notice-key-rejected"), true,
+                        //% "Open settings"
+                        qsTrId("vuo-list-notice-open-settings"))
         } else {
-            notice.post(qsTr("Refresh failed: %1").arg(page.noticeModel.syncError),
+            //% "Refresh failed: %1"
+            notice.post(qsTrId("vuo-list-notice-refresh-failed").arg(page.noticeModel.syncError),
                         true, "")
         }
     }

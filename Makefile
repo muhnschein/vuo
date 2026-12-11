@@ -2,6 +2,8 @@ CARGO ?= cargo
 MSRV ?= $(shell sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 QMLLINT ?= $(shell command -v qmllint 2>/dev/null || echo /usr/lib/qt5/bin/qmllint)
 QMAKE ?= $(shell command -v qmake 2>/dev/null || echo /usr/lib/qt5/bin/qmake)
+LUPDATE ?= $(shell command -v lupdate 2>/dev/null || echo /usr/lib/qt5/bin/lupdate)
+LRELEASE ?= $(shell command -v lrelease 2>/dev/null || echo /usr/lib/qt5/bin/lrelease)
 ARCH ?= aarch64
 
 SKIP_QT ?=
@@ -13,20 +15,20 @@ ifneq ($(HAVE_QT),yes)
 ifneq ($(QT_GOALS),)
 ifndef SKIP_QT
 $(error qmake not found at $(QMAKE), so the shim, the QML load test and shim clippy \
-cannot run. Install qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools \
+cannot run. Install qtbase5-dev qtdeclarative5-dev qtdeclarative5-dev-tools qttools5-dev-tools \
 qml-module-qtquick2, or run `make $(MAKECMDGOALS) SKIP_QT=1` to skip them knowingly)
 endif
 endif
 endif
 
-.PHONY: all check comments fmt fmt-check clippy test qmllint qml-load shim deny \
+.PHONY: all check comments fmt fmt-check clippy test qmllint qml-load translations translations-check shim deny \
         workflow-lint ci-scripts fuzz-check packaging harbour msrv fuzz-quick live-test \
         vendor-check leak-check sonar-reports textart icons rpm vendor clean help
 
 all: check
 
 ## check: everything CI runs. No phone, no server, no network.
-check: comments fmt-check clippy test qmllint qml-load fuzz-check packaging lockfile deny \
+check: comments fmt-check clippy test qmllint qml-load translations-check fuzz-check packaging lockfile deny \
        workflow-lint ci-scripts
 ifeq ($(HAVE_QT),yes)
 	@echo "== make check passed =="
@@ -86,6 +88,19 @@ ifeq ($(HAVE_QT),yes)
 else
 	@echo "== QML load test SKIPPED: no qmake found at $(QMAKE) =="
 endif
+
+## translations: regenerate every catalogue from qml/ and compile it
+translations:
+	$(LUPDATE) -silent -locations none -no-obsolete qml -ts translations/*.ts
+	$(LRELEASE) -idbased -silent translations/*.ts
+
+## translations-check: catalogues match qml/, compile without warning, equal committed .qm
+translations-check:
+	@echo "== translations =="
+	@if [ ! -x "$(LUPDATE)" ] || [ ! -x "$(LRELEASE)" ]; then \
+		echo "lupdate or lrelease not found; install qttools5-dev-tools" >&2; exit 1; \
+	fi
+	LUPDATE="$(LUPDATE)" LRELEASE="$(LRELEASE)" scripts/translations-check.sh
 
 ## shim: build the Qt-linked shim explicitly
 shim:
