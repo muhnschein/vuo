@@ -517,6 +517,7 @@ pub struct EntryModel {
     hasMoreChanged: qt_signal!(),
     loadMore: qt_method!(fn(&mut self)),
     setSearch: qt_method!(fn(&mut self, text: QString)),
+    setSearchFilter: qt_method!(fn(&mut self, feed: i64, unread: bool, starred: bool, since: i64)),
     titleMatches: qt_property!(i32; READ title_matches NOTIFY matchesChanged),
     feedMatches: qt_property!(i32; READ feed_matches NOTIFY matchesChanged),
     textMatches: qt_property!(i32; READ text_matches NOTIFY matchesChanged),
@@ -540,6 +541,7 @@ pub struct EntryModel {
     groups: SearchGroups,
     scope: Option<Scope>,
     search: String,
+    search_filter: store::SearchFilter,
     search_ticket: Option<u64>,
     search_fresh: bool,
     search_stale: bool,
@@ -864,6 +866,22 @@ impl EntryModel {
         }
     }
 
+    fn setSearchFilter(&mut self, feed: i64, unread: bool, starred: bool, since: i64) {
+        let filter = store::SearchFilter {
+            feed: (feed != 0).then_some(vuo_core::model::FeedId(feed)),
+            unread,
+            starred,
+            since: (since != 0).then_some(since),
+        };
+        if filter == self.search_filter {
+            return;
+        }
+        self.search_filter = filter;
+        if self.scope == Some(Scope::Search) {
+            self.reload_fresh();
+        }
+    }
+
     fn entryIdAt(&self, row: i32) -> i64 {
         usize::try_from(row)
             .ok()
@@ -994,6 +1012,7 @@ impl EntryModel {
                 ctx.searcher().submit(SearchRequest {
                     database: database.to_owned(),
                     query: self.search.clone(),
+                    filter: self.search_filter,
                 })
             });
         let Some(ticket) = ticket else {
@@ -2156,6 +2175,59 @@ mod row_decoration_tests {
             model.limit, PAGE_SIZE,
             "a new scope is a new list, and it opens at one page"
         );
+    }
+
+    #[test]
+    fn a_search_filter_narrows_the_results_and_searches_again_when_it_changes() {
+        let (_dir, ctx) = seeded();
+        let mut unread = unread_entry(5);
+        unread.title = "Harbour at dusk".to_owned();
+        put(&ctx, &unread);
+        let mut starred = unread_entry(6);
+        starred.title = "Harbour lights".to_owned();
+        starred.status = EntryStatus::Read;
+        starred.starred = true;
+        starred.feed_id = FeedId(2);
+        put(&ctx, &starred);
+        ctx.write(|db| {
+            db.conn()
+                .execute("UPDATE entries SET published_at = 5000 WHERE id = 6", [])
+        })
+        .expect("the mirror")
+        .expect("dated");
+
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+        model.setSearch("harbour".into());
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![6, 5], "no filter: both");
+
+        model.setSearchFilter(0, true, false, 0);
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![5], "unread only");
+
+        model.setSearchFilter(0, false, true, 0);
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![6], "favourites only");
+
+        model.setSearchFilter(1, false, false, 0);
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![5], "one feed only");
+
+        model.setSearchFilter(0, false, false, 5000);
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![6], "from a date on");
+
+        model.setSearchFilter(0, false, false, 5000);
+        assert!(
+            model.search_ticket.is_none(),
+            "the same filter again starts no search"
+        );
+
+        model.setSearchFilter(0, false, false, 0);
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![6, 5], "filters off: both again");
     }
 
     #[test]

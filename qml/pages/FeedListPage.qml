@@ -5,6 +5,7 @@ Page {
     id: page
     property var model
     property var entryModel
+    property var searchModel: null
     property var noticeModel: null
 
     onStatusChanged: if (status === PageStatus.Activating && page.model) {
@@ -99,6 +100,7 @@ Page {
             onClicked: pageStack.push(Qt.resolvedUrl("EntryListPage.qml"), {
                 model: page.entryModel,
                 browseModel: page.entryModel,
+                searchModel: page.searchModel,
                 feedModel: page.model,
                 noticeModel: page.noticeModel,
                 scopeLabel: qsTr("Feed"),

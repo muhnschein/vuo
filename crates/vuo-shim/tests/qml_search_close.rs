@@ -29,6 +29,7 @@ const PROBE_QML: &str = r#"
             function loadMoreIn(kind) {}
             property string searched: ""
             function setSearch(text) { searched = text }
+            function setSearchFilter(feed, unread, favourite, since) {}
             function setScope(kind, id) {}
             function requestSync() {}
         }
@@ -48,6 +49,7 @@ const PROBE_QML: &str = r#"
         function findAll(node, name, out) {
             if (!node) { return out }
             if (node.objectName === name) { out.push(node) }
+            if (node.searchHeading) { findAll(node.searchHeading, name, out) }
             var kids = node.data !== undefined ? node.data : node.children
             for (var i = 0; kids && i < kids.length; i++) { findAll(kids[i], name, out) }
             return out

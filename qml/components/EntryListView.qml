@@ -21,6 +21,7 @@ SilicaListView {
         }
         if (listView.searching) {
             listView.search("")
+            listView.applyFilter()
         }
         if (listView.searching) {
             listView.currentIndex = -1
@@ -30,6 +31,7 @@ SilicaListView {
     Component.onDestruction: {
         if (listView.searching && listView.entryModel) {
             listView.entryModel.setSearch("")
+            listView.entryModel.setSearchFilter(0, false, false, 0)
         }
     }
 
@@ -50,10 +52,297 @@ SilicaListView {
     property string searchText: ""
     property string searchedText: ""
 
+    property int originFeedId: 0
+    property string originFeedName: ""
+    property int offeredFeedId: listView.originFeedId
+    property string offeredFeedName: listView.originFeedName
+    property int searchFeedId: listView.originFeedId
+    property bool searchUnread: false
+    property bool searchFavourite: false
+    property string searchDate: "any"
+    readonly property bool filtered: listView.searchFeedId !== 0 || listView.searchUnread
+                                     || listView.searchFavourite
+                                     || listView.searchDate !== "any"
+    readonly property var dateChoices: [
+        { value: "any", label: qsTr("Any time") },
+        { value: "today", label: qsTr("Today") },
+        { value: "week", label: qsTr("Past week") },
+        { value: "month", label: qsTr("Past month") },
+        { value: "year", label: qsTr("This year") }
+    ]
+
+    function dateLabel(value) {
+        for (var i = 0; i < listView.dateChoices.length; i++) {
+            if (listView.dateChoices[i].value === value) {
+                return listView.dateChoices[i].label
+            }
+        }
+        return ""
+    }
+
+    function searchSince(preset, now) {
+        var day = 24 * 60 * 60 * 1000
+        var from
+        if (preset === "today") {
+            from = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+        } else if (preset === "week") {
+            from = new Date(now.getTime() - 7 * day)
+        } else if (preset === "month") {
+            from = new Date(now.getTime() - 30 * day)
+        } else if (preset === "year") {
+            from = new Date(now.getFullYear(), 0, 1)
+        } else {
+            return 0
+        }
+        return Math.floor(from.getTime() / 1000)
+    }
+
+    function applyFilter() {
+        if (listView.searching && listView.entryModel) {
+            listView.entryModel.setSearchFilter(
+                        listView.searchFeedId, listView.searchUnread,
+                        listView.searchFavourite,
+                        listView.searchSince(listView.searchDate, new Date()))
+        }
+    }
+
+    function searchInFeed(feedId, name) {
+        listView.offeredFeedId = feedId
+        listView.offeredFeedName = name
+        listView.searchFeedId = feedId
+    }
+
+    function chooseFeed() {
+        var picker = pageStack.push(Qt.resolvedUrl("../pages/FeedPickerPage.qml"), {
+            model: listView.hostPage ? listView.hostPage.feedModel : null
+        })
+        picker.picked.connect(listView.searchInFeed)
+    }
+
+    onSearchFeedIdChanged: listView.applyFilter()
+    onSearchUnreadChanged: listView.applyFilter()
+    onSearchFavouriteChanged: listView.applyFilter()
+    onSearchDateChanged: listView.applyFilter()
+
     function search(text) {
         if (listView.entryModel) {
             listView.searchedText = text
             listView.entryModel.setSearch(text)
+        }
+    }
+
+    function searchNow() {
+        searchDelay.stop()
+        listView.search(listView.searchText)
+    }
+
+    property Item headingHost: null
+    readonly property Item searchHeading: headingBox.item
+    readonly property real headingHeight: listView.headingHost && headingBox.item
+                                          ? headingBox.item.height : 0
+
+    Loader {
+        id: headingBox
+
+        parent: listView.headingHost
+        width: parent ? parent.width : 0
+        active: listView.searching
+
+        sourceComponent: SilicaFlickable {
+            id: heading
+
+            width: parent ? parent.width : 0
+            height: filters.y + filters.height
+            contentWidth: width
+            contentHeight: height
+
+            PageHeader {
+                id: pageTitle
+
+                width: heading.width
+                title: listView.scopeLabel
+                description: listView.entryModel && listView.entryModel.count > 0
+                             ? qsTr("%n article(s)", "", listView.entryModel.count)
+                             : "\u00a0"
+            }
+
+            SearchField {
+                id: searchField
+                objectName: "searchField"
+
+                y: pageTitle.height
+                width: heading.width
+                placeholderText: qsTr("Search articles")
+                inputMethodHints: Qt.ImhNoPredictiveText
+                onTextChanged: listView.searchText = searchField.text
+                Keys.onReturnPressed: searchField.submit()
+                Keys.onEnterPressed: searchField.submit()
+
+                property bool _focused: false
+
+                function submit() {
+                    listView.searchNow()
+                    searchField.focus = false
+                }
+
+                function raiseKeyboard() {
+                    if (listView.searching && !searchField._focused && listView.hostPage
+                            && listView.hostPage.status === PageStatus.Active
+                            && Qt.application.active) {
+                        searchField._focused = true
+                        searchField.forceActiveFocus()
+                    }
+                }
+
+                Connections {
+                    target: listView.hostPage
+                    onStatusChanged: searchField.raiseKeyboard()
+                }
+                Connections {
+                    target: Qt.application
+                    onActiveChanged: searchField.raiseKeyboard()
+                }
+            }
+
+            Item {
+                id: filters
+
+                readonly property Item openMenu: feedMenu.active ? feedMenu
+                                                 : dateMenu.active ? dateMenu : null
+
+                function show(menu) {
+                    if (filters.openMenu && filters.openMenu !== menu) {
+                        filters.openMenu.close()
+                    }
+                    if (!menu.active) {
+                        menu.open(filters)
+                    }
+                }
+
+                function toggle(menu) {
+                    var wasOpen = filters.openMenu
+                    if (wasOpen) {
+                        wasOpen.close()
+                    }
+                    if (wasOpen !== menu) {
+                        menu.open(filters)
+                    }
+                }
+
+                y: searchField.y + searchField.height
+                width: heading.width
+                height: pillStrip.height + feedMenu.height + dateMenu.height
+
+                Flickable {
+                    id: pillStrip
+
+                    objectName: "filterPills"
+                    width: parent.width
+                    height: pills.height + Theme.paddingMedium
+                    contentWidth: pills.width + 2 * Theme.horizontalPageMargin
+                    flickableDirection: Flickable.HorizontalFlick
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+
+                    Row {
+                        id: pills
+
+                        x: Theme.horizontalPageMargin
+                        spacing: Theme.paddingMedium
+
+                        FilterPill {
+                            objectName: "feedPill"
+                            maxLabelWidth: Math.max(
+                                               Theme.itemSizeSmall,
+                                               pillStrip.width - 2 * Theme.horizontalPageMargin
+                                               - unreadPill.width - favouritePill.width
+                                               - datePill.width - 3 * pills.spacing
+                                               - 2 * Theme.paddingLarge)
+                            text: listView.searchFeedId !== 0 ? listView.offeredFeedName
+                                                              : qsTr("Feed")
+                            checked: listView.searchFeedId !== 0
+                            open: feedMenu.active
+                            onClicked: filters.toggle(feedMenu)
+                            onPressAndHold: filters.show(feedMenu)
+                        }
+                        FilterPill {
+                            id: unreadPill
+
+                            objectName: "unreadPill"
+                            text: qsTr("Unread")
+                            checked: listView.searchUnread
+                            onClicked: listView.searchUnread = !listView.searchUnread
+                        }
+                        FilterPill {
+                            id: favouritePill
+
+                            objectName: "favouritePill"
+                            text: qsTr("Favourite")
+                            checked: listView.searchFavourite
+                            onClicked: listView.searchFavourite = !listView.searchFavourite
+                        }
+                        FilterPill {
+                            id: datePill
+
+                            objectName: "datePill"
+                            text: listView.searchDate !== "any"
+                                  ? listView.dateLabel(listView.searchDate) : qsTr("Date")
+                            checked: listView.searchDate !== "any"
+                            open: dateMenu.active
+                            onClicked: filters.toggle(dateMenu)
+                            onPressAndHold: filters.show(dateMenu)
+                        }
+                    }
+                }
+
+                ContextMenu {
+                    id: feedMenu
+
+                    objectName: "feedMenu"
+
+                    MenuItem {
+                        objectName: "allFeeds"
+                        readonly property bool current: listView.searchFeedId === 0
+
+                        text: qsTr("All feeds")
+                        color: current || down ? Theme.highlightColor : Theme.primaryColor
+                        onClicked: listView.searchFeedId = 0
+                    }
+                    MenuItem {
+                        objectName: "offeredFeed"
+                        visible: listView.offeredFeedId !== 0
+                        readonly property bool current: listView.searchFeedId !== 0
+
+                        text: listView.offeredFeedName
+                        color: current || down ? Theme.highlightColor : Theme.primaryColor
+                        onClicked: listView.searchFeedId = listView.offeredFeedId
+                    }
+                    MenuItem {
+                        objectName: "chooseFeed"
+                        text: qsTr("Choose a feed…")
+                        onClicked: listView.chooseFeed()
+                    }
+                }
+
+                ContextMenu {
+                    id: dateMenu
+
+                    objectName: "dateMenu"
+
+                    Repeater {
+                        model: listView.dateChoices
+
+                        MenuItem {
+                            objectName: "dateChoice"
+                            readonly property bool current: modelData.value === listView.searchDate
+
+                            text: modelData.label
+                            color: current || down ? Theme.highlightColor : Theme.primaryColor
+                            onClicked: listView.searchDate = modelData.value
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -118,7 +407,7 @@ SilicaListView {
         id: head
 
         width: listView.width
-        height: searchBox.y + searchBox.height
+        height: nameLabel.y + (listView.title.length > 0 ? nameLabel.height : 0)
 
         Item {
             id: stripSpace
@@ -130,16 +419,16 @@ SilicaListView {
         PageHeader {
             id: pageTitle
 
+            objectName: "listTitle"
             y: stripSpace.height
             width: parent.width
-            visible: !listView.showScopeTabs
+            visible: !listView.showScopeTabs && !listView.searching
             height: visible ? implicitHeight : 0
             title: listView.scopeLabel
             description: listView.selecting
                          ? qsTr("%n selected", "", listView.selectedCount)
                          : (listView.entryModel && listView.entryModel.count > 0
-                            ? qsTr("%n article(s)", "", listView.entryModel.count)
-                            : "")
+                            ? qsTr("%n article(s)", "", listView.entryModel.count) : "")
         }
 
         Label {
@@ -156,52 +445,6 @@ SilicaListView {
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeLarge
             color: Theme.highlightColor
-        }
-
-        Loader {
-            id: searchBox
-
-            y: nameLabel.y + (nameLabel.visible ? nameLabel.height : 0)
-            width: parent.width
-            active: listView.searching
-
-            sourceComponent: SearchField {
-                id: searchField
-                objectName: "searchField"
-
-                width: parent.width
-                placeholderText: qsTr("Search articles")
-                inputMethodHints: Qt.ImhNoPredictiveText
-                onTextChanged: listView.searchText = searchField.text
-                Keys.onReturnPressed: searchField.submit()
-                Keys.onEnterPressed: searchField.submit()
-
-                property bool _focused: false
-
-                function submit() {
-                    searchDelay.stop()
-                    listView.search(listView.searchText)
-                    searchField.focus = false
-                }
-
-                function raiseKeyboard() {
-                    if (listView.searching && !searchField._focused && listView.hostPage
-                            && listView.hostPage.status === PageStatus.Active
-                            && Qt.application.active) {
-                        searchField._focused = true
-                        searchField.forceActiveFocus()
-                    }
-                }
-
-                Connections {
-                    target: listView.hostPage
-                    onStatusChanged: searchField.raiseKeyboard()
-                }
-                Connections {
-                    target: Qt.application
-                    onActiveChanged: searchField.raiseKeyboard()
-                }
-            }
         }
     }
 
@@ -247,6 +490,7 @@ SilicaListView {
             text: qsTr("Feeds")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/FeedListPage.qml"),
                                       { model: listView.hostPage ? listView.hostPage.feedModel : null,
+                                        searchModel: listView.hostPage ? listView.hostPage.searchModel : null,
                                         entryModel: listView.hostPage ? listView.hostPage.browseModel : null,
                                         noticeModel: listView.hostPage ? listView.hostPage.noticeModel : null })
         }
@@ -278,7 +522,8 @@ SilicaListView {
         }
         MenuItem {
             visible: !listView.selecting && !listView.searching
-                     && listView.showScopeTabs
+                     && (listView.showScopeTabs || listView.scopeKind === 3)
+                     && listView.hostPage && listView.hostPage.searchModel
             text: qsTr("Search", "menu item")
             onClicked: pageStack.push(Qt.resolvedUrl("../pages/EntryListPage.qml"), {
                 model: listView.hostPage ? listView.hostPage.searchModel : null,
@@ -288,6 +533,8 @@ SilicaListView {
                 noticeModel: listView.hostPage ? listView.hostPage.noticeModel : null,
                 scopeKind: 5,
                 scopeLabel: qsTr("Search", "page title"),
+                searchFeedId: listView.scopeKind === 3 ? listView.scopeId : 0,
+                searchFeedName: listView.scopeKind === 3 ? listView.title : "",
                 searching: true
             })
         }
@@ -311,6 +558,11 @@ SilicaListView {
 
     ViewPlaceholder {
         objectName: "placeholder"
+        verticalOffset: listView.placeholderDrop(
+                            !listView.hostPage || listView.hostPage.isPortrait ? Screen.height : Screen.width,
+                            height,
+                            listView.headerItem ? listView.headerItem.height : 0,
+                            listView.headingHeight)
         enabled: listView.entryModel
                  ? (listView.entryModel.ready
                     && listView.entryModel.count === 0
@@ -324,7 +576,9 @@ SilicaListView {
               : (listView.scopeKind === 1 ? qsTr("No favourites")
                                           : qsTr("Nothing to read"))
         hintText: listView.searching
-                  ? qsTr("Vuo searches the title and text of every article on this device, and the names of your feeds.")
+                  ? (listView.filtered && listView.searchedText.trim().length > 0
+                     ? qsTr("Remove a filter to search more articles.")
+                     : qsTr("Vuo searches the title and text of every article on this device, and the names of your feeds."))
                   : (listView.scopeKind === 1
                      ? qsTr("Articles you add to favourites appear here")
                      : qsTr("Pull down to refresh"))
@@ -334,6 +588,11 @@ SilicaListView {
     section.delegate: SectionHeader {
         objectName: "sectionHeader"
         text: listView.sectionTitle(section)
+    }
+
+    function placeholderDrop(windowHeight, ownHeight, headerBottom, headingHeight) {
+        return Math.max(-headingHeight, headerBottom + Theme.paddingLarge
+                        - (windowHeight / 3 - ownHeight / 2))
     }
 
     function groupTotal(kind) {
