@@ -285,7 +285,7 @@ impl From<&store::EntryListRow> for EntryRow {
 
 trait RowList: QAbstractListModel + Sized {
     /// `PartialEq`: re-read unchanged row told from moved one.
-    type Row: PartialEq;
+    type Row: PartialEq + Clone;
 
     fn rows_held(&self) -> &[Self::Row];
     fn rows_held_mut(&mut self) -> &mut Vec<Self::Row>;
@@ -302,7 +302,11 @@ fn publish_rows<M: RowList>(model: &mut M, fresh: Vec<M::Row>) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Publish {
-    /// Model reset, as every list but search.
+    /// Rows that stay keep their order → only rows that left removed, only
+    /// arrivals inserted: rows on screen hold still. Else model reset.
+    ///
+    /// Every list but search. Reset makes view start over at top: sync landing
+    /// while reader is down list would throw them back up.
     Reset,
     /// Never reset: single run of ADDED rows, all held rows still there in
     /// place, is inserted; else every held row removed, every fresh one
@@ -405,11 +409,125 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
         return false;
     }
 
+    if let Some(steps) = ordered_steps(&held_ids, &fresh_ids) {
+        return apply_steps(model, fresh, &steps);
+    }
+
     model.begin_reset_model();
     *model.rows_held_mut() = fresh;
     model.end_reset_model();
     model.emit_count_changed();
     true
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Remove(usize, usize),
+    Insert(usize, usize),
+}
+
+fn ordered_steps(held: &[i64], fresh: &[i64]) -> Option<Vec<Step>> {
+    let held_set: HashSet<i64> = held.iter().copied().collect();
+    let fresh_set: HashSet<i64> = fresh.iter().copied().collect();
+    if held_set.len() != held.len() || fresh_set.len() != fresh.len() {
+        return None;
+    }
+    let kept_held = held.iter().filter(|id| fresh_set.contains(id));
+    let kept_fresh = fresh.iter().filter(|id| held_set.contains(id));
+    if !kept_held.eq(kept_fresh) {
+        return None;
+    }
+
+    let left = runs(held.iter().map(|id| !fresh_set.contains(id)));
+    let arrived = runs(fresh.iter().map(|id| !held_set.contains(id)));
+    let steps = left
+        .into_iter()
+        .rev()
+        .map(|(first, last)| Step::Remove(first, last))
+        .chain(
+            arrived
+                .into_iter()
+                .map(|(first, last)| Step::Insert(first, last)),
+        )
+        .collect();
+    Some(steps)
+}
+
+fn runs(marked: impl Iterator<Item = bool>) -> Vec<(usize, usize)> {
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    for (at, _) in marked.enumerate().filter(|(_, on)| *on) {
+        match found.last_mut() {
+            Some((_, last)) if last.checked_add(1) == Some(at) => *last = at,
+            _ => found.push((at, at)),
+        }
+    }
+    found
+}
+
+fn apply_steps<M: RowList>(model: &mut M, fresh: Vec<M::Row>, steps: &[Step]) -> bool {
+    for step in steps {
+        match *step {
+            Step::Remove(first, last) => {
+                if first > last || last >= model.rows_held().len() {
+                    continue;
+                }
+                let (Ok(top), Ok(bottom)) = (i32::try_from(first), i32::try_from(last)) else {
+                    continue;
+                };
+                model.begin_remove_rows(top, bottom);
+                model.rows_held_mut().drain(first..=last);
+                model.end_remove_rows();
+            }
+            Step::Insert(first, last) => {
+                let (Ok(top), Ok(bottom)) = (i32::try_from(first), i32::try_from(last)) else {
+                    continue;
+                };
+                let Some(arrived) = fresh.get(first..=last) else {
+                    continue;
+                };
+                if first > model.rows_held().len() {
+                    continue;
+                }
+                model.begin_insert_rows(top, bottom);
+                model
+                    .rows_held_mut()
+                    .splice(first..first, arrived.iter().cloned());
+                model.end_insert_rows();
+            }
+        }
+    }
+
+    let in_place = model.rows_held().len() == fresh.len()
+        && model
+            .rows_held()
+            .iter()
+            .zip(&fresh)
+            .all(|(held, new)| M::row_id(held) == M::row_id(new));
+    if !in_place {
+        model.begin_reset_model();
+        *model.rows_held_mut() = fresh;
+        model.end_reset_model();
+        model.emit_count_changed();
+        return true;
+    }
+    let changed: Vec<usize> = model
+        .rows_held()
+        .iter()
+        .zip(&fresh)
+        .enumerate()
+        .filter(|(_, (held, new))| held != new)
+        .map(|(i, _)| i)
+        .collect();
+    *model.rows_held_mut() = fresh;
+    if let (Some(&first), Some(&last)) = (changed.first(), changed.last()) {
+        if let (Ok(first), Ok(last)) = (i32::try_from(first), i32::try_from(last)) {
+            let top = model.row_index(first);
+            let bottom = model.row_index(last);
+            model.data_changed(top, bottom);
+        }
+    }
+    model.emit_count_changed();
+    false
 }
 
 fn inserted_run(held: &[i64], fresh: &[i64]) -> Option<(usize, usize)> {
@@ -898,10 +1016,9 @@ impl EntryModel {
     /// (via `reload_fresh`). Rows still ARRIVE here (sync landing while open
     /// shows new articles); kept row mirror lost (server deleted) goes.
     ///
-    /// Full reset, not diff, WHEN ROWS THEMSELVES CHANGE. Imperceptible at
-    /// phone list sizes; wrong `begin_insert_rows` range = crash inside Qt
-    /// model machinery, bad trade for a millisecond. Same articles in same
-    /// places → no reset; see `reload_keeping`.
+    /// Rows that stay keep their order → only rows that left removed, only
+    /// arrivals inserted, so rows on screen hold still. Rows that swapped
+    /// places → full reset.
     ///
     /// Returns true when model RESET (costs reader scroll position).
     pub fn reload(&mut self) -> bool {
@@ -1958,6 +2075,44 @@ mod row_decoration_tests {
     }
 
     #[test]
+    fn a_refresh_that_brings_and_takes_rows_moves_only_those_rows() {
+        let (_dir, ctx) = seeded();
+        put(&ctx, &unread_entry(5));
+        put(&ctx, &unread_entry(3));
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(0, 0);
+        assert_eq!(ids(&model), vec![7, 5, 3]);
+
+        ctx.write(|db| worker::apply_local_status(db, EntryId(5), EntryStatus::Read))
+            .expect("the mirror")
+            .expect("mark read");
+        let mut renamed = unread_entry(3);
+        renamed.title = "entry 3, renamed".to_owned();
+        put(&ctx, &renamed);
+        put(&ctx, &unread_entry(9));
+        put(&ctx, &unread_entry(8));
+        put(&ctx, &unread_entry(4));
+        ctx.signal().mark_refreshed();
+        ctx.signal().bump();
+
+        assert!(
+            !model.reload(),
+            "rows that stay hold still: no reset to throw the reader to the top"
+        );
+        assert_eq!(
+            ids(&model),
+            vec![9, 8, 7, 4, 3],
+            "read row gone, arrivals in place"
+        );
+        assert_eq!(
+            model.rows().last().expect("row 3").title,
+            "entry 3, renamed",
+            "a row that stayed shows what changed in it"
+        );
+    }
+
+    #[test]
     fn a_bump_that_leaves_the_rows_alone_does_not_reset_the_list() {
         let (_dir, ctx) = seeded();
         put(&ctx, &unread_entry(5));
@@ -1995,8 +2150,8 @@ mod row_decoration_tests {
 
         put(&ctx, &unread_entry(3));
         assert!(
-            model.reload(),
-            "an article arriving changes which rows there are"
+            !model.reload(),
+            "an article arriving is inserted, not a reset: the reader stays where they are"
         );
         assert_eq!(ids(&model), vec![7, 5, 3]);
     }
@@ -2477,6 +2632,85 @@ mod row_decoration_tests {
         settle(&mut model);
         assert_eq!(model.feed_matches(), 10);
         assert_eq!(model.feed_shown(), 5);
+    }
+
+    fn replay(held: &[i64], fresh: &[i64], steps: &[Step]) -> Vec<i64> {
+        let mut rows = held.to_vec();
+        for step in steps {
+            match *step {
+                Step::Remove(first, last) => {
+                    assert!(first <= last && last < rows.len(), "{step:?} on {rows:?}");
+                    rows.drain(first..=last);
+                }
+                Step::Insert(first, last) => {
+                    assert!(first <= last && first <= rows.len(), "{step:?} on {rows:?}");
+                    rows.splice(first..first, fresh[first..=last].iter().copied());
+                }
+            }
+        }
+        rows
+    }
+
+    #[test]
+    fn rows_that_left_and_arrived_are_all_the_steps_turning_held_into_fresh() {
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move |below: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % below
+        };
+        for _ in 0..2000 {
+            let held: Vec<i64> = (0..40_i64).rev().filter(|_| next(3) > 0).collect();
+            let fresh: Vec<i64> = (0..48_i64)
+                .rev()
+                .filter(|id| {
+                    if held.contains(id) {
+                        next(4) > 0
+                    } else {
+                        next(5) == 0
+                    }
+                })
+                .collect();
+            let steps = ordered_steps(&held, &fresh).expect("same order, unique ids");
+            assert_eq!(
+                replay(&held, &fresh, &steps),
+                fresh,
+                "{held:?} -> {fresh:?}"
+            );
+            let moved = steps.iter().map(|step| match *step {
+                Step::Remove(first, last) | Step::Insert(first, last) => last - first + 1,
+            });
+            let kept = held.iter().filter(|id| fresh.contains(id)).count();
+            assert_eq!(
+                moved.sum::<usize>(),
+                held.len() - kept + fresh.len() - kept,
+                "rows that stay are never removed and put back"
+            );
+        }
+    }
+
+    #[test]
+    fn rows_that_swapped_places_or_repeat_are_left_to_a_reset() {
+        assert_eq!(ordered_steps(&[3, 2, 1], &[3, 1, 2]), None, "moved");
+        assert_eq!(ordered_steps(&[3, 3], &[3]), None, "held twice");
+        assert_eq!(ordered_steps(&[3], &[4, 4, 3]), None, "fresh twice");
+        assert_eq!(
+            ordered_steps(&[2, 1], &[2, 1]),
+            Some(Vec::new()),
+            "nothing to do"
+        );
+        assert_eq!(
+            ordered_steps(&[5, 4, 3, 2, 1], &[7, 6, 4, 2, 0]),
+            Some(vec![
+                Step::Remove(4, 4),
+                Step::Remove(2, 2),
+                Step::Remove(0, 0),
+                Step::Insert(0, 1),
+                Step::Insert(4, 4),
+            ]),
+            "removals bottom up, then arrivals top down: each index holds when it runs"
+        );
     }
 
     #[test]
