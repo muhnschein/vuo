@@ -669,5 +669,9 @@
         <source>Open in browser</source>
         <translation>Megnyitás böngészőben</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Nem sikerült leiratkozni: %1</translation>
+    </message>
 </context>
 </TS>

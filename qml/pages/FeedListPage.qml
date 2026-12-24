@@ -1,15 +1,34 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     id: page
-    property var model
+    property var model: null
     property var entryModel
     property var searchModel: null
     property var noticeModel: null
 
-    onStatusChanged: if (status === PageStatus.Activating && page.model) {
-        page.model.refresh()
+    onStatusChanged: {
+        if (status === PageStatus.Activating && page.model) {
+            page.model.refresh()
+        }
+        page.showFailure()
+    }
+
+    Connections {
+        target: page.model
+        ignoreUnknownSignals: true
+        onFailureChanged: page.showFailure()
+    }
+
+    function showFailure() {
+        if (page.status !== PageStatus.Active || !page.model || !page.model.failedAction) {
+            return
+        }
+        //% "Could not unsubscribe: %1"
+        notice.post(qsTrId("vuo-feeds-notice-unsubscribe-failed").arg(page.model.failedReason), true, "")
+        page.model.failureShown()
     }
 
     allowedOrientations: Orientation.All
@@ -137,15 +156,24 @@ Page {
                     MenuItem {
                         //% "Unsubscribe"
                         text: qsTrId("vuo-feeds-row-menu-unsubscribe")
-                        //% "Unsubscribing"
-                        onClicked: feedRow.remorseAction(qsTrId("vuo-feeds-remorse-unsubscribe"), function() {
-                            page.model.unsubscribe(index)
-                        })
+                        onClicked: {
+                            var model = page.model
+                            var id = feedId
+                            //% "Unsubscribing"
+                            feedRow.remorseAction(qsTrId("vuo-feeds-remorse-unsubscribe"), function() {
+                                model.unsubscribe(id)
+                            })
+                        }
                     }
                 }
             }
         }
 
         VerticalScrollDecorator {}
+    }
+
+    NoticeBanner {
+        id: notice
+        anchors.bottom: parent.bottom
     }
 }

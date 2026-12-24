@@ -678,5 +678,9 @@
         <source>Open in browser</source>
         <translation>Abrir no navegador</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Não foi possível anular a subscrição: %1</translation>
+    </message>
 </context>
 </TS>

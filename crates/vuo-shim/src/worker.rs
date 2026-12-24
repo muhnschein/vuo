@@ -682,32 +682,23 @@ impl Worker {
                             }
                         }
                         Command::Unsubscribe { feed_id } => {
-                            match runtime.block_on(client.delete_feed(feed_id)) {
+                            let outcome = match runtime.block_on(client.delete_feed(feed_id)) {
                                 Ok(()) => {
                                     let removed = db.with_tx(|tx| {
                                         store::delete_feed(tx, vuo_core::model::FeedId(feed_id))
                                     });
                                     guard.changed = removed.is_ok();
-                                    signal.post(Notice::SubscriptionChanged {
-                                        ok: removed.is_ok(),
-                                        message: String::new(),
-                                    });
-                                    on_event(Event::SubscriptionChanged {
-                                        ok: removed.is_ok(),
-                                        message: String::new(),
-                                    });
+                                    removed
                                 }
-                                Err(e) => {
-                                    signal.post(Notice::SubscriptionChanged {
-                                        ok: false,
-                                        message: e.to_string(),
-                                    });
-                                    on_event(Event::SubscriptionChanged {
-                                        ok: false,
-                                        message: e.to_string(),
-                                    });
-                                }
-                            }
+                                Err(e) => Err(e),
+                            };
+                            let ok = outcome.is_ok();
+                            let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+                            signal.post(Notice::Unsubscribed {
+                                ok,
+                                message: message.clone(),
+                            });
+                            on_event(Event::SubscriptionChanged { ok, message });
                         }
                         Command::UpdateFeed { feed_id, update } => {
                             match runtime.block_on(client.update_feed(feed_id, &update)) {

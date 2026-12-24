@@ -678,5 +678,9 @@
         <source>Open in browser</source>
         <translation>బ్రౌజర్‌లో తెరువు</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>చందాను రద్దు చేయలేకపోయాం: %1</translation>
+    </message>
 </context>
 </TS>

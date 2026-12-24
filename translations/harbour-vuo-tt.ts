@@ -669,5 +669,9 @@
         <source>Open in browser</source>
         <translation>Браузерда ачу</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Язылудан баш тартып булмады: %1</translation>
+    </message>
 </context>
 </TS>

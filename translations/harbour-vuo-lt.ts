@@ -687,5 +687,9 @@
         <source>Open in browser</source>
         <translation>Atverti naršyklėje</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Nepavyko atsisakyti prenumeratos: %1</translation>
+    </message>
 </context>
 </TS>

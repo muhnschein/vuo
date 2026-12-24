@@ -696,5 +696,9 @@
         <source>Open in browser</source>
         <translation>Odpri v brskalniku</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Odjava naročnine ni uspela: %1</translation>
+    </message>
 </context>
 </TS>

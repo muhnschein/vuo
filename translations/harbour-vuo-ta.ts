@@ -678,5 +678,9 @@
         <source>Open in browser</source>
         <translation>உலாவியில் திற</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>சந்தாவை நீக்க முடியவில்லை: %1</translation>
+    </message>
 </context>
 </TS>

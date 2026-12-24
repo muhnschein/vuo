@@ -687,5 +687,9 @@
         <source>Open in browser</source>
         <translation>Deschide în navigator</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Dezabonarea nu a reușit: %1</translation>
+    </message>
 </context>
 </TS>

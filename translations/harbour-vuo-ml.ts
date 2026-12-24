@@ -678,5 +678,9 @@
         <source>Open in browser</source>
         <translation>ബ്രൗസറിൽ തുറക്കുക</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>വരിസംഖ്യ റദ്ദാക്കാനായില്ല: %1</translation>
+    </message>
 </context>
 </TS>
