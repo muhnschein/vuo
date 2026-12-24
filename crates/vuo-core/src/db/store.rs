@@ -99,6 +99,8 @@ pub fn categories(tx: &rusqlite::Connection) -> Result<Vec<Category>> {
 
 /// Insert or update server feed, stamped with sync `generation` that saw it.
 ///
+/// Another `icon_id` than before starts icon failure count over.
+///
 /// Category feed names but mirror lacks: placeholder with empty title, so FK
 /// can't abort sync.
 ///
@@ -123,6 +125,8 @@ pub fn upsert_feed(tx: &Transaction<'_>, f: &Feed, generation: i64) -> Result<()
              title = excluded.title,
              site_url = excluded.site_url,
              feed_url = excluded.feed_url,
+             icon_failures = CASE WHEN icon_id IS excluded.icon_id
+                                  THEN icon_failures ELSE 0 END,
              icon_id = excluded.icon_id,
              checked_at = excluded.checked_at,
              parsing_error_message = excluded.parsing_error_message,
@@ -1036,7 +1040,8 @@ pub fn upsert_icon(tx: &Transaction<'_>, icon: &Icon) -> Result<()> {
     Ok(())
 }
 
-/// Record feed icon couldn't be fetched or decoded.
+/// Record feed icon missing or broken. Server out of reach isn't icon's
+/// failure: caller doesn't record it.
 ///
 /// # Errors
 ///
@@ -1049,7 +1054,7 @@ pub fn record_icon_failure(tx: &Transaction<'_>, feed_id: FeedId) -> Result<()> 
     Ok(())
 }
 
-/// Clear feed icon failure count, e.g. server reports new icon.
+/// Clear feed icon failure count once icon is stored.
 ///
 /// # Errors
 ///
@@ -1145,6 +1150,9 @@ pub fn icon(conn: &rusqlite::Connection, id: IconId) -> Result<Option<Icon>> {
     Ok(row)
 }
 
+/// Icon missing or broken this often isn't asked for again.
+pub const ICON_ATTEMPTS: i64 = 6;
+
 /// Feed ids whose icon isn't downloaded yet.
 ///
 /// §11 thundering herd on first sync: icons fetched lazily from this list, few
@@ -1160,12 +1168,14 @@ pub fn feeds_missing_icons(
     let mut stmt = conn.prepare(
         "SELECT f.id, f.icon_id FROM feeds f
          WHERE f.icon_id IS NOT NULL
-           AND f.icon_failures < 3
+           AND f.icon_failures < ?2
            AND NOT EXISTS (SELECT 1 FROM icons i WHERE i.id = f.icon_id)
          ORDER BY f.icon_failures ASC, f.id ASC
          LIMIT ?1",
     )?;
-    let rows = stmt.query_map([limit], |r| Ok((FeedId(r.get(0)?), IconId(r.get(1)?))))?;
+    let rows = stmt.query_map([limit, ICON_ATTEMPTS], |r| {
+        Ok((FeedId(r.get(0)?), IconId(r.get(1)?)))
+    })?;
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 

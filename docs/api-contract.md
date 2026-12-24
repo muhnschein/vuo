@@ -248,7 +248,7 @@ is no `data:` scheme prefix. Icons never go through the media proxy and are
 fetched **with** the API token.
 
 Vuo stores them as blobs in SQLite keyed by the server's integer icon id
-(§9.4: never derive a filesystem path from server data), and fetches them a few
+(§9.4: never derive a filesystem path from server data), and fetches up to 32
 per sync rather than all at once, which is the answer to §11's thundering-herd
 concern.
 

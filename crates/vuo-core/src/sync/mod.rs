@@ -58,7 +58,7 @@ pub struct SyncOptions {
     /// Icons fetched per pass.
     ///
     /// §11 thundering herd on first sync: 200 feeds fetch icons over several
-    /// passes, not 200 connections behind first screen.
+    /// passes, not 200 requests behind first screen.
     pub icons_per_pass: i64,
     /// Skip the outbox flush (used by a read-only refresh).
     pub skip_replay: bool,
@@ -80,7 +80,7 @@ impl Default for SyncOptions {
     fn default() -> Self {
         SyncOptions {
             reconcile_interval_secs: 24 * 60 * 60,
-            icons_per_pass: 8,
+            icons_per_pass: 32,
             skip_replay: false,
             retention_secs: None,
             server_version_ttl_secs: 24 * 60 * 60,
@@ -250,7 +250,12 @@ async fn fetch_icons(db: &mut Database, client: &MinifluxClient, limit: i64) -> 
             Ok(w) => w,
             Err(e) => {
                 tracing::debug!(feed = %feed_id, error = %e, "could not fetch a feed icon");
-                db.with_tx(|tx| store::record_icon_failure(tx, feed_id))?;
+                if replay::unanswered(&e).is_some() || e.is_auth_failure() {
+                    break;
+                }
+                if is_the_icons_fault(&e) {
+                    db.with_tx(|tx| store::record_icon_failure(tx, feed_id))?;
+                }
                 continue;
             }
         };
@@ -269,6 +274,15 @@ async fn fetch_icons(db: &mut Database, client: &MinifluxClient, limit: i64) -> 
         }
     }
     Ok(fetched)
+}
+
+fn is_the_icons_fault(error: &Error) -> bool {
+    match error {
+        Error::Http { status, .. } => *status != 429 && (400..500).contains(status),
+        Error::Protocol(_) => true,
+        Error::Transport { kind, .. } => *kind == TransportKind::BodyTooLarge,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
