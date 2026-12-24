@@ -8,9 +8,13 @@ use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 use vuo_core::api::TransportConfig;
+use vuo_core::db::outbox::{self, DesiredValue};
+use vuo_core::db::{store, Database};
+use vuo_core::model::EntryId;
 use vuo_core::redact::ApiToken;
+use vuo_core::sync::pull::PAGE_SIZE;
 use vuo_shim::context::SyncSignal;
-use vuo_shim::worker::{Command, Event, Worker, WorkerAccount, CLOSING_GRACE};
+use vuo_shim::worker::{apply_local_starred, Command, Event, Worker, WorkerAccount, CLOSING_GRACE};
 
 const HANG_GUARD: Duration = Duration::from_secs(20);
 
@@ -54,9 +58,49 @@ fn close(worker: Worker) -> mpsc::Receiver<()> {
     closed
 }
 
-fn read_request(stream: &TcpStream) {
+impl Rig {
+    fn mirror(&self) -> Database {
+        Database::open(&self.dir.path().join("vuo.sqlite")).unwrap()
+    }
+
+    fn answer_until(&self, silent_on: &str) -> TcpStream {
+        loop {
+            let (mut stream, _) = self.server.accept().unwrap();
+            let request = read_request(&stream);
+            if request.contains(silent_on) {
+                return stream;
+            }
+            let body = miniflux(request.split(['?', ' ']).nth(1).unwrap());
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+    }
+}
+
+fn miniflux(path: &str) -> String {
+    match path {
+        "/v1/version" => r#"{"version":"2.3.2"}"#.to_owned(),
+        "/v1/categories" => r#"[{"id":1,"title":"News"}]"#.to_owned(),
+        "/v1/feeds" => r#"[{"id":1,"title":"Feed","category":{"id":1}}]"#.to_owned(),
+        "/v1/entries" => {
+            let page: Vec<_> = (1..=PAGE_SIZE)
+                .map(|id| format!(r#"{{"id":{id},"feed_id":1,"status":"unread","title":"t"}}"#))
+                .collect();
+            format!(r#"{{"total":900,"entries":[{}]}}"#, page.join(","))
+        }
+        other => panic!("not asked for in these tests: {other}"),
+    }
+}
+
+fn read_request(stream: &TcpStream) -> String {
     let mut lines = BufReader::new(stream).lines();
+    let first = lines.next().unwrap().unwrap();
     while lines.next().unwrap().unwrap() != "" {}
+    first
 }
 
 #[test]
@@ -105,4 +149,44 @@ fn a_feed_change_under_way_is_not_cut_off_in_the_half_second_after_closing() {
         "a tap just before closing is lost: {heard:?}"
     );
     closed.recv_timeout(HANG_GUARD).expect("and then it ends");
+}
+
+#[test]
+fn a_star_on_its_way_when_vuo_closes_is_still_queued_for_the_next_start() {
+    let rig = rig();
+    apply_local_starred(&mut rig.mirror(), EntryId(7), true).unwrap();
+    assert!(rig.worker.send(Command::Sync));
+    let held = rig.answer_until("PUT /v1/entries");
+
+    let mirror = rig.mirror();
+    let closed = close(rig.worker).recv_timeout(HANG_GUARD);
+    drop(held);
+
+    closed.expect("closing ends");
+    let queued: Vec<_> = outbox::pending(mirror.conn())
+        .unwrap()
+        .into_iter()
+        .map(|intent| (intent.entry_id, intent.value))
+        .collect();
+    assert_eq!(queued, [(EntryId(7), DesiredValue::Starred(true))]);
+}
+
+#[test]
+fn a_download_broken_off_by_closing_keeps_its_articles_and_is_asked_for_again() {
+    let rig = rig();
+    assert!(rig.worker.send(Command::Sync));
+    let held = rig.answer_until("after_entry_id=");
+
+    let mirror = rig.mirror();
+    let closed = close(rig.worker).recv_timeout(HANG_GUARD);
+    drop(held);
+
+    closed.expect("closing ends");
+    let stored = store::local_entry_ids(mirror.conn()).unwrap().len();
+    assert_eq!(stored, PAGE_SIZE as usize, "the page that arrived");
+    let next_start = store::sync_state(mirror.conn()).unwrap();
+    assert_eq!(
+        next_start.cursor_changed_after, None,
+        "the pages that didn't arrive are skipped for good"
+    );
 }
