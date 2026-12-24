@@ -1397,7 +1397,7 @@ pub struct FeedModel {
     updateFeed: qt_method!(
         fn(
             &mut self,
-            row: i32,
+            feed_id: i64,
             title: QString,
             category_id: i64,
             crawler: bool,
@@ -1491,7 +1491,7 @@ impl FeedModel {
     #[allow(clippy::fn_params_excessive_bools)]
     fn updateFeed(
         &mut self,
-        row: i32,
+        feed_id: i64,
         title: QString,
         category_id: i64,
         crawler: bool,
@@ -1501,11 +1501,7 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        let Some(current) = usize::try_from(row)
-            .ok()
-            .and_then(|i| self.rows.get(i))
-            .cloned()
-        else {
+        let Some(current) = self.rows.iter().find(|r| r.id == feed_id) else {
             return false;
         };
 
@@ -1530,10 +1526,7 @@ impl FeedModel {
         if update.is_empty() {
             return false;
         }
-        ctx.send(Command::UpdateFeed {
-            feed_id: current.id,
-            update,
-        })
+        ctx.send(Command::UpdateFeed { feed_id, update })
     }
 
     fn drain_update_notice(&mut self, signal: &crate::context::SyncSignal) {

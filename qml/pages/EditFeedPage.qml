@@ -7,7 +7,7 @@ Page {
     id: page
 
     property var model
-    property int row: -1
+    property int feedId: 0
 
     property string feedTitle: ""
     property bool crawler: false
@@ -27,7 +27,7 @@ Page {
             return
         }
         page.sentSerial = page.model.updateSerial
-        if (page.model.updateFeed(page.row, titleField.text, 0,
+        if (page.model.updateFeed(page.feedId, titleField.text, 0,
                                   page.crawler, page.feedDisabled,
                                   page.hideGlobally)) {
             page.saving = true

@@ -121,7 +121,7 @@ Page {
                         text: qsTrId("vuo-feeds-row-menu-settings")
                         onClicked: pageStack.push(Qt.resolvedUrl("EditFeedPage.qml"), {
                             model: page.model,
-                            row: index,
+                            feedId: feedId,
                             feedTitle: title,
                             categoryId: categoryId,
                             crawler: crawler,
