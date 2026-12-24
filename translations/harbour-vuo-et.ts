@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>Ava brauseris</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Heli saidil %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Video saidil %1</translation>
+    </message>
 </context>
 </TS>

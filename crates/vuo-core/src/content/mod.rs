@@ -8,7 +8,7 @@ pub mod transform;
 pub mod url;
 
 pub use block::{
-    BlockKind, Document, MediaFetch, RenderBlock, Span, SpanStyle, TableCell, Truncation,
+    BlockKind, Document, MediaFetch, Medium, RenderBlock, Span, SpanStyle, TableCell, Truncation,
 };
 pub use transform::{transform, Limits, TransformContext};
 pub use url::{MediaDecision, MediaPolicy, MediaUrl, UnproxiedMedia};

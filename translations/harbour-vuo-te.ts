@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>బ్రౌజర్‌లో తెరువు</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1లో ఆడియో</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1లో వీడియో</translation>
+    </message>
 </context>
 </TS>

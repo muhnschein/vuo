@@ -687,5 +687,13 @@
         <source>Open in browser</source>
         <translation>Открыть в браузере</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Аудио на %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Видео на %1</translation>
+    </message>
 </context>
 </TS>

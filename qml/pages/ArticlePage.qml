@@ -182,6 +182,7 @@ Page {
                                  : blockKind === "list_item" ? listItem
                                  : (blockKind === "code" || blockKind === "table") ? code
                                  : blockKind === "image" ? image
+                                 : blockKind === "media" ? media
                                  : blockKind === "rule" ? rule
                                  : null
             }
@@ -352,6 +353,45 @@ Page {
                         wrapMode: Text.Wrap
                         font.pixelSize: Theme.fontSizeExtraSmall
                         color: Theme.secondaryColor
+                    }
+                }
+            }
+
+            Component {
+                id: media
+
+                BackgroundItem {
+                    id: mediaRow
+                    width: block.width
+                    height: Math.max(Theme.itemSizeSmall,
+                                     mediaLabel.implicitHeight + Theme.paddingMedium * 2)
+                    onClicked: Qt.openUrlExternally(linkTarget)
+
+                    Image {
+                        id: mediaIcon
+                        x: Theme.horizontalPageMargin + quoteDepth * Theme.paddingLarge
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Theme.iconSizeMedium
+                        height: width
+                        source: "image://theme/icon-m-file-"
+                                + (medium === "audio" ? "audio" : "video") + "?"
+                                + (mediaRow.highlighted ? Theme.highlightColor
+                                                        : Theme.primaryColor)
+                    }
+                    Label {
+                        id: mediaLabel
+                        x: mediaIcon.x + mediaIcon.width + Theme.paddingMedium
+                        width: parent.width - x - Theme.horizontalPageMargin
+                        anchors.verticalCenter: parent.verticalCenter
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: mediaRow.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        text: (medium === "audio"
+                               //% "Audio on %1"
+                               ? qsTrId("vuo-article-media-audio")
+                               //% "Video on %1"
+                               : qsTrId("vuo-article-media-video")).arg(linkSite)
                     }
                 }
             }

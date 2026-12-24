@@ -687,5 +687,13 @@
         <source>Open in browser</source>
         <translation>Atvērt pārlūkā</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Audio vietnē %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Video vietnē %1</translation>
+    </message>
 </context>
 </TS>

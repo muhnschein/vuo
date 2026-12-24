@@ -669,5 +669,13 @@
         <source>Open in browser</source>
         <translation>Megnyitás böngészőben</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Hang itt: %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Videó itt: %1</translation>
+    </message>
 </context>
 </TS>

@@ -669,5 +669,13 @@
         <source>Open in browser</source>
         <translation>在瀏覽器中開啟</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 上的音訊</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 上的影片</translation>
+    </message>
 </context>
 </TS>

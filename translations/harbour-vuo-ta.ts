@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>உலாவியில் திற</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 இல் ஒலி</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 இல் காணொளி</translation>
+    </message>
 </context>
 </TS>

@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>Öppna i webbläsaren</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Ljud på %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Video på %1</translation>
+    </message>
 </context>
 </TS>
