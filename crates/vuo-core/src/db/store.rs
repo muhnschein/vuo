@@ -561,6 +561,21 @@ pub fn entry_list_row(conn: &rusqlite::Connection, id: EntryId) -> Result<Option
     Ok(row)
 }
 
+/// Feeds `Unread` and `All` leave out: hidden globally, or in a category that
+/// is; see [`EntryFilter`].
+///
+/// # Errors
+///
+/// [`Error::Db`](crate::error::Error::Db) if query fails.
+pub fn hidden_feeds(conn: &rusqlite::Connection) -> Result<Vec<FeedId>> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM feeds WHERE hide_globally = 1 \
+         OR category_id IN (SELECT id FROM categories WHERE hide_globally = 1)",
+    )?;
+    let rows = stmt.query_map([], |r| r.get::<_, i64>(0).map(FeedId))?;
+    rows.collect::<rusqlite::Result<_>>().map_err(Into::into)
+}
+
 /// One article search matched: where, which. All search keeps for unshown
 /// result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1538,6 +1553,13 @@ mod tests {
             got
         };
 
+        let mut hidden = hidden_feeds(db.conn()).expect("hidden");
+        hidden.sort_unstable();
+        assert_eq!(
+            hidden,
+            vec![FeedId(11), FeedId(20)],
+            "by its own switch, and by its category's"
+        );
         assert_eq!(list(EntryFilter::Unread), vec![7, 1]);
         assert_eq!(list(EntryFilter::All), vec![7, 2, 1]);
         assert_eq!(
