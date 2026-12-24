@@ -2016,6 +2016,11 @@ mod tests {
                 "https://s.example/a.mp3",
                 Medium::Audio,
             ),
+            (
+                r#"<audio controls><source src="/b.ogg"></audio>"#,
+                "https://blog.example/b.ogg",
+                Medium::Audio,
+            ),
         ] {
             assert_eq!(media(html), [(src.to_owned(), medium)], "{html}");
         }
