@@ -86,6 +86,7 @@ fn both_pages_say_what_a_failed_connection_test_means() {
         );
         let mut answer = |ok: bool, message: &str| {
             ctx.signal_handle().post(Notice::ConnectionTested {
+                test: 0,
                 ok,
                 message: message.to_owned(),
             });
