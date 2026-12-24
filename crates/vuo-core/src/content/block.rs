@@ -121,6 +121,25 @@ impl Span {
         out
     }
 
+    /// Render table rows as Qt `StyledText`: one line per row, `|` between
+    /// cells (`StyledText` draws tab as space).
+    ///
+    /// Cells rendered by [`Span::render_styled_text`]; same guarantees.
+    #[must_use]
+    pub fn render_styled_table(rows: &[Vec<TableCell>]) -> String {
+        let lines: Vec<String> = rows
+            .iter()
+            .map(|row| {
+                let cells: Vec<String> = row
+                    .iter()
+                    .map(|cell| Span::render_styled_text(&cell.spans))
+                    .collect();
+                cells.join(" | ")
+            })
+            .collect();
+        lines.join("<br>")
+    }
+
     /// Concatenated text of span sequence, no markup.
     ///
     /// For `Text.PlainText` rendering and accessibility.
@@ -157,7 +176,7 @@ pub enum MediaFetch {
 /// A table cell: a span run plus whether it came from `<th>`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct TableCell {
-    /// The cell's contents.
+    /// The cell's contents, on one line.
     pub spans: Vec<Span>,
     /// `true` for a `<th>` cell.
     pub header: bool,
@@ -234,6 +253,9 @@ pub enum BlockKind {
         /// picks between the two. Always `http`/`https`, like [`Span::link`].
         link: Option<MediaUrl>,
     },
+    /// Table of data. Layout table (one column of content, or cells holding more
+    /// than text) becomes its content's own blocks instead.
+    ///
     /// Fixed three-level nesting: rows of cells of spans. Not self-referential,
     /// so drop-recursion argument above doesn't apply.
     Table {
@@ -349,6 +371,25 @@ mod tests {
             link: None,
         }];
         assert_eq!(Span::render_styled_text(&spans), "<b><i>hi</i></b>");
+    }
+
+    #[test]
+    fn a_table_keeps_its_links_rows_and_cells_apart() {
+        let cell = |text: &str, link: Option<&str>| TableCell {
+            spans: vec![Span {
+                link: link.and_then(MediaUrl::parse),
+                ..Span::plain(text)
+            }],
+            header: false,
+        };
+        let rows = vec![
+            vec![cell("a<b>", None), cell("one", Some("https://a.example/"))],
+            vec![cell("c", None), cell("two", None)],
+        ];
+        assert_eq!(
+            Span::render_styled_table(&rows),
+            "a&lt;b&gt; | <a href=\"https://a.example/\">one</a><br>c | two"
+        );
     }
 
     #[test]

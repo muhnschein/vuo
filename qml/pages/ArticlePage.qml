@@ -264,12 +264,14 @@ Page {
                         x: Theme.paddingMedium
                         y: Theme.paddingMedium
                         width: parent.width - Theme.paddingMedium * 2
-                        textFormat: Text.PlainText
+                        textFormat: blockKind === "table" ? Text.StyledText : Text.PlainText
                         text: styledText
                         wrapMode: Text.WrapAnywhere
                         font.family: "monospace"
                         font.pixelSize: Theme.fontSizeExtraSmall
                         color: Theme.primaryColor
+                        linkColor: Theme.highlightColor
+                        onLinkActivated: Qt.openUrlExternally(link)
                     }
                 }
             }
