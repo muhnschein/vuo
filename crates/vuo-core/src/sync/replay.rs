@@ -183,6 +183,7 @@ mod tests {
     fn only_a_server_side_rejection_ever_discards_user_intent() {
         let policy_refusals = [
             crate::error::TransportKind::RedirectRefused,
+            crate::error::TransportKind::Moved,
             crate::error::TransportKind::BodyTooLarge,
             crate::error::TransportKind::Tls,
             crate::error::TransportKind::Connect,
