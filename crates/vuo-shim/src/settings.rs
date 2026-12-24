@@ -837,6 +837,39 @@ mod tests {
     }
 
     #[test]
+    fn a_ca_file_that_is_no_certificate_fails_the_connection_test() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        std::fs::write(&paths.ca_certificate, [0x30u8, 0x82, 0x03, 0x01]).expect("write");
+        let mut s = Settings {
+            serverUrl: QString::from("https://vuo-test.invalid/"),
+            apiKey: QString::from("k"),
+            useCustomCa: true,
+            ..Settings::default()
+        };
+        s.test_connection_with(&paths);
+        assert!(s.local_notice.is_none(), "{:?}", s.local_notice);
+
+        let ctx = crate::context::current().expect("a context");
+        let hang_guard = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let answer = loop {
+            if let Some(notice) = ctx.signal().take_notice() {
+                break notice;
+            }
+            assert!(
+                std::time::Instant::now() < hang_guard,
+                "the connection test never answered"
+            );
+            std::thread::yield_now();
+        };
+        assert!(
+            matches!(&answer, crate::context::Notice::ConnectionTested { ok: false, message }
+                if message.contains("certificate")),
+            "{answer:?}"
+        );
+    }
+
+    #[test]
     fn every_mark_read_choice_maps_to_a_delay_and_nonsense_never_marks() {
         assert_eq!(mark_read_delay_seconds(MARK_READ_NEVER), None);
         assert_eq!(mark_read_delay_seconds(MARK_READ_IMMEDIATELY), Some(0));
