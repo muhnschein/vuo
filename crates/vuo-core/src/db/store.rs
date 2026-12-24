@@ -1189,6 +1189,18 @@ pub struct SyncState {
     /// `None` = never asked, or by build predating column: version of unknown
     /// age, next pass re-checks.
     pub server_version_checked_at: Option<i64>,
+    /// Where an unfinished pull goes on; `None` once pull completed.
+    pub unfinished_pull: Option<UnfinishedPull>,
+}
+
+/// How far a pull got that hasn't completed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnfinishedPull {
+    /// Last entry id stored.
+    pub reached: EntryId,
+    /// Server time of pull's first page, Unix seconds: next cursor comes from
+    /// here, so changes made between attempts aren't missed.
+    pub started_at: i64,
 }
 
 /// Read sync bookkeeping.
@@ -1200,7 +1212,8 @@ pub struct SyncState {
 pub fn sync_state(conn: &rusqlite::Connection) -> Result<SyncState> {
     Ok(conn.query_row(
         "SELECT cursor_changed_after, sync_generation, last_full_reconcile_at, server_era,
-                server_version, server_version_checked_at
+                server_version, server_version_checked_at,
+                pull_reached_entry_id, pull_started_at
          FROM sync_state WHERE id = 1",
         [],
         |r| {
@@ -1211,6 +1224,12 @@ pub fn sync_state(conn: &rusqlite::Connection) -> Result<SyncState> {
                 server_era: r.get(3)?,
                 server_version: r.get(4)?,
                 server_version_checked_at: r.get(5)?,
+                unfinished_pull: r.get::<_, Option<i64>>(6)?.zip(r.get(7)?).map(
+                    |(reached, started_at)| UnfinishedPull {
+                        reached: EntryId(reached),
+                        started_at,
+                    },
+                ),
             })
         },
     )?)
@@ -1225,7 +1244,7 @@ pub fn set_sync_state(tx: &Transaction<'_>, state: &SyncState) -> Result<()> {
     tx.execute(
         "UPDATE sync_state SET cursor_changed_after = ?1, sync_generation = ?2,
              last_full_reconcile_at = ?3, server_era = ?4, server_version = ?5,
-             server_version_checked_at = ?6
+             server_version_checked_at = ?6, pull_reached_entry_id = ?7, pull_started_at = ?8
          WHERE id = 1",
         rusqlite::params![
             state.cursor_changed_after,
@@ -1234,6 +1253,8 @@ pub fn set_sync_state(tx: &Transaction<'_>, state: &SyncState) -> Result<()> {
             state.server_era,
             state.server_version,
             state.server_version_checked_at,
+            state.unfinished_pull.map(|pull| pull.reached.get()),
+            state.unfinished_pull.map(|pull| pull.started_at),
         ],
     )?;
     Ok(())
