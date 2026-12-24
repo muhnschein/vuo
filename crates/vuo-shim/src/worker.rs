@@ -194,6 +194,12 @@ pub enum Command {
         /// The server's id for the entry.
         entry_id: i64,
     },
+    /// Fetch open article anew: corrected text, re-signed image URLs. Skipped
+    /// once reader left it.
+    RefreshEntry {
+        /// The server's id for the entry.
+        entry_id: i64,
+    },
     /// Verify the configured credentials, for the settings screen.
     TestConnection,
     /// Serve this account from now on, replacing previous.
@@ -245,6 +251,7 @@ impl Command {
             Command::Unsubscribe { .. } => "Unsubscribe",
             Command::UpdateFeed { .. } => "UpdateFeed",
             Command::FetchOriginal { .. } => "FetchOriginal",
+            Command::RefreshEntry { .. } => "RefreshEntry",
             Command::TestConnection => "TestConnection",
             Command::Configure(_) => "Configure",
             Command::SetSyncInterval { .. } => "SetSyncInterval",
@@ -377,6 +384,10 @@ pub fn apply_feed_patch(
     }
     Ok(())
 }
+
+/// Longest worker waits for open article fetched anew. Everything else queued
+/// (refresh user pulled) waits behind it.
+pub const REFRESH_ENTRY_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What to do with a body the server scraped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -817,6 +828,26 @@ impl Worker {
                                     });
                                 }
                             }
+                        }
+                        Command::RefreshEntry { entry_id } => {
+                            if signal.open_entry() == entry_id {
+                                let fetch = sync::pull::entry(db, client, EntryId(entry_id));
+                                let fetched = runtime.block_on(async {
+                                    tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch).await
+                                });
+                                guard.changed = match fetched {
+                                    Ok(Ok(changed)) => changed,
+                                    Ok(Err(e)) => {
+                                        tracing::info!(error = %e, "keeping the article as held");
+                                        false
+                                    }
+                                    Err(_) => {
+                                        tracing::info!("no answer in time; keeping the article as held");
+                                        false
+                                    }
+                                };
+                            }
+                            signal.post_entry_refreshed(entry_id, guard.changed);
                         }
                         Command::TestConnection => {
                             tracing::info!("asking the server who we are");

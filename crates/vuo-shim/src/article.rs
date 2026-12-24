@@ -268,6 +268,10 @@ pub struct ArticleModel {
     /// True while a scrape is in flight, so the page can say something.
     pub fetching: qt_property!(bool; NOTIFY fetchingChanged),
     fetchingChanged: qt_signal!(),
+    /// True while open article is being fetched anew: page polls until
+    /// answered.
+    pub refreshing: qt_property!(bool; NOTIFY refreshingChanged),
+    refreshingChanged: qt_signal!(),
     /// How the last scrape ended: one of the `FETCH_*` constants.
     pub fetchStatus: qt_property!(i32; NOTIFY fetchStatusChanged),
     /// Foreign text explaining failure; else empty. Render as `Text.PlainText`
@@ -303,6 +307,16 @@ impl ArticleModel {
     }
 
     fn load(&mut self, entry_id: i64) {
+        self.show(entry_id);
+        let Some(ctx) = self.context().filter(|_| self.entry_id != 0) else {
+            return;
+        };
+        ctx.signal().set_open_entry(entry_id);
+        self.refreshing = ctx.send(Command::RefreshEntry { entry_id });
+        self.refreshingChanged();
+    }
+
+    fn show(&mut self, entry_id: i64) {
         let Some(ctx) = self.context() else { return };
         self.entry_id = entry_id;
         self.consented.clear();
@@ -375,8 +389,16 @@ impl ArticleModel {
         if open == 0 {
             return false;
         }
+        let refreshed = ctx.signal().take_entry_refreshed(open);
+        if let Some(changed) = refreshed {
+            self.refreshing = false;
+            self.refreshingChanged();
+            if changed {
+                self.show(open);
+            }
+        }
         let Some(outcome) = ctx.signal().take_fetch_outcome(open) else {
-            return false;
+            return refreshed.is_some();
         };
 
         if self.fetching {
@@ -388,7 +410,7 @@ impl ArticleModel {
         self.fetchStatusChanged();
 
         if outcome.status == FETCH_OK {
-            self.load(open);
+            self.show(open);
         }
         true
     }
@@ -421,7 +443,7 @@ impl ArticleModel {
         ctx.write(|db| db.with_tx(|tx| store::grant_media_consent(tx, origin.as_str(), now)));
 
         let entry_id = self.entry_id;
-        self.load(entry_id);
+        self.show(entry_id);
     }
 
     /// Transform an article's HTML and show it.
@@ -440,11 +462,43 @@ impl ArticleModel {
     }
 
     fn show_rows(&mut self, rows: Vec<BlockRow>) {
-        if rows.len() != self.rows.len() {
+        let held = self.rows.len();
+        if held == 0 || rows.is_empty() {
             QAbstractListModel::begin_reset_model(self);
             self.rows = rows;
             QAbstractListModel::end_reset_model(self);
             return;
+        }
+        let below = self
+            .rows
+            .iter()
+            .rev()
+            .zip(rows.iter().rev())
+            .take_while(|(held, new)| held == new)
+            .count();
+        let end_held = held.saturating_sub(below);
+        let end_new = rows.len().saturating_sub(below);
+        if end_held > end_new {
+            if let (Ok(first), Ok(last)) = (
+                i32::try_from(end_new),
+                i32::try_from(end_held.saturating_sub(1)),
+            ) {
+                QAbstractListModel::begin_remove_rows(self, first, last);
+                self.rows.drain(end_new..end_held);
+                QAbstractListModel::end_remove_rows(self);
+            }
+        } else if end_new > end_held {
+            if let (Ok(first), Ok(last)) = (
+                i32::try_from(end_held),
+                i32::try_from(end_new.saturating_sub(1)),
+            ) {
+                QAbstractListModel::begin_insert_rows(self, first, last);
+                self.rows.splice(
+                    end_held..end_held,
+                    rows.iter().take(end_new).skip(end_held).cloned(),
+                );
+                QAbstractListModel::end_insert_rows(self);
+            }
         }
         let changed: Vec<usize> = self
             .rows
@@ -534,6 +588,9 @@ impl ArticleModel {
         self.rows.clear();
         QAbstractListModel::end_reset_model(self);
         self.countChanged();
+        if let Some(ctx) = self.context() {
+            ctx.signal().close_entry(self.entry_id);
+        }
         self.entry_id = 0;
         self.article_url = String::new();
         self.articleUrl = QString::from(String::new());
@@ -543,6 +600,10 @@ impl ArticleModel {
         if self.fetching {
             self.fetching = false;
             self.fetchingChanged();
+        }
+        if self.refreshing {
+            self.refreshing = false;
+            self.refreshingChanged();
         }
         self.clearFetchStatus();
     }
