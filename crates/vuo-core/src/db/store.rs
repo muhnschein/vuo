@@ -860,6 +860,31 @@ pub fn entry_ids_matching(
     Ok(out)
 }
 
+/// How many entries match `filter`: the number above a list that loads page by
+/// page.
+///
+/// # Errors
+///
+/// [`Error::Db`](crate::error::Error::Db) if query fails.
+pub fn count_entries(conn: &rusqlite::Connection, filter: EntryFilter) -> Result<i64> {
+    const STARRED: &str = "SELECT COUNT(*) FROM entries WHERE starred = 1";
+    const ALL: &str = "SELECT COUNT(*) FROM entries \
+        WHERE feed_id NOT IN (SELECT id FROM feeds WHERE hide_globally = 1 \
+        OR category_id IN (SELECT id FROM categories WHERE hide_globally = 1))";
+    const BY_FEED: &str = "SELECT COUNT(*) FROM entries WHERE feed_id = ?1";
+    const BY_CATEGORY: &str = "SELECT COUNT(*) FROM entries \
+        WHERE feed_id IN (SELECT id FROM feeds WHERE category_id = ?1)";
+
+    let count = match filter {
+        EntryFilter::Unread => return unread_count(conn),
+        EntryFilter::Starred => conn.query_row(STARRED, [], |r| r.get(0))?,
+        EntryFilter::All => conn.query_row(ALL, [], |r| r.get(0))?,
+        EntryFilter::Feed(id) => conn.query_row(BY_FEED, [id], |r| r.get(0))?,
+        EntryFilter::Category(id) => conn.query_row(BY_CATEGORY, [id], |r| r.get(0))?,
+    };
+    Ok(count)
+}
+
 fn row_to_list_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<EntryListRow> {
     Ok(EntryListRow {
         id: EntryId(r.get(0)?),
@@ -1545,6 +1570,19 @@ mod tests {
             vec![1, 7],
             "mark all as read on Unread must not reach what Unread does not show"
         );
+        for filter in [
+            EntryFilter::Unread,
+            EntryFilter::Starred,
+            EntryFilter::All,
+            EntryFilter::Feed(11),
+            EntryFilter::Category(2),
+        ] {
+            assert_eq!(
+                count_entries(db.conn(), filter).expect("count"),
+                i64::try_from(list(filter).len()).expect("small"),
+                "the number above a list is the list's: {filter:?}"
+            );
+        }
         assert_eq!(matching(EntryFilter::All), vec![1, 2, 7]);
         assert_eq!(
             unread_count(db.conn()).expect("count"),
