@@ -118,6 +118,7 @@ pub struct Settings {
     connectionTested: qt_signal!(ok: bool, message: QString),
 
     save: qt_method!(fn(&mut self)),
+    savePreferences: qt_method!(fn(&mut self)),
     reload: qt_method!(fn(&mut self)),
     testConnection: qt_method!(fn(&mut self)),
     pollNotice: qt_method!(fn(&mut self) -> bool),
@@ -200,11 +201,35 @@ impl Settings {
         self.changed();
     }
 
-    fn store(&mut self, paths: &AppPaths) {
-        tracing::info!("saving the account");
-        let account = Account {
-            server_url: self.serverUrl.to_string().trim().to_owned(),
-            token: self.apiKey.to_string().trim().to_owned(),
+    fn savePreferences(&mut self) {
+        let Some(paths) = AppPaths::resolve() else {
+            tracing::warn!("no data directory: the settings cannot be stored");
+            return;
+        };
+        self.save_preferences_to(&paths);
+    }
+
+    /// Store everything but server address and API key, which stay as stored.
+    ///
+    /// For switches and menus, stored as they change. Address and key wait for
+    /// [`save_to`](Self::save_to): half-typed address must not get the key.
+    pub fn save_preferences_to(&mut self, paths: &AppPaths) {
+        match worker::load_account(&paths.account) {
+            Ok(stored) => {
+                let account = Account {
+                    server_url: stored.server_url,
+                    token: stored.token,
+                    ..self.preferences()
+                };
+                self.write(paths, &account);
+            }
+            Err(e) => tracing::warn!(error = %e, "no stored account to add the settings to"),
+        }
+        self.changed();
+    }
+
+    fn preferences(&self) -> Account {
+        Account {
             use_custom_ca: self.useCustomCa,
             media_policy: self.mediaPolicy,
             sync_interval_index: self.syncIntervalIndex,
@@ -212,11 +237,25 @@ impl Settings {
             mark_read_delay_index: self.markReadDelayIndex,
             retention_index: self.retentionIndex,
             notify_new_articles: self.notifyNewArticles,
+            ..Account::default()
+        }
+    }
+
+    fn store(&mut self, paths: &AppPaths) {
+        let account = Account {
+            server_url: self.serverUrl.to_string().trim().to_owned(),
+            token: self.apiKey.to_string().trim().to_owned(),
+            ..self.preferences()
         };
         if account.server_url.is_empty() || account.token.is_empty() {
             return;
         }
-        if let Err(e) = worker::save_account(&paths.account, &account) {
+        self.write(paths, &account);
+    }
+
+    fn write(&mut self, paths: &AppPaths, account: &Account) {
+        tracing::info!("saving the account");
+        if let Err(e) = worker::save_account(&paths.account, account) {
             tracing::warn!(error = %e, "could not write the account file");
             self.local_notice = Some((false, e.to_string()));
             return;
@@ -429,7 +468,12 @@ mod tests {
         const SOURCE: &str = include_str!("settings.rs");
         const EMIT: &str = "self.changed()";
 
-        for signature in ["fn save_to(", "fn test_connection_with(", "fn reload("] {
+        for signature in [
+            "fn save_to(",
+            "fn save_preferences_to(",
+            "fn test_connection_with(",
+            "fn reload(",
+        ] {
             let body = method_body(SOURCE, signature);
             let emit = body
                 .rfind(EMIT)
@@ -441,7 +485,7 @@ mod tests {
             );
         }
 
-        for signature in ["fn store(", "fn ask_the_worker("] {
+        for signature in ["fn store(", "fn write(", "fn ask_the_worker("] {
             let body = method_body(SOURCE, signature);
             assert!(
                 !body.contains(EMIT),
@@ -494,6 +538,45 @@ mod tests {
         assert!(read.wifiOnly);
         assert!(read.useCustomCa);
         assert!(read.notifyNewArticles);
+    }
+
+    #[test]
+    fn a_changed_preference_never_stores_a_half_typed_address() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        let mut s = Settings {
+            serverUrl: QString::from("http://127.0.0.1:9/"),
+            apiKey: QString::from("k"),
+            ..Settings::default()
+        };
+        s.save_to(&paths);
+        let before = crate::context::current().expect("a context");
+
+        s.serverUrl = QString::from("http://127.0.0.2");
+        s.apiKey = QString::from("k2");
+        s.mediaPolicy = MEDIA_ALLOW;
+        s.syncIntervalIndex = 2;
+        s.markReadDelayIndex = MARK_READ_IMMEDIATELY;
+        s.retentionIndex = 1;
+        s.wifiOnly = true;
+        s.notifyNewArticles = true;
+        s.useCustomCa = true;
+        s.save_preferences_to(&paths);
+
+        let stored = worker::load_account(&paths.account).expect("the account file");
+        assert_eq!(stored.server_url, "http://127.0.0.1:9/");
+        assert_eq!(stored.token, "k");
+        assert_eq!(stored.media_policy, MEDIA_ALLOW);
+        assert_eq!(stored.sync_interval_index, 2);
+        assert_eq!(stored.mark_read_delay_index, MARK_READ_IMMEDIATELY);
+        assert_eq!(stored.retention_index, 1);
+        assert!(stored.wifi_only);
+        assert!(stored.notify_new_articles);
+        assert!(stored.use_custom_ca);
+
+        let now = crate::context::current().expect("a context");
+        assert_eq!(now.instance(), before.instance());
+        assert_eq!(now.media_policy(), MEDIA_ALLOW, "in force at once");
     }
 
     #[test]
