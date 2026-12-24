@@ -192,6 +192,8 @@ pub enum BlockKind {
         /// Marker number on first block of ordered item; `None` for bullets and
         /// continuation text.
         number: Option<u32>,
+        /// `true` for text after an item's first: belongs to it, no marker.
+        continued: bool,
         /// Nesting depth, already clamped to the parser's list-depth cap.
         indent: u8,
         /// The item text.

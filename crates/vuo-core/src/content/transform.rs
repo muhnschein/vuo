@@ -259,6 +259,7 @@ enum Pending {
     ListItem {
         ordered: bool,
         number: Option<u32>,
+        continued: bool,
         indent: u8,
     },
 }
@@ -401,10 +402,12 @@ impl Builder {
             Pending::ListItem {
                 ordered,
                 number,
+                continued,
                 indent,
             } => BlockKind::ListItem {
                 ordered,
                 number,
+                continued,
                 indent,
                 spans,
             },
@@ -421,6 +424,7 @@ impl Builder {
                 Some(list) => Pending::ListItem {
                     ordered: list.ordered,
                     number: None,
+                    continued: true,
                     indent: self.list_indent(),
                 },
                 None => Pending::Paragraph,
@@ -628,6 +632,7 @@ impl Builder {
                 self.pending = Pending::ListItem {
                     ordered,
                     number,
+                    continued: false,
                     indent,
                 };
             }
@@ -1086,6 +1091,7 @@ mod tests {
                     number,
                     indent,
                     spans,
+                    ..
                 } => Some((*ordered, *number, *indent, Span::render_plain_text(spans))),
                 _ => None,
             })
@@ -1146,6 +1152,17 @@ mod tests {
             matches!(doc.blocks[0].kind, BlockKind::ListItem { number: None, .. }),
             "{:?}",
             doc.blocks[0].kind
+        );
+    }
+
+    #[test]
+    fn text_right_after_a_list_is_a_paragraph_not_an_item() {
+        let doc = transform("<ul><li>a</li></ul>That is all.", &lenient_ctx());
+        assert_eq!(text_of(&doc), "a\nThat is all.");
+        assert!(
+            matches!(doc.blocks[1].kind, BlockKind::Paragraph { .. }),
+            "{:?}",
+            doc.blocks[1].kind
         );
     }
 

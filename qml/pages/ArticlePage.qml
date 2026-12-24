@@ -229,6 +229,7 @@ Page {
                     spacing: Theme.paddingSmall
 
                     Label {
+                        width: Math.max(implicitWidth, Theme.paddingLarge)
                         textFormat: Text.PlainText
                         text: marker
                         color: Theme.secondaryColor
@@ -236,7 +237,7 @@ Page {
                     }
                     Label {
                         id: itemText
-                        width: parent.width - Theme.paddingLarge
+                        width: parent.width - x
                         wrapMode: Text.Wrap
                         textFormat: Text.StyledText
                         text: styledText
