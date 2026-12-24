@@ -7,10 +7,13 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
-use vuo_core::api::TransportConfig;
+use vuo_core::api::{MinifluxClient, Transport, TransportConfig};
+use vuo_core::db::outbox::{self, DesiredValue};
+use vuo_core::db::Database;
+use vuo_core::model::{EntryId, EntryStatus};
 use vuo_core::redact::ApiToken;
 use vuo_shim::context::{Notice, SyncSignal};
-use vuo_shim::worker::{Command, Event, Worker, WorkerAccount};
+use vuo_shim::worker::{self, Command, Event, Worker, WorkerAccount};
 
 const HANG_GUARD: Duration = Duration::from_secs(20);
 
@@ -54,27 +57,34 @@ struct Rig {
     worker: Worker,
     signal: Arc<SyncSignal>,
     events: mpsc::Receiver<Event>,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 fn rig(server: url::Url) -> Rig {
-    let dir = tempfile::tempdir().unwrap();
+    rig_in(tempfile::tempdir().unwrap(), server)
+}
+
+fn account_in(dir: &tempfile::TempDir, server: url::Url) -> Command {
+    Command::Configure(Box::new(WorkerAccount {
+        database: dir.path().join("vuo.sqlite"),
+        server,
+        token: ApiToken::new("k"),
+        transport: TransportConfig::default(),
+    }))
+}
+
+fn rig_in(dir: tempfile::TempDir, server: url::Url) -> Rig {
     let signal = Arc::new(SyncSignal::default());
     let (tx, events) = mpsc::channel();
     let worker = Worker::spawn(Arc::clone(&signal), move |event| {
         tx.send(event).ok();
     });
-    assert!(worker.send(Command::Configure(Box::new(WorkerAccount {
-        database: dir.path().join("vuo.sqlite"),
-        server,
-        token: ApiToken::new("k"),
-        transport: TransportConfig::default(),
-    }))));
+    assert!(worker.send(account_in(&dir, server)));
     Rig {
         worker,
         signal,
         events,
-        _dir: dir,
+        dir,
     }
 }
 
@@ -165,5 +175,88 @@ fn a_feed_renamed_on_the_web_reaches_the_open_lists() {
     assert!(
         matches!(done, Event::SyncFinished { changed: true, .. }),
         "no list re-reads the mirror: {done:?}"
+    );
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
+fn client_of(server: url::Url) -> MinifluxClient {
+    let transport = Transport::new(server, ApiToken::new("k"), &TransportConfig::default());
+    MinifluxClient::new(transport.unwrap())
+}
+
+fn mirror_with_a_queued_mark() -> Database {
+    let mut db = Database::open_in_memory().unwrap();
+    db.with_tx(|tx| {
+        tx.execute("INSERT INTO feeds (id, title) VALUES (1, 'Mine')", [])?;
+        outbox::queue(tx, EntryId(1), DesiredValue::Status(EntryStatus::Read), 1)
+    })
+    .unwrap();
+    db
+}
+
+fn counting_server(title: &'static str) -> (url::Url, Arc<Mutex<Vec<String>>>) {
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let log = Arc::clone(&asked);
+    let server = miniflux(move |path| {
+        log.lock().unwrap().push(path.to_owned());
+        empty_account(path, "2.3.3", &format!(r#"[{{"id":1,"title":"{title}"}}]"#))
+    });
+    (server, asked)
+}
+
+#[test]
+fn a_flush_sends_nothing_to_another_account() {
+    let (server, asked) = counting_server("Theirs");
+    let client = client_of(server);
+    let mut db = mirror_with_a_queued_mark();
+    let mut confirmed = false;
+
+    let flush = worker::flush_to_own_account(&mut db, &client, &mut confirmed);
+    runtime().block_on(flush).unwrap();
+
+    assert!(!confirmed);
+    assert_eq!(*asked.lock().unwrap(), ["/v1/feeds"]);
+    assert_eq!(outbox::len(db.conn()).unwrap(), 1, "the next sync decides");
+}
+
+#[test]
+fn a_flush_asks_whose_account_it_is_only_once() {
+    let (server, asked) = counting_server("Mine");
+    let client = client_of(server);
+    let mut db = mirror_with_a_queued_mark();
+    let mut confirmed = false;
+
+    for _ in 0..2 {
+        let flush = worker::flush_to_own_account(&mut db, &client, &mut confirmed);
+        runtime().block_on(flush).unwrap();
+    }
+
+    assert_eq!(outbox::len(db.conn()).unwrap(), 0);
+    assert_eq!(*asked.lock().unwrap(), ["/v1/feeds", "/v1/entries"]);
+}
+
+#[test]
+fn only_a_changed_account_forgets_the_last_sync_time() {
+    let server = miniflux(|path| empty_account(path, "2.3.3", "[]"));
+    let rig = rig(server.clone());
+    let stamp = rig.dir.path().join("last-sync");
+    rig.run(Command::Sync);
+    assert!(stamp.exists());
+
+    let restarted = rig_in(rig.dir, server.clone());
+    restarted.run(Command::TestConnection);
+    assert!(stamp.exists(), "a restart is no change");
+
+    assert!(restarted.worker.send(account_in(&restarted.dir, server)));
+    restarted.run(Command::TestConnection);
+    assert!(
+        !stamp.exists(),
+        "the next automatic sync would wait a whole interval"
     );
 }

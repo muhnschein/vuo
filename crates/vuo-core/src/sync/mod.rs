@@ -2,11 +2,12 @@
 //!
 //! One pass, in order:
 //!
-//! 1. **Flush outbox.** Before pulling: user's actions reach server first, pull
-//!    already reflects them, echo (every mutation bumps `changed_at`) lands as
-//!    no-op, not value racing local one.
-//! 2. **Pull taxonomy** (categories, feeds): entry's feed exists before entry;
-//!    unsubscribed feed's entries dropped.
+//! 1. **Pull taxonomy** (categories, feeds): entry's feed exists before entry;
+//!    unsubscribed feed's entries dropped. First, because feeds tell whether
+//!    server is still mirror's: another account's marks never leave device.
+//! 2. **Flush outbox.** Before pulling entries: user's actions reach server
+//!    first, pull already reflects them, echo (every mutation bumps
+//!    `changed_at`) lands as no-op, not value racing local one.
 //! 3. **Pull entries incrementally**, keyset-paginated (see [`pull`]).
 //! 4. **Check divergence** with one cheap counters request; reconcile deletions
 //!    only if something disagrees or enough time passed.
@@ -137,9 +138,13 @@ pub async fn sync(
     options: SyncOptions,
 ) -> Result<SyncReport> {
     let mut report = SyncReport::default();
-    let state = store::sync_state(db.conn())?;
-    let generation = state.sync_generation.saturating_add(1);
+    let generation = store::sync_state(db.conn())?
+        .sync_generation
+        .saturating_add(1);
     let now = time::UtcDateTime::now().unix_timestamp();
+
+    report.taxonomy_changed = pull::taxonomy(db, client, generation).await?;
+    let state = store::sync_state(db.conn())?;
 
     if !options.skip_replay {
         report.replay = replay::flush(db, client).await?;
@@ -172,7 +177,6 @@ pub async fn sync(
     };
     report.server_version = Some(version.raw.clone());
 
-    report.taxonomy_changed = pull::taxonomy(db, client, generation).await?;
     report.pull = pull::entries(db, client, state.cursor_changed_after, generation).await?;
 
     let due = state

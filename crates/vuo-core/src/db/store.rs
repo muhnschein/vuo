@@ -1239,6 +1239,27 @@ pub fn set_sync_state(tx: &Transaction<'_>, state: &SyncState) -> Result<()> {
     Ok(())
 }
 
+/// Empty mirror of everything one server account owns, unsent intents included.
+/// Keeps media consent (reader's, not account's) and sync generation.
+///
+/// # Errors
+///
+/// [`Error::Db`](crate::error::Error::Db) if any delete fails.
+pub fn clear_account(tx: &Transaction<'_>) -> Result<()> {
+    tx.execute_batch(
+        "DELETE FROM outbox;
+         DELETE FROM entries;
+         DELETE FROM feeds;
+         DELETE FROM categories;
+         DELETE FROM icons;",
+    )?;
+    let state = SyncState {
+        sync_generation: sync_state(tx)?.sync_generation,
+        ..SyncState::default()
+    };
+    set_sync_state(tx, &state)
+}
+
 /// Record reader agreed to load un-proxied media from `origin` (§9.3) at `now`.
 /// Granting again refreshes time.
 ///

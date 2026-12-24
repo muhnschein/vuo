@@ -475,6 +475,7 @@ impl Worker {
                 let mut retention: Option<i64> = None;
                 let mut flush_due: Option<std::time::Instant> = None;
                 let mut wifi_only = false;
+                let mut account_confirmed = false;
                 loop {
                     let due = earliest(next_sync, flush_due).filter(|_| client.is_some());
                     let mut flush_fell_due = false;
@@ -529,6 +530,10 @@ impl Worker {
                     match command {
                         Command::Configure(account) => {
                             last_sync = account.database.with_file_name("last-sync");
+                            account_confirmed = false;
+                            if client.is_some() {
+                                forget_sync_time(&last_sync);
+                            }
                             db = match Database::open(&account.database) {
                                 Ok(db) => {
                                     tracing::info!("the worker has opened the mirror");
@@ -619,6 +624,7 @@ impl Worker {
                             };
                             match runtime.block_on(sync::sync(db, client, options)) {
                                 Ok(report) if report.replay.auth_failed => {
+                                    account_confirmed = true;
                                     guard.changed = true;
                                     signal.post(Notice::SyncFailed {
                                         auth: true,
@@ -627,6 +633,7 @@ impl Worker {
                                     on_event(Event::AuthFailed);
                                 }
                                 Ok(report) => {
+                                    account_confirmed = true;
                                     record_sync_time(&last_sync);
                                     let unread = store::unread_count(db.conn()).unwrap_or(0);
                                     let changed = report.taxonomy_changed
@@ -857,7 +864,8 @@ impl Worker {
                         }
                         Command::FlushOutbox => {
                             flush_due = None;
-                            match runtime.block_on(sync::replay::flush(db, client)) {
+                            let flush = flush_to_own_account(db, client, &mut account_confirmed);
+                            match runtime.block_on(flush) {
                                 Ok(outcome) if outcome.auth_failed => {
                                     signal.post(Notice::SyncFailed {
                                         auth: true,
@@ -1120,6 +1128,37 @@ pub fn read_sync_time(stamp: &std::path::Path) -> Option<i64> {
 pub fn record_sync_time(stamp: &std::path::Path) {
     if let Err(e) = std::fs::write(stamp, format!("{}\n", chrono_now())) {
         tracing::info!(error = %e, path = %stamp.display(), "could not record the sync time");
+    }
+}
+
+/// Send queue, unless server isn't the one mirror was filled from. `confirmed`
+/// remembers a yes, so feed list is asked for once per account handed over.
+///
+/// Another account: nothing sent, queue kept; next sync starts mirror over.
+///
+/// # Errors
+///
+/// - Transport, HTTP or protocol error when feed list can't be fetched.
+/// - [`vuo_core::Error::Db`] when mirror or outbox read/write fails.
+pub async fn flush_to_own_account(
+    db: &mut Database,
+    client: &MinifluxClient,
+    confirmed: &mut bool,
+) -> vuo_core::Result<sync::replay::ReplayOutcome> {
+    if !*confirmed {
+        *confirmed = sync::pull::serves_the_mirrored_account(db, client).await?;
+    }
+    if *confirmed {
+        return sync::replay::flush(db, client).await;
+    }
+    tracing::warn!("queued actions belong to another account; the next sync starts over");
+    Ok(sync::replay::ReplayOutcome::default())
+}
+
+/// Drop the last-sync stamp: account changed, next automatic sync is due soon.
+pub fn forget_sync_time(stamp: &std::path::Path) {
+    if let Err(e) = std::fs::remove_file(stamp) {
+        tracing::debug!(error = %e, path = %stamp.display(), "no sync time to forget");
     }
 }
 

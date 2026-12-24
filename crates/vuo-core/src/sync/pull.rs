@@ -80,6 +80,10 @@ pub struct PullOutcome {
 ///
 /// Per-item conversion failures drop item, not errors.
 ///
+/// Mirror filled from another account ([`is_another_account`]) is emptied first,
+/// incl. sync state and unsent intents: ids mean other articles here. Mirror
+/// without feeds only loses its cursor: nothing held, nothing to resume from.
+///
 /// Returns whether anything reader can see changed. Feed's check time and error
 /// count don't count: move on every server refresh, shown nowhere.
 ///
@@ -106,8 +110,21 @@ pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i6
         .into_iter()
         .filter_map(|f| convert::feed(f).ok())
         .collect();
+    let another_account = is_another_account(&before.1, &feeds);
+    if another_account {
+        tracing::warn!("the mirror holds another account's articles; starting over");
+    }
 
     db.with_tx(|tx| {
+        if another_account {
+            store::clear_account(tx)?;
+        } else if before.1.is_empty() {
+            let state = store::SyncState {
+                cursor_changed_after: None,
+                ..store::sync_state(tx)?
+            };
+            store::set_sync_state(tx, &state)?;
+        }
         for c in &categories {
             store::upsert_category(tx, c, generation)?;
         }
@@ -142,6 +159,54 @@ pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i6
         })?;
     }
     Ok(visible_taxonomy(db)? != before)
+}
+
+/// Whether `mirrored` feeds belong to another account than `listed` ones.
+///
+/// Feed ids never reused on one server: shared id = same feed, unless server is
+/// another. Majority decides, not single match: feeds moved by OPML land on
+/// scattered ids, a few on their old one. Address or title enough, so editing
+/// either in Miniflux doesn't look like a move.
+///
+/// Either side empty: nothing to tell by, `false`.
+#[must_use]
+pub fn is_another_account(mirrored: &[Feed], listed: &[Feed]) -> bool {
+    if mirrored.is_empty() || listed.is_empty() {
+        return false;
+    }
+    let listed: std::collections::HashMap<_, _> = listed.iter().map(|f| (f.id, f)).collect();
+    let shared: Vec<_> = mirrored
+        .iter()
+        .filter_map(|feed| listed.get(&feed.id).map(|listed| (feed, *listed)))
+        .collect();
+    let same = shared
+        .iter()
+        .filter(|(a, b)| (a.feed_url.is_some() && a.feed_url == b.feed_url) || a.title == b.title)
+        .count();
+    shared.is_empty() || same.saturating_mul(2) < shared.len()
+}
+
+/// Whether server `client` talks to is the one mirror was filled from. Asks for
+/// feed list only, writes nothing.
+///
+/// # Errors
+///
+/// - [`Error::Transport`], [`Error::Http`] or [`Error::Protocol`] when request
+///   fails.
+/// - [`Error::Db`] when mirror read fails.
+///
+/// [`Error::Transport`]: crate::error::Error::Transport
+/// [`Error::Http`]: crate::error::Error::Http
+/// [`Error::Protocol`]: crate::error::Error::Protocol
+/// [`Error::Db`]: crate::error::Error::Db
+pub async fn serves_the_mirrored_account(db: &Database, client: &MinifluxClient) -> Result<bool> {
+    let listed: Vec<_> = client
+        .feeds()
+        .await?
+        .into_iter()
+        .filter_map(|f| convert::feed(f).ok())
+        .collect();
+    Ok(!is_another_account(&store::feeds(db.conn())?, &listed))
 }
 
 fn visible_taxonomy(db: &Database) -> Result<(Vec<Category>, Vec<Feed>)> {
@@ -463,6 +528,70 @@ mod tests {
             (30..=300).contains(&CURSOR_SKEW_SECS),
             "a cursor skew of {CURSOR_SKEW_SECS}s is outside the range that trades \
              re-reading against missing a concurrent mutation"
+        );
+    }
+
+    fn account(feeds: &[(i64, &str, &str)]) -> Vec<Feed> {
+        feeds
+            .iter()
+            .map(|(id, name, title)| {
+                convert::feed(crate::api::wire::Feed {
+                    id: *id,
+                    title: (*title).to_owned(),
+                    feed_url: format!("https://{name}.example/feed.xml"),
+                    ..Default::default()
+                })
+                .unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_account_is_told_by_what_its_shared_feed_ids_name() {
+        let mirrored = account(&[(1, "a", "A"), (2, "b", "B"), (3, "c", "C")]);
+        for (what, listed, another) in [
+            (
+                "same",
+                &[(1, "a", "A"), (2, "b", "B"), (3, "c", "C")][..],
+                false,
+            ),
+            (
+                "two unsubscribed, one new",
+                &[(3, "c", "C"), (9, "z", "Z")],
+                false,
+            ),
+            ("addresses edited", &[(1, "x", "A"), (2, "y", "B")], false),
+            ("titles edited", &[(1, "a", "X"), (2, "b", "Y")], false),
+            (
+                "half unrecognisable",
+                &[(1, "a", "A"), (2, "y", "Y")],
+                false,
+            ),
+            ("other ids", &[(11, "a", "A"), (12, "b", "B")], true),
+            ("other feeds", &[(1, "x", "X"), (2, "y", "Y")], true),
+            (
+                "moved by OPML, one id met again",
+                &[(1, "a", "A"), (2, "c", "C"), (3, "b", "B")],
+                true,
+            ),
+            ("nothing listed", &[], false),
+        ] {
+            assert_eq!(
+                is_another_account(&mirrored, &account(listed)),
+                another,
+                "{what}"
+            );
+        }
+        assert!(!is_another_account(&[], &mirrored));
+
+        let mut unreadable = [account(&[(1, "a", "A")]), account(&[(1, "x", "X")])];
+        for feed in unreadable.iter_mut().flatten() {
+            feed.feed_url = None;
+        }
+        let [mirrored, listed] = &unreadable;
+        assert!(
+            is_another_account(mirrored, listed),
+            "two addresses Vuo can't read aren't the same address"
         );
     }
 
