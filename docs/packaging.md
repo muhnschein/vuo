@@ -377,6 +377,11 @@ saved; "Manual only" means never. The first sync of a session is scheduled
 from the last one, recorded in a stamp beside the mirror, so an app opened on
 a fresh mirror draws its list first and does not sync at once.
 
+Coming to the front works out the next sync again from that stamp: the
+worker's own clock stands still while the phone sleeps. An overdue sync starts
+ten seconds later. A failed attempt counts as well, so opening Vuo away from
+the server's network doesn't fail anew each time.
+
 This runs while the app is open or minimised to its cover, and not at all
 when it is closed. Whether SailfishOS keeps a minimised app's worker thread
 running through a long idle is the one thing here that needs a device to

@@ -100,6 +100,7 @@ ApplicationWindow {
     on_ActiveChanged: {
         accountSettings.reload()
         if (app._active) {
+            entries.cameToFront()
             app.pollModels()
         }
         app.announceArrivals()
