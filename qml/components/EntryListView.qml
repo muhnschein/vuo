@@ -403,8 +403,9 @@ SilicaListView {
         var next = {}
         var n = 0
         if (on && listView.entryModel) {
-            for (var row = 0; row < listView.count; row++) {
-                next[listView.entryModel.entryIdAt(row)] = true
+            var ids = listView.entryModel.allIds()
+            for (var i = 0; i < ids.length; i++) {
+                next[ids[i]] = true
                 n++
             }
         }
@@ -487,6 +488,9 @@ SilicaListView {
 
         property bool refreshPending: false
 
+        readonly property bool allSelected: listView.selecting && !!listView.entryModel
+                                            && listView.selectedCount >= listView.entryModel.total
+
         onActiveChanged: {
             if (!pulley.active && pulley.refreshPending) {
                 pulley.refreshPending = false
@@ -497,10 +501,10 @@ SilicaListView {
         MenuItem {
             visible: listView.selecting
             //% "Select all"
-            text: listView.selectedCount < listView.count ? qsTrId("vuo-list-menu-select-all")
-                                                          //% "Deselect all"
-                                                          : qsTrId("vuo-list-menu-deselect-all")
-            onClicked: listView.selectAll(listView.selectedCount < listView.count)
+            text: !pulley.allSelected ? qsTrId("vuo-list-menu-select-all")
+                                      //% "Deselect all"
+                                      : qsTrId("vuo-list-menu-deselect-all")
+            onClicked: listView.selectAll(!pulley.allSelected)
         }
         MenuItem {
             visible: listView.selecting && listView.selectedCount > 0
