@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತೆರೆ</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>ಸರ್ವರ್ API ಕೀಲಿಯನ್ನು ತಿರಸ್ಕರಿಸಿತು.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>ವಿನಂತಿಯು Miniflux ತಲುಪುವ ಮೊದಲೇ ನಿರಾಕರಿಸಲಾಯಿತು. ನಿಮ್ಮ ಸರ್ವರ್‌ನ ಮುಂದಿರುವ ಪ್ರಾಕ್ಸಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.</translation>
+    </message>
 </context>
 </TS>

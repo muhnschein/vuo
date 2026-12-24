@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>Άνοιγμα στο πρόγραμμα περιήγησης</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Ο διακομιστής απέρριψε το κλειδί API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Το αίτημα απορρίφθηκε πριν φτάσει στο Miniflux. Ελέγξτε τον διακομιστή μεσολάβησης μπροστά από τον διακομιστή σας.</translation>
+    </message>
 </context>
 </TS>

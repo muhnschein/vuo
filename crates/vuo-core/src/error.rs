@@ -217,6 +217,23 @@ impl Error {
         )
     }
 
+    /// What UI shows: `code|detail` where `FailureText.qml` has words for
+    /// `code`, else plain text.
+    ///
+    /// 401 or 403 without Miniflux's `error_message` = proxy in front refused
+    /// request; key may be fine.
+    #[must_use]
+    pub fn reason(&self) -> String {
+        match self {
+            Error::Http {
+                status: 401 | 403,
+                message,
+                ..
+            } => if message.is_some() { "key|" } else { "proxy|" }.to_owned(),
+            _ => self.to_string(),
+        }
+    }
+
     pub(crate) fn item(kind: &'static str, id: Option<i64>, reason: impl Into<String>) -> Self {
         Error::Item {
             kind,
@@ -275,6 +292,24 @@ mod tests {
         assert!(auth.is_auth_failure());
         assert!(throttled.is_transient(), "429 is the one retryable 4xx");
         assert!(server.is_transient());
+    }
+
+    #[test]
+    fn the_key_is_blamed_only_when_miniflux_itself_rejected_it() {
+        let refused = |status, message: Option<&str>| Error::Http {
+            status,
+            endpoint: ep(),
+            message: message.map(str::to_owned),
+        };
+        for status in [401, 403] {
+            assert_eq!(
+                refused(status, Some("access unauthorized")).reason(),
+                "key|"
+            );
+            assert_eq!(refused(status, None).reason(), "proxy|");
+        }
+        let broken = refused(500, Some("database is locked"));
+        assert_eq!(broken.reason(), broken.to_string());
     }
 
     #[test]

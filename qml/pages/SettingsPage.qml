@@ -1,6 +1,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Vuo 1.0
+import "../components"
 
 Page {
     id: page
@@ -16,6 +17,8 @@ Page {
             testResult.detail = message
         }
     }
+
+    FailureText { id: failure }
 
     Timer {
         id: noticePoll
@@ -105,6 +108,7 @@ Page {
 
             Label {
                 id: testResult
+                objectName: "testResult"
                 property bool ok: false
                 property string detail: ""
                 visible: false
@@ -117,7 +121,7 @@ Page {
                 //% "Connected as %1"
                 text: ok ? qsTrId("vuo-settings-test-ok").arg(detail)
                          //% "Test failed: %1"
-                         : qsTrId("vuo-settings-test-failed").arg(detail)
+                         : qsTrId("vuo-settings-test-failed").arg(failure.of(detail))
             }
 
             //% "Reading"

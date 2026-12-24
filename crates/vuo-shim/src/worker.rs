@@ -834,7 +834,7 @@ impl Worker {
                                 Err(e) => {
                                     signal.post(Notice::ConnectionTested {
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: false,
@@ -1441,6 +1441,64 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         }
         arm_that_returns_early(&signal);
         assert!(!signal.is_running(), "an early return must still clear");
+    }
+
+    fn server_answering(status: u16, body: &'static str) -> url::Url {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let base = format!("http://{}/", listener.local_addr().expect("address"));
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    line.clear();
+                }
+                write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("reply");
+            }
+        });
+        url::Url::parse(&base).expect("url")
+    }
+
+    fn connection_test_against(server: url::Url) -> Notice {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let (seen, events) = mpsc::channel();
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), move |event| {
+            seen.send(event).ok();
+        });
+        assert!(worker.send(Command::Configure(Box::new(WorkerAccount {
+            database: dir.path().join("vuo.sqlite"),
+            server,
+            token: ApiToken::new("t"),
+            transport: TransportConfig::default(),
+        }))));
+        assert!(worker.send(Command::TestConnection));
+        let event = events
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the test ends");
+        assert!(matches!(event, Event::ConnectionTested { .. }), "{event:?}");
+        signal.take_notice().expect("an answer")
+    }
+
+    #[test]
+    fn the_connection_test_hands_over_the_reason() {
+        for (body, reason) in [
+            (r#"{"error_message":"access unauthorized"}"#, "key|"),
+            ("<html><body>Sign in</body></html>", "proxy|"),
+        ] {
+            let answer = connection_test_against(server_answering(401, body));
+            let expected = Notice::ConnectionTested {
+                ok: false,
+                message: reason.to_owned(),
+            };
+            assert_eq!(answer, expected, "{body}");
+        }
     }
 
     #[test]

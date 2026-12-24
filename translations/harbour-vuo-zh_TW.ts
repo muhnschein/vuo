@@ -669,5 +669,13 @@
         <source>Open in browser</source>
         <translation>在瀏覽器中開啟</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>伺服器拒絕了該 API 金鑰。</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>請求在到達 Miniflux 之前就被拒絕了。請檢查你的伺服器前面的代理伺服器。</translation>
+    </message>
 </context>
 </TS>

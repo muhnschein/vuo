@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>Отвори в браузъра</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Сървърът отхвърли API ключа.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Заявката беше отказана, преди да стигне до Miniflux. Проверете прокси сървъра пред вашия сървър.</translation>
+    </message>
 </context>
 </TS>

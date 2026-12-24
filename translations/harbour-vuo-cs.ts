@@ -687,5 +687,13 @@
         <source>Open in browser</source>
         <translation>Otevřít v prohlížeči</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Server odmítl klíč API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Požadavek byl odmítnut dřív, než se dostal k Minifluxu. Zkontrolujte proxy před svým serverem.</translation>
+    </message>
 </context>
 </TS>

@@ -687,5 +687,13 @@
         <source>Open in browser</source>
         <translation>Deschide în navigator</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Serverul a respins cheia API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Cererea a fost refuzată înainte să ajungă la Miniflux. Verifică proxy-ul din fața serverului tău.</translation>
+    </message>
 </context>
 </TS>

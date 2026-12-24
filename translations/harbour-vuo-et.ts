@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>Ava brauseris</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Server lükkas API-võtme tagasi.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Päring lükati tagasi enne Minifluxini jõudmist. Kontrolli oma serveri ees olevat proksit.</translation>
+    </message>
 </context>
 </TS>
