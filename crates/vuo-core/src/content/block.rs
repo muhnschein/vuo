@@ -79,8 +79,8 @@ impl Span {
     /// Render span sequence as Qt `StyledText`.
     ///
     /// *Only* place Vuo makes markup for rich-text context; why §9.3 holds. All
-    /// foreign text escaped; tag set closed (`b`, `i`, `s`, `sup`, `sub`, `a
-    /// href`); `href` is [`MediaUrl`], `http`/`https` by construction.
+    /// foreign text escaped; tag set closed (`b`, `i`, `s`, `sup`, `sub`, `br`,
+    /// `a href`); `href` is [`MediaUrl`], `http`/`https` by construction.
     ///
     /// UI must set `textFormat: Text.StyledText` explicitly on whatever renders
     /// it, never default (§9.3).
@@ -110,7 +110,12 @@ impl Span {
                 }
             }
 
-            escape_into(&span.text, &mut out);
+            for (i, line) in span.text.split('\n').enumerate() {
+                if i > 0 {
+                    out.push_str("<br>");
+                }
+                escape_into(line, &mut out);
+            }
 
             for tag in open.iter().rev() {
                 out.push_str("</");
