@@ -232,7 +232,7 @@ fn every_reason_from_the_core_has_words(engine: &mut QmlEngine) {
             "The server address must look like https://miniflux.example.com/.",
         ),
         (
-            Error::Certificate("x".to_owned()),
+            Error::CustomCa("x".to_owned()),
             "Your own CA certificate is missing or damaged.",
         ),
         (

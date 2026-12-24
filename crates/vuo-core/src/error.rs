@@ -100,7 +100,7 @@ pub enum Error {
 
     /// User's own CA certificate missing or unusable. Raised before any I/O.
     #[error("{0}")]
-    Certificate(String),
+    CustomCa(String),
 
     /// No HTTP response was obtained.
     #[error("{}", transport_text(*kind, endpoint, detail))]
@@ -271,7 +271,7 @@ impl Error {
             Error::Protocol(_) | Error::Item { .. } => ("answer", None),
             Error::Db(_) | Error::Migration { .. } => ("storage", None),
             Error::Address(_) => ("address", None),
-            Error::Certificate(_) => ("certificate", None),
+            Error::CustomCa(_) => ("certificate", None),
             Error::Config(_) | Error::Content(_) | Error::Cancelled => ("other", None),
         };
         format!("{code}|{}", detail.unwrap_or_else(|| self.to_string()))

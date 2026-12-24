@@ -112,7 +112,7 @@ impl Transport {
     /// # Errors
     ///
     /// - [`Error::Address`] when `origin` not `http`/`https` or has no host.
-    /// - [`Error::Certificate`] when `extra_ca_pem` invalid PEM or holds no
+    /// - [`Error::CustomCa`] when `extra_ca_pem` invalid PEM or holds no
     ///   certificates.
     /// - [`Error::Config`] when either HTTP client can't be built.
     pub fn new(origin: Url, token: ApiToken, config: &TransportConfig) -> Result<Self> {
@@ -138,10 +138,10 @@ impl Transport {
         let mut api_builder = base();
         if let Some(pem) = &config.extra_ca_pem {
             let certs = reqwest::Certificate::from_pem_bundle(pem).map_err(|e| {
-                Error::Certificate(format!("the supplied CA certificate is not valid PEM: {e}"))
+                Error::CustomCa(format!("the supplied CA certificate is not valid PEM: {e}"))
             })?;
             if certs.is_empty() {
-                return Err(Error::Certificate(
+                return Err(Error::CustomCa(
                     "the supplied CA file contains no certificates".to_owned(),
                 ));
             }

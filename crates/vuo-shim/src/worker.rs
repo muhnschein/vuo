@@ -1296,7 +1296,7 @@ pub fn save_account(path: &std::path::Path, account: &Account) -> vuo_core::Resu
 ///
 /// # Errors
 ///
-/// [`vuo_core::Error::Certificate`] if account uses custom CA with `https` server
+/// [`vuo_core::Error::CustomCa`] if account uses custom CA with `https` server
 /// and certificate unreadable.
 pub fn transport_config_for(
     paths: &AppPaths,
@@ -1307,7 +1307,7 @@ pub fn transport_config_for(
         vuo_core::api::server_address(&account.server_url).is_ok_and(|url| url.scheme() == "https");
     if account.use_custom_ca && uses_tls {
         let pem = std::fs::read(&paths.ca_certificate).map_err(|e| {
-            vuo_core::Error::Certificate(format!(
+            vuo_core::Error::CustomCa(format!(
                 "the custom CA certificate at {} could not be read: {e}",
                 paths.ca_certificate.display()
             ))
