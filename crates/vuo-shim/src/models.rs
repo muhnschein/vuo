@@ -623,6 +623,9 @@ pub struct EntryModel {
     /// Page shows fixed translated line, offers Settings; `syncError` empty
     /// then: server phrasing for bad key not actionable.
     pub syncErrorIsAuth: qt_property!(bool; NOTIFY syncStateChanged),
+    /// Moves with every failure and every end of one: page and cover tell a
+    /// second failure in the same words from the first.
+    pub syncErrorSerial: qt_property!(i32; NOTIFY syncStateChanged),
     syncStateChanged: qt_signal!(),
     pollSync: qt_method!(fn(&mut self) -> bool),
     markAllRead: qt_method!(fn(&mut self)),
@@ -759,11 +762,8 @@ impl EntryModel {
         let Some(ctx) = self.context().or_else(crate::context::refresh_current) else {
             return;
         };
-        if !self.syncError.to_string().is_empty() || self.syncErrorIsAuth {
-            self.syncError = QString::from(String::new());
-            self.syncErrorIsAuth = false;
-            self.syncStateChanged();
-        }
+        ctx.signal().clear_failure();
+        self.read_last_sync(ctx.signal());
         ctx.signal().mark_refreshed();
         self.reload_fresh();
         self.announce_local_change(&ctx);
@@ -790,7 +790,7 @@ impl EntryModel {
             self.syncingChanged();
         }
 
-        self.drain_notice(ctx.signal());
+        self.read_last_sync(ctx.signal());
 
         let generation = ctx.signal().generation();
         if generation == self.seen_generation {
@@ -801,20 +801,17 @@ impl EntryModel {
         true
     }
 
-    /// Take sync failure off signal, if waiting.
-    ///
-    /// Anything not owned put back for page that owns it (same discipline as
-    /// `Settings::poll_notice_from`).
-    pub fn drain_notice(&mut self, signal: &crate::context::SyncSignal) {
-        match signal.take_notice() {
-            Some(crate::context::Notice::SyncFailed { auth, message }) => {
-                self.syncErrorIsAuth = auth;
-                self.syncError = QString::from(message);
-                self.syncStateChanged();
-            }
-            Some(other) => signal.post(other),
-            None => {}
-        }
+    fn read_last_sync(&mut self, signal: &crate::context::SyncSignal) {
+        let Some(last) = signal.last_sync_after(self.syncErrorSerial) else {
+            return;
+        };
+        let (auth, message) = last
+            .failure
+            .map_or_else(Default::default, |failure| (failure.auth, failure.message));
+        self.syncErrorIsAuth = auth;
+        self.syncError = QString::from(message);
+        self.syncErrorSerial = last.serial;
+        self.syncStateChanged();
     }
 
     fn unread_total(&self) -> i32 {
@@ -1739,25 +1736,71 @@ mod tests {
         assert!(!model.seen_running, "and it reports it");
     }
 
-    #[test]
-    fn a_notice_for_another_page_is_put_back() {
-        let signal = SyncSignal::default();
-        let mut model = EntryModel::default();
+    fn failed(message: &str) -> Notice {
+        Notice::SyncFailed {
+            auth: false,
+            message: message.to_owned(),
+        }
+    }
 
-        signal.post(Notice::ConnectionTested {
+    #[test]
+    fn every_list_hears_how_the_last_sync_ended() {
+        let (_dir, ctx, mut unread) = attached();
+        let mut all = EntryModel::default();
+        all.attach(std::rc::Rc::clone(&ctx));
+
+        ctx.signal().post(failed("no route"));
+        for model in [&mut unread, &mut all] {
+            model.pollSync();
+            assert_eq!(model.syncError.to_string(), "no route");
+        }
+        let first = unread.syncErrorSerial;
+
+        ctx.signal().post(failed("no route"));
+        unread.pollSync();
+        assert_ne!(
+            unread.syncErrorSerial, first,
+            "the same words again are another failure"
+        );
+
+        ctx.signal().clear_failure();
+        for model in [&mut unread, &mut all] {
+            model.pollSync();
+            assert_eq!(model.syncError.to_string(), "", "a sync that worked");
+        }
+    }
+
+    #[test]
+    fn a_refresh_from_any_list_clears_the_failure_the_page_shows() {
+        let (_dir, ctx, mut unread) = attached();
+        let mut all = EntryModel::default();
+        all.attach(std::rc::Rc::clone(&ctx));
+        ctx.signal().post(Notice::SyncFailed {
+            auth: true,
+            message: String::new(),
+        });
+        unread.pollSync();
+        assert!(unread.syncErrorIsAuth);
+
+        all.requestSync();
+        unread.pollSync();
+        assert!(!unread.syncErrorIsAuth);
+    }
+
+    #[test]
+    fn another_pages_notice_and_a_failed_sync_do_not_push_each_other_out() {
+        let signal = SyncSignal::default();
+        let tested = Notice::ConnectionTested {
             ok: true,
             message: "alice".to_owned(),
-        });
-        model.drain_notice(&signal);
-        assert_eq!(
-            model.syncError.to_string(),
-            "",
-            "the settings screen's answer is not this page's to consume"
-        );
-        assert!(
-            signal.take_notice().is_some(),
-            "and it must still be there for the page that owns it"
-        );
+        };
+        signal.post(tested.clone());
+        signal.post(failed("no route"));
+
+        let mut model = EntryModel::default();
+        model.read_last_sync(&signal);
+        assert_eq!(model.syncError.to_string(), "no route");
+        assert_eq!(signal.take_notice(), Some(tested));
     }
 }
 

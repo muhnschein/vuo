@@ -626,6 +626,7 @@ impl Worker {
                                 }
                                 Ok(report) => {
                                     record_sync_time(&last_sync);
+                                    signal.clear_failure();
                                     let unread = store::unread_count(db.conn()).unwrap_or(0);
                                     let changed = report.pull.upserted > 0
                                         || report.pull.removed > 0

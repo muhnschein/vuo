@@ -158,9 +158,9 @@ Page {
     }
 
     property string _failureToken: page.noticeModel
-                                  ? (page.noticeModel.syncErrorIsAuth
-                                     ? "auth" : page.noticeModel.syncError)
-                                  : ""
+                                  && (page.noticeModel.syncErrorIsAuth
+                                      || page.noticeModel.syncError.length > 0)
+                                  ? "failure " + page.noticeModel.syncErrorSerial : ""
 
     on_FailureTokenChanged: {
         if (page._failureToken.length === 0) {

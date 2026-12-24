@@ -433,7 +433,30 @@ pub struct SyncSignal {
     running: std::sync::atomic::AtomicBool,
     refresh_epoch: std::sync::atomic::AtomicU64,
     notice: std::sync::Mutex<Option<Notice>>,
+    last_sync: std::sync::Mutex<SyncOutcome>,
     fetch_outcome: std::sync::Mutex<Option<FetchOutcome>>,
+}
+
+/// How the last sync ended, as every list and the cover show it.
+///
+/// State, not one-shot like [`Notice`]: read by several lists, true until next
+/// sync ends or user asks for one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SyncOutcome {
+    /// Moves with every change: same failure twice = two failures.
+    pub serial: i32,
+    /// What went wrong; `None` after a sync that worked, or while the user
+    /// waits for the one they asked for.
+    pub failure: Option<SyncFailure>,
+}
+
+/// See [`Notice::SyncFailed`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncFailure {
+    /// Whether the server rejected the API key.
+    pub auth: bool,
+    /// What went wrong; empty when `auth` is set. Foreign: plain text.
+    pub message: String,
 }
 
 /// How a server-side scrape ended, and for which entry.
@@ -497,14 +520,41 @@ impl SyncSignal {
             .fetch_add(1, std::sync::atomic::Ordering::Release);
     }
 
-    /// Leave result for UI. Called from worker thread.
+    /// Leave result for UI. Called from worker thread. A failed sync goes to
+    /// [`last_sync_after`](Self::last_sync_after), the rest to
+    /// [`take_notice`](Self::take_notice).
     ///
     /// Poisoned lock ignored, not unwrapped: §9.5 forbids panic unwinding into
     /// Qt frames; dropped notice costs status line, not data.
     pub fn post(&self, notice: Notice) {
-        if let Ok(mut slot) = self.notice.lock() {
+        if let Notice::SyncFailed { auth, message } = notice {
+            self.set_failure(Some(SyncFailure { auth, message }));
+        } else if let Ok(mut slot) = self.notice.lock() {
             *slot = Some(notice);
         }
+    }
+
+    /// Last sync's failure no longer holds: a sync worked, or user asked for
+    /// another.
+    pub fn clear_failure(&self) {
+        self.set_failure(None);
+    }
+
+    fn set_failure(&self, failure: Option<SyncFailure>) {
+        if let Ok(mut last) = self.last_sync.lock() {
+            if failure.is_some() || last.failure.is_some() {
+                last.serial = last.serial.wrapping_add(1);
+                last.failure = failure;
+            }
+        }
+    }
+
+    /// How the last sync ended, if that changed since `seen` (a
+    /// [`SyncOutcome::serial`]).
+    #[must_use]
+    pub fn last_sync_after(&self, seen: i32) -> Option<SyncOutcome> {
+        let last = self.last_sync.lock().ok()?;
+        (last.serial != seen).then(|| last.clone())
     }
 
     /// Leave a scrape result for the open article. Called from the worker.

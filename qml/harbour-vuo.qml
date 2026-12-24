@@ -151,6 +151,7 @@ ApplicationWindow {
             syncing: entries.syncing
             syncError: entries.syncError
             syncErrorIsAuth: entries.syncErrorIsAuth
+            syncErrorSerial: entries.syncErrorSerial
             onRefresh: {
                 entries.requestSync()
                 app._watchingCoverRefresh = true

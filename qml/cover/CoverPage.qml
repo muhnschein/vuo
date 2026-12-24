@@ -9,6 +9,7 @@ CoverBackground {
     property bool syncing: false
     property string syncError: ""
     property bool syncErrorIsAuth: false
+    property int syncErrorSerial: 0
 
     readonly property string countKey:
         cover.unreadCount > 99 ? "99+" : "" + Math.max(0, cover.unreadCount)
@@ -17,7 +18,8 @@ CoverBackground {
 
     property bool _showFailure: false
 
-    property string _errorToken: cover.syncErrorIsAuth ? "auth" : cover.syncError
+    property string _errorToken: cover.syncErrorIsAuth || cover.syncError.length > 0
+                                 ? "failure " + cover.syncErrorSerial : ""
 
     readonly property bool hasStatus: cover.syncing || cover._showFailure
 

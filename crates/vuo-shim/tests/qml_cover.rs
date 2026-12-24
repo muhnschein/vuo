@@ -58,6 +58,7 @@ const PROBE_QML: &str = r"
         function failure(text, auth) {
             loader.item.syncErrorIsAuth = auth
             loader.item.syncError = text
+            loader.item.syncErrorSerial++
             return 'ok'
         }
         function narrow(width) { loader.item.width = width; return 'ok' }
