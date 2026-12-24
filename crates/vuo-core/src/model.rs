@@ -306,13 +306,12 @@ impl ServerVersion {
     ///
     /// Verified by live contract tests and handler source either side: 2.2.13,
     /// 2.3.1 reject starred-only body with 400 ("invalid entry status"); 2.3.2,
-    /// 2.3.3 accept. Below floor absolute-set design can't be honoured: Vuo
-    /// refuses entry-state writes ENTIRELY (status too, though accepted) and
-    /// keeps every intent queued. Partial support would let star write's 400
-    /// match `would_discard` and drop intent as malformed. See
+    /// 2.3.3 accept. Below floor Vuo never sends star, keeps intent queued:
+    /// server's 400 would match `would_discard` and drop it as malformed.
+    /// `status` has no floor: absolute set in every version. See
     /// `api::client::update_entries`.
     #[must_use]
-    pub fn supports_entry_state_writes(&self) -> bool {
+    pub fn supports_starred_writes(&self) -> bool {
         self.at_least(2, 3, 2)
     }
 }
@@ -359,15 +358,15 @@ mod tests {
     #[test]
     fn a_development_build_counts_as_its_series_newest_release() {
         let nightly = ServerVersion::parse("2.3.x-dev").unwrap();
-        assert!(nightly.supports_entry_state_writes());
+        assert!(nightly.supports_starred_writes());
         assert!(nightly.has_entry_ids_endpoint());
 
         let last_series = ServerVersion::parse("2.2.x-dev").unwrap();
-        assert!(!last_series.supports_entry_state_writes());
+        assert!(!last_series.supports_starred_writes());
         assert!(!last_series.enforces_entry_limit_cap());
 
         let other_word = ServerVersion::parse("2.3.beta").unwrap();
-        assert!(!other_word.supports_entry_state_writes());
+        assert!(!other_word.supports_starred_writes());
     }
 
     #[test]
@@ -386,12 +385,12 @@ mod tests {
         assert!(new.enforces_entry_limit_cap());
         assert!(!old.enforces_entry_limit_cap());
 
-        assert!(new.supports_entry_state_writes());
+        assert!(new.supports_starred_writes());
         assert!(
-            !older.supports_entry_state_writes(),
+            !older.supports_starred_writes(),
             "absolute starred lands in 2.3.2, same boundary as the id listing"
         );
-        assert!(!old.supports_entry_state_writes());
+        assert!(!old.supports_starred_writes());
     }
 
     #[test]
@@ -400,6 +399,6 @@ mod tests {
         assert_eq!((v.major, v.minor, v.patch), (2, 0, 0));
         assert!(!v.has_entry_ids_endpoint());
         assert!(!v.enforces_entry_limit_cap());
-        assert!(!v.supports_entry_state_writes());
+        assert!(!v.supports_starred_writes());
     }
 }

@@ -669,5 +669,13 @@
         <source>Open in browser</source>
         <translation>Браузерда ачу</translation>
     </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo сайланма мәкаләләрне Miniflux 2.3.2 яки яңарак версиягә генә җибәрә ала. Бу серверда Miniflux %1 эшли.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo сайланма мәкаләләрне Miniflux 2.3.2 яки яңарак версиягә генә җибәрә ала. Бу серверда Miniflux %1 эшли.</translation>
+    </message>
 </context>
 </TS>

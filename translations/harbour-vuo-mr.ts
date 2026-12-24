@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>ब्राउझरमध्ये उघडा</translation>
     </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo फक्त Miniflux 2.3.2 किंवा त्यानंतरच्या आवृत्तीकडे आवडते लेख पाठवू शकते. या सर्व्हरवर Miniflux %1 चालू आहे.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo फक्त Miniflux 2.3.2 किंवा त्यानंतरच्या आवृत्तीकडे आवडते लेख पाठवू शकते. या सर्व्हरवर Miniflux %1 चालू आहे.</translation>
+    </message>
 </context>
 </TS>

@@ -687,5 +687,13 @@
         <source>Open in browser</source>
         <translation>Otevřít v prohlížeči</translation>
     </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo může odesílat oblíbené jen do Miniflux 2.3.2 nebo novějšího. Na tomto serveru běží Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo může odesílat oblíbené jen do Miniflux 2.3.2 nebo novějšího. Na tomto serveru běží Miniflux %1.</translation>
+    </message>
 </context>
 </TS>

@@ -303,6 +303,8 @@ pub enum Event {
         ok: bool,
         /// The username on success, the error text otherwise.
         message: String,
+        /// Server's version when too old to take favourites.
+        old_version: Option<String>,
     },
 }
 
@@ -822,23 +824,32 @@ impl Worker {
                             tracing::info!("asking the server who we are");
                             match runtime.block_on(client.me()) {
                                 Ok(user) => {
+                                    let old_version = runtime
+                                        .block_on(client.version())
+                                        .ok()
+                                        .filter(|version| !version.supports_starred_writes())
+                                        .map(|version| version.raw);
                                     signal.post(Notice::ConnectionTested {
                                         ok: true,
                                         message: user.username.clone(),
+                                        old_version: old_version.clone(),
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: true,
                                         message: user.username,
+                                        old_version,
                                     });
                                 }
                                 Err(e) => {
                                     signal.post(Notice::ConnectionTested {
                                         ok: false,
                                         message: e.to_string(),
+                                        old_version: None,
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: false,
                                         message: e.to_string(),
+                                        old_version: None,
                                     });
                                 }
                             }

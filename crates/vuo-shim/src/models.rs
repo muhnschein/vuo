@@ -1747,6 +1747,7 @@ mod tests {
         signal.post(Notice::ConnectionTested {
             ok: true,
             message: "alice".to_owned(),
+            old_version: None,
         });
         model.drain_notice(&signal);
         assert_eq!(

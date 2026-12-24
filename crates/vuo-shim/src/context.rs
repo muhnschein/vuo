@@ -457,6 +457,8 @@ pub enum Notice {
         ok: bool,
         /// The username, or the error text.
         message: String,
+        /// Server's version when too old to take favourites.
+        old_version: Option<String>,
     },
     /// Subscribe or unsubscribe finished. `message` = server's error text on
     /// failure: foreign, plain text.

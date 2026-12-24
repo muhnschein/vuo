@@ -358,7 +358,7 @@ pub struct ApiError {
 /// Both fields absolute sets, not deltas: outbox replay safe. Independent;
 /// neither = 400 ("either the status or the starred field must be specified",
 /// 2.3.2+), empty `entry_ids` too. `starred` exists only from 2.3.2; older
-/// servers 400 on starred-only body, so client refuses writes below that floor.
+/// servers 400 on starred-only body, so client refuses stars below that floor.
 ///
 /// Never `/star` or `/bookmark`: handler does `SET starred = NOT starred`,
 /// replay flips back.

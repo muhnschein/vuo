@@ -19,6 +19,7 @@ Dialog {
             testResult.visible = true
             testResult.ok = ok
             testResult.detail = message
+            testResult.oldVersion = oldVersion
         }
     }
 
@@ -118,6 +119,7 @@ Dialog {
                 id: testResult
                 property bool ok: false
                 property string detail: ""
+                property string oldVersion: ""
                 visible: false
                 x: Theme.horizontalPageMargin
                 width: parent.width - Theme.horizontalPageMargin * 2
@@ -129,6 +131,18 @@ Dialog {
                 text: ok ? qsTrId("vuo-setup-test-ok").arg(detail)
                          //% "Test failed: %1"
                          : qsTrId("vuo-setup-test-failed").arg(detail)
+            }
+
+            Label {
+                visible: testResult.visible && testResult.ok && testResult.oldVersion.length > 0
+                x: Theme.horizontalPageMargin
+                width: parent.width - Theme.horizontalPageMargin * 2
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.errorColor
+                //% "Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1."
+                text: qsTrId("vuo-setup-test-old-server").arg(testResult.oldVersion)
             }
         }
 
