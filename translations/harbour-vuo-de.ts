@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>Im Browser öffnen</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Der Server hat den API-Schlüssel abgelehnt.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Die Anfrage wurde abgelehnt, bevor sie Miniflux erreicht hat. Prüfen Sie den Proxy vor Ihrem Server.</translation>
+    </message>
 </context>
 </TS>

@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>Avaa selaimessa</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Palvelin hylkäsi API-avaimen.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Pyyntö hylättiin ennen kuin se saavutti Minifluxin. Tarkista palvelimesi edessä oleva välityspalvelin.</translation>
+    </message>
 </context>
 </TS>

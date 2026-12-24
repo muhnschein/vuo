@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>ਬਰਾਊਜ਼ਰ ਵਿੱਚ ਖੋਲ੍ਹੋ</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>ਸਰਵਰ ਨੇ API ਕੁੰਜੀ ਰੱਦ ਕਰ ਦਿੱਤੀ।</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>ਬੇਨਤੀ Miniflux ਤੱਕ ਪਹੁੰਚਣ ਤੋਂ ਪਹਿਲਾਂ ਹੀ ਰੱਦ ਕਰ ਦਿੱਤੀ ਗਈ। ਆਪਣੇ ਸਰਵਰ ਦੇ ਅੱਗੇ ਲੱਗੀ ਪਰਾਕਸੀ ਦੀ ਜਾਂਚ ਕਰੋ।</translation>
+    </message>
 </context>
 </TS>

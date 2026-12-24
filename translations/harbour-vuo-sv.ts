@@ -678,5 +678,13 @@
         <source>Open in browser</source>
         <translation>Öppna i webbläsaren</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Servern avvisade API-nyckeln.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Begäran avvisades innan den nådde Miniflux. Kontrollera proxyn framför din server.</translation>
+    </message>
 </context>
 </TS>
