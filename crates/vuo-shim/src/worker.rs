@@ -195,7 +195,10 @@ pub enum Command {
         entry_id: i64,
     },
     /// Verify the configured credentials, for the settings screen.
-    TestConnection,
+    TestConnection {
+        /// Which test; comes back in [`Notice::ConnectionTested`].
+        test: u64,
+    },
     /// Serve this account from now on, replacing previous.
     ///
     /// Boxed: much largest `Command` payload; else every variant padded to its
@@ -245,7 +248,7 @@ impl Command {
             Command::Unsubscribe { .. } => "Unsubscribe",
             Command::UpdateFeed { .. } => "UpdateFeed",
             Command::FetchOriginal { .. } => "FetchOriginal",
-            Command::TestConnection => "TestConnection",
+            Command::TestConnection { .. } => "TestConnection",
             Command::Configure(_) => "Configure",
             Command::SetSyncInterval { .. } => "SetSyncInterval",
             Command::SetRetention { .. } => "SetRetention",
@@ -802,11 +805,12 @@ impl Worker {
                                 }
                             }
                         }
-                        Command::TestConnection => {
+                        Command::TestConnection { test } => {
                             tracing::info!("asking the server who we are");
                             match runtime.block_on(client.me()) {
                                 Ok(user) => {
                                     signal.post(Notice::ConnectionTested {
+                                        test,
                                         ok: true,
                                         message: user.username.clone(),
                                     });
@@ -817,6 +821,7 @@ impl Worker {
                                 }
                                 Err(e) => {
                                     signal.post(Notice::ConnectionTested {
+                                        test,
                                         ok: false,
                                         message: e.to_string(),
                                     });
@@ -912,8 +917,12 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
             });
             signal.set_running(false);
         }
-        Command::TestConnection => {
-            signal.post(Notice::ConnectionTested { ok: false, message });
+        Command::TestConnection { test } => {
+            signal.post(Notice::ConnectionTested {
+                test: *test,
+                ok: false,
+                message,
+            });
         }
         Command::Subscribe { .. } | Command::Unsubscribe { .. } => {
             signal.post(Notice::SubscriptionChanged { ok: false, message });
@@ -1332,7 +1341,7 @@ mod tests {
                 "{probe:?} survived the redaction: {printed}"
             );
         }
-        assert_eq!(Command::TestConnection.name(), "TestConnection");
+        assert_eq!(Command::TestConnection { test: 1 }.name(), "TestConnection");
     }
 
     #[test]
@@ -1538,9 +1547,9 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
 
     #[test]
     fn a_connection_test_for_an_account_the_worker_cannot_use_says_why() {
-        let answer = RefusedWorker::new().answer_to(Command::TestConnection);
+        let answer = RefusedWorker::new().answer_to(Command::TestConnection { test: 3 });
         assert!(
-            matches!(&answer, Some(Notice::ConnectionTested { ok: false, message })
+            matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message })
                 if message.contains("certificate")),
             "{answer:?}"
         );
