@@ -64,6 +64,15 @@ fn article_text_reaches_the_screen_as_written() {
     );
     let address = styled("<p>Street 1<br>\n00100 Helsinki<br><br>Finland</p>");
     assert_eq!(call!("lines", address), "4", "every <br> starts a new line");
+    assert_eq!(
+        call!(
+            "widthOff",
+            styled("<p>10<sup>6</sup> H<sub>2</sub>O <s>old</s></p>"),
+            "10\u{2076} H\u{2082}O o\u{336}l\u{336}d\u{336}"
+        ),
+        "0",
+        "raised, lowered and struck-out text is drawn as such"
+    );
     let query = r#"<p><a href="https://shop.example/s?cat=7&amp;page=2">Page two</a></p>"#;
     assert_eq!(
         call!("link", styled(query)),

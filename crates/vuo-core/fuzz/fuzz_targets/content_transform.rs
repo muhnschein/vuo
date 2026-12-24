@@ -63,9 +63,7 @@ fuzz_target!(|data: &[u8]| {
 });
 
 fn assert_no_foreign_tags(styled: &str) {
-    const ALLOWED: &[&str] = &[
-        "b", "/b", "i", "/i", "s", "/s", "sup", "/sup", "sub", "/sub", "br", "/a",
-    ];
+    const ALLOWED: &[&str] = &["b", "/b", "i", "/i", "br", "/a"];
 
     let bytes = styled.as_bytes();
     let mut i = 0usize;
