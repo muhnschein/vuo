@@ -67,6 +67,41 @@ pub const FLUSH_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs(4
 /// there freezes UI up to transport's whole 120-second budget.
 pub const FLUSH_AFTER_START: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Longest wait before automatic work the network refused is looked at again.
+///
+/// Equals shortest sync interval: four wakeups an hour at most, only while
+/// something waits.
+pub const REFUSED_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Wait before looking again after `refusals` refusals in a row.
+///
+/// One minute first: phone just woken has Wi-Fi back soon. Doubles up to
+/// [`REFUSED_RETRY_MAX`]: a day out of reach costs few wakeups.
+#[must_use]
+pub fn refused_retry_after(refusals: u32) -> std::time::Duration {
+    std::time::Duration::from_secs(60 << refusals.min(4)).min(REFUSED_RETRY_MAX)
+}
+
+/// Deadlines `(next_sync, flush_due)` after the network refused `work`.
+///
+/// Refused work stays due, looked at again after `retry`. Work not due yet
+/// keeps its deadline; nothing gets one it didn't have.
+#[must_use]
+pub fn after_refusal(
+    work: Option<DueWork>,
+    next_sync: Option<std::time::Instant>,
+    flush_due: Option<std::time::Instant>,
+    now: std::time::Instant,
+    retry: std::time::Duration,
+) -> (Option<std::time::Instant>, Option<std::time::Instant>) {
+    let again = now.checked_add(retry);
+    let next_sync = match work {
+        Some(DueWork::Sync) => again,
+        _ => next_sync,
+    };
+    (next_sync, flush_due.and(again))
+}
+
 /// What worker does when wait ends with no command arrived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DueWork {
@@ -91,13 +126,14 @@ pub fn earliest(
 /// Flush deadline after the UI asks for a flush at `now`.
 ///
 /// Window = MAXIMUM AGE, not idle timeout: first request sets deadline, later
-/// ones leave it. Re-arming per request = steady tapper never flushed.
+/// ones leave it. Re-arming per request = steady tapper never flushed. Deadline
+/// further off than window (flush was refused) comes forward.
 #[must_use]
 pub fn arm_flush(
     flush_due: Option<std::time::Instant>,
     now: std::time::Instant,
 ) -> Option<std::time::Instant> {
-    flush_due.or_else(|| now.checked_add(FLUSH_DEBOUNCE))
+    earliest(flush_due, now.checked_add(FLUSH_DEBOUNCE))
 }
 
 /// Next interval sync after `now`, or `None` for "Manual only".
@@ -229,7 +265,8 @@ pub enum Command {
     /// The app came to the front.
     ///
     /// Deadlines are `Instant`s, which stand still while phone sleeps: worker
-    /// works out next sync again from wall clock.
+    /// works out next sync again from wall clock. Work the network refused is
+    /// looked at again soon.
     CameToFront,
     /// Stop the worker thread. Sent by `Worker`'s `Drop`.
     Shutdown,
@@ -268,6 +305,17 @@ pub enum Event {
     CameToFront {
         /// Wait before next automatic sync; `None` = "Manual only".
         next_sync_in: Option<std::time::Duration>,
+        /// Wait before marks are sent; `None` when none are waiting.
+        flush_in: Option<std::time::Duration>,
+    },
+    /// Automatic work fell due, network didn't allow it; it stays due.
+    AutomaticWorkRefused {
+        /// The work that fell due.
+        work: Option<DueWork>,
+        /// Whether marks are waiting to be sent.
+        marks_waiting: bool,
+        /// Wait before worker looks again.
+        retry_in: std::time::Duration,
     },
     /// A sync pass has begun.
     SyncStarted,
@@ -455,6 +503,15 @@ impl Worker {
         signal: std::sync::Arc<crate::context::SyncSignal>,
         on_event: impl Fn(Event) + Send + 'static,
     ) -> Self {
+        Self::spawn_on(signal, on_event, vuo_core::net::probe)
+    }
+
+    /// [`Worker::spawn`] on a network the caller answers for. Tests only.
+    pub fn spawn_on(
+        signal: std::sync::Arc<crate::context::SyncSignal>,
+        on_event: impl Fn(Event) + Send + 'static,
+        network: impl Fn() -> vuo_core::net::Network + Send + 'static,
+    ) -> Self {
         let (tx, rx) = mpsc::channel::<Command>();
 
         let handle = thread::Builder::new()
@@ -485,6 +542,7 @@ impl Worker {
                 let mut retention: Option<i64> = None;
                 let mut flush_due: Option<std::time::Instant> = None;
                 let mut wifi_only = false;
+                let mut refusals: u32 = 0;
                 loop {
                     let due = earliest(next_sync, flush_due).filter(|_| client.is_some());
                     let mut flush_fell_due = false;
@@ -496,18 +554,19 @@ impl Worker {
                                 Err(mpsc::RecvTimeoutError::Timeout) => {
                                     let now = std::time::Instant::now();
                                     let work = due_work(next_sync, flush_due, now);
-                                    if !vuo_core::net::probe().allows(wifi_only) {
-                                        tracing::info!(
-                                            work = ?work,
-                                            "the network does not allow automatic work; \
-                                             leaving it for the next one"
-                                        );
-                                        flush_due = None;
-                                        if matches!(work, Some(DueWork::Sync)) {
-                                            next_sync = next_interval_after(interval, now);
-                                        }
+                                    if !network().allows(wifi_only) {
+                                        let retry = refused_retry_after(refusals);
+                                        refusals = refusals.saturating_add(1);
+                                        (next_sync, flush_due) =
+                                            after_refusal(work, next_sync, flush_due, now, retry);
+                                        on_event(Event::AutomaticWorkRefused {
+                                            work,
+                                            marks_waiting: flush_due.is_some(),
+                                            retry_in: retry,
+                                        });
                                         continue;
                                     }
+                                    refusals = 0;
                                     if let Some(DueWork::Flush) = work {
                                         flush_due = None;
                                         flush_fell_due = true;
@@ -599,10 +658,14 @@ impl Worker {
                             let due = next_sync_delay(interval, last, chrono_now())
                                 .and_then(|delay| std::time::Instant::now().checked_add(delay));
                             next_sync = earliest(next_sync, due);
+                            let now = std::time::Instant::now();
+                            if refusals > 0 {
+                                refusals = 0;
+                                flush_due = flush_due.and(now.checked_add(FLUSH_AFTER_START));
+                            }
                             on_event(Event::CameToFront {
-                                next_sync_in: next_sync.map(|at| {
-                                    at.saturating_duration_since(std::time::Instant::now())
-                                }),
+                                next_sync_in: next_sync.map(|at| at.saturating_duration_since(now)),
+                                flush_in: flush_due.map(|at| at.saturating_duration_since(now)),
                             });
                             continue;
                         }
@@ -1695,15 +1758,20 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             .map_or(SOURCE, |(before, _)| before);
 
         assert_eq!(
-            production.matches("net::probe()").count(),
+            production.matches("net::probe").count(),
             1,
             "the network is read in exactly one place. A second reading is \
              either a command path that should not be gated at all, or two \
              answers for one decision."
         );
 
+        assert_eq!(
+            production.matches("network()").count(),
+            1,
+            "and that reading is used in one place"
+        );
         let probe_at = production
-            .find("net::probe()")
+            .find("network()")
             .unwrap_or_else(|| panic!("the network is not read at all"));
         let handles_commands_at = production
             .find("match command {")
@@ -1718,7 +1786,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
     }
 
     #[test]
-    fn a_refused_sync_goes_back_on_the_interval() {
+    fn a_sync_that_ran_is_followed_by_one_an_interval_later() {
         let now = std::time::Instant::now();
 
         let next = next_interval_after(Some(60), now).expect("an hourly account reschedules");
@@ -1732,6 +1800,54 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert!(
             next_interval_after(Some(0), now).is_some_and(|at| at > now),
             "a stored zero must not resolve to a deadline that is already past"
+        );
+    }
+
+    #[test]
+    fn refused_work_stays_due_and_is_looked_at_again() {
+        let now = std::time::Instant::now();
+        let retry = std::time::Duration::from_secs(60);
+        let again = Some(now + retry);
+        let later = Some(now + FLUSH_AFTER_START);
+
+        assert_eq!(
+            after_refusal(Some(DueWork::Sync), Some(now), Some(now), now, retry),
+            (again, again),
+            "a sync and the marks waiting with it"
+        );
+        assert_eq!(
+            after_refusal(Some(DueWork::Flush), None, Some(now), now, retry),
+            (None, again),
+            "marks stay due with Manual only as well, and bring no sync with them"
+        );
+        assert_eq!(
+            after_refusal(Some(DueWork::Flush), later, Some(now), now, retry),
+            (later, again),
+            "a sync that was not refused keeps its time"
+        );
+        assert_eq!(
+            after_refusal(Some(DueWork::Sync), Some(now), None, now, retry),
+            (again, None),
+            "no marks, no flush"
+        );
+    }
+
+    #[test]
+    fn looks_at_a_missing_network_get_rarer_up_to_a_quarter_of_an_hour() {
+        let minutes: Vec<u64> = [0, 1, 2, 3, 4, 5, u32::MAX]
+            .into_iter()
+            .map(|refusals| refused_retry_after(refusals).as_secs() / 60)
+            .collect();
+        assert_eq!(minutes, [1, 2, 4, 8, 15, 15, 15]);
+    }
+
+    #[test]
+    fn a_new_mark_brings_a_refused_flush_forward() {
+        let now = std::time::Instant::now();
+        assert_eq!(
+            arm_flush(Some(now + REFUSED_RETRY_MAX), now),
+            Some(now + FLUSH_DEBOUNCE),
+            "the network may be back by now"
         );
     }
 }

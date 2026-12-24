@@ -7,9 +7,10 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use vuo_core::api::TransportConfig;
+use vuo_core::net::Network;
 use vuo_core::redact::ApiToken;
 use vuo_shim::context::SyncSignal;
-use vuo_shim::worker::{Command, Event, Worker, WorkerAccount};
+use vuo_shim::worker::{Command, DueWork, Event, Worker, WorkerAccount};
 
 const HANG_GUARD: Duration = Duration::from_secs(20);
 const SOON: Duration = Duration::from_secs(10);
@@ -27,9 +28,10 @@ fn hourly_account_just_synced() -> Rig {
     let stamp = dir.path().join("last-sync");
     std::fs::write(&stamp, seconds_now().to_string()).unwrap();
     let (tx, events) = mpsc::channel();
-    let worker = Worker::spawn(Arc::new(SyncSignal::default()), move |event| {
+    let log = move |event| {
         tx.send(event).ok();
-    });
+    };
+    let worker = Worker::spawn_on(Arc::new(SyncSignal::default()), log, || Network::Offline);
     assert!(worker.send(Command::SetSyncInterval { minutes: Some(60) }));
     let rig = Rig {
         worker,
@@ -66,7 +68,7 @@ impl Rig {
     fn next_sync_after_coming_to_the_front(&self) -> Option<Duration> {
         assert!(self.worker.send(Command::CameToFront));
         match self.events.recv_timeout(HANG_GUARD) {
-            Ok(Event::CameToFront { next_sync_in }) => next_sync_in,
+            Ok(Event::CameToFront { next_sync_in, .. }) => next_sync_in,
             other => panic!("no schedule: {other:?}"),
         }
     }
@@ -120,4 +122,40 @@ fn manual_only_stays_manual_when_the_app_comes_to_the_front() {
     assert!(rig.worker.send(Command::SetSyncInterval { minutes: None }));
 
     assert_eq!(rig.next_sync_after_coming_to_the_front(), None);
+}
+
+#[test]
+fn work_that_falls_due_offline_stays_due_and_is_looked_at_again_on_opening() {
+    let rig = hourly_account_just_synced();
+    rig.last_synced_yesterday();
+    assert!(rig.worker.send(Command::FlushOutbox));
+    assert!(rig
+        .worker
+        .send(Command::SetSyncInterval { minutes: Some(60) }));
+
+    let refused = rig.events.recv_timeout(SOON + HANG_GUARD).unwrap();
+    let Event::AutomaticWorkRefused {
+        work,
+        marks_waiting,
+        retry_in,
+    } = refused
+    else {
+        panic!("offline, yet {refused:?}");
+    };
+    assert_eq!(work, Some(DueWork::Sync));
+    assert!(marks_waiting, "the marks are still to be sent");
+    assert!(retry_in <= SOON * 6, "looks again only in {retry_in:?}");
+
+    rig.last_synced_now();
+    assert!(rig.worker.send(Command::CameToFront));
+    let opened = rig.events.recv_timeout(HANG_GUARD).unwrap();
+    let Event::CameToFront {
+        next_sync_in: Some(sync),
+        flush_in: Some(flush),
+    } = opened
+    else {
+        panic!("nothing is due any more: {opened:?}");
+    };
+    assert!(sync <= retry_in, "the refused sync is {sync:?} away");
+    assert!(flush <= SOON, "the marks are {flush:?} away");
 }
