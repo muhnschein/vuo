@@ -15,7 +15,8 @@ use rusqlite::{OptionalExtension as _, Transaction};
 use crate::db::outbox::{self, DesiredValue, OutboxField};
 use crate::error::Result;
 use crate::model::{
-    Category, CategoryId, Entry, EntryId, EntryStatus, Feed, FeedId, Icon, IconId, ImageFormat,
+    Category, CategoryId, Enclosure, Entry, EntryId, EntryStatus, Feed, FeedId, Icon, IconId,
+    ImageFormat,
 };
 use crate::search::MatchKind;
 
@@ -912,12 +913,11 @@ fn row_to_entry(r: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
 
 /// One entry by id, body included; `None` if mirror lacks it.
 ///
-/// `enclosures` always empty (not read). Stored URLs failing URL policy →
-/// `None`; unreadable tags → none.
+/// Stored URLs failing URL policy → `None`; unreadable tags → none.
 ///
 /// # Errors
 ///
-/// [`Error::Db`](crate::error::Error::Db) if query fails.
+/// [`Error::Db`](crate::error::Error::Db) if a query fails.
 pub fn entry(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<Entry>> {
     let row = conn
         .query_row(
@@ -928,7 +928,29 @@ pub fn entry(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<Entry>> 
             row_to_entry,
         )
         .optional()?;
-    Ok(row)
+    let Some(mut entry) = row else {
+        return Ok(None);
+    };
+    entry.enclosures = enclosures(conn, id)?;
+    Ok(Some(entry))
+}
+
+fn enclosures(conn: &rusqlite::Connection, entry_id: EntryId) -> Result<Vec<Enclosure>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, url, mime_type, size FROM enclosures WHERE entry_id = ?1 ORDER BY id",
+    )?;
+    let rows = stmt.query_map([entry_id.get()], |r| {
+        Ok(Enclosure {
+            id: r.get(0)?,
+            entry_id,
+            url: r
+                .get::<_, Option<String>>(1)?
+                .and_then(|s| crate::content::MediaUrl::parse(&s)),
+            mime_type: r.get(2)?,
+            size: r.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Unread tab count: cover number and new-articles notification total. Hidden
@@ -1281,7 +1303,7 @@ mod tests {
     use super::*;
     use crate::db::outbox;
     use crate::db::Database;
-    use crate::model::{Category, Enclosure, EntryStatus};
+    use crate::model::{Category, EntryStatus};
     use std::sync::atomic::AtomicBool;
 
     fn ts(secs: i64) -> Option<time::UtcDateTime> {
@@ -2161,6 +2183,31 @@ mod tests {
             "the previous set must be replaced, not added to"
         );
     }
+
+    #[test]
+    fn an_opened_article_brings_its_own_enclosures() {
+        let mut db = populated();
+        let attached = |entry: i64, id: i64| Enclosure {
+            id,
+            entry_id: EntryId(entry),
+            url: crate::content::MediaUrl::parse(&format!("https://s.example/{id}.mp3")),
+            mime_type: "audio/mpeg".to_owned(),
+            size: 3_000_000_000,
+        };
+        let mut with_two = entry_at(1, 10, EntryStatus::Unread, false, 100);
+        with_two.enclosures = vec![attached(1, 8), attached(1, 9)];
+        let mut other = entry_at(2, 10, EntryStatus::Unread, false, 100);
+        other.enclosures = vec![attached(2, 7)];
+        db.with_tx(|tx| {
+            upsert_entry(tx, &with_two, 2, Arrival::Quiet)?;
+            upsert_entry(tx, &other, 2, Arrival::Quiet)
+        })
+        .expect("stored");
+
+        let opened = entry(db.conn(), EntryId(1)).expect("read").expect("entry");
+        assert_eq!(opened.enclosures, with_two.enclosures);
+    }
+
     #[test]
     fn arrivals_are_the_unread_ones_newest_first_with_a_few_titles() {
         let mut db = Database::open_in_memory().expect("mirror");

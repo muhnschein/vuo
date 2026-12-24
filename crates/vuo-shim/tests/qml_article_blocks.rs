@@ -30,7 +30,7 @@ const PROBE_QML: &str = r#"
                          indent: 0, marker: kind === "list_item" ? "•" : "",
                          needsConsent: false, imageHost: "", imageSource: "",
                          imageRatio: 0.5, imageLink: "",
-                         medium: "", linkTarget: "", linkSite: "",
+                         medium: "", linkTarget: "", linkSite: "", linkSize: 0,
                          imageAlt: kind === "image" ? "alt words" : "" }
             }
         }
@@ -51,12 +51,13 @@ const PROBE_QML: &str = r#"
             var continued = fake.row("list_item", "more words")
             continued.marker = ""
             fake.append(continued)
-            var media = ["video", "audio"]
+            var media = ["video", "audio", "file"]
             for (var m = 0; m < media.length; m++) {
                 var clip = fake.row("media", "")
                 clip.medium = media[m]
                 clip.linkTarget = "https://clips.example/1"
                 clip.linkSite = "clips.example"
+                clip.linkSize = media[m] === "file" ? 3000000000 : 0
                 fake.append(clip)
             }
             // Article's own delegate, its scope (page, article) intact.
@@ -181,7 +182,7 @@ fn every_block_builds_its_own_kind_only() {
     );
     assert_eq!(call!("load", QString::from(url)), "ok");
 
-    let expected: [(i32, &str, &str); 9] = [
+    let expected: [(i32, &str, &str); 10] = [
         (0, "heading words", "0"),
         (1, "paragraph words", "0"),
         (2, "\u{2022}+list_item words", "0"),
@@ -191,6 +192,7 @@ fn every_block_builds_its_own_kind_only() {
         (6, "", "0"),
         (8, "Video on clips.example", "1"),
         (9, "Audio on clips.example", "1"),
+        (10, "File on clips.example+3000000000 bytes", "1"),
     ];
     for (row, texts, images) in expected {
         let got = call!("block", row);
@@ -219,6 +221,7 @@ fn every_block_builds_its_own_kind_only() {
     );
     assert_eq!(call!("icon", 8), "image://theme/icon-m-file-video");
     assert_eq!(call!("icon", 9), "image://theme/icon-m-file-audio");
+    assert_eq!(call!("icon", 10), "image://theme/icon-m-attach");
     assert_eq!(call!("textFormat", 3), "plain", "code is shown verbatim");
     assert_eq!(call!("textFormat", 4), "styled", "a table shows its links");
 }

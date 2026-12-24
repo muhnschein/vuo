@@ -25,7 +25,7 @@ use vuo_core::content::{
     BlockKind, MediaFetch, MediaPolicy, Medium, RenderBlock, Span, TransformContext, UnproxiedMedia,
 };
 use vuo_core::db::store;
-use vuo_core::model::{EntryId, EntryStatus};
+use vuo_core::model::{Enclosure, EntryId, EntryStatus};
 
 use crate::context::AppContext;
 use crate::worker::Command;
@@ -69,6 +69,8 @@ pub const ROLE_MEDIUM: i32 = USER_ROLE + 15;
 pub const ROLE_LINK: i32 = USER_ROLE + 16;
 /// `linkSite`: [`BlockRow::link_site`].
 pub const ROLE_LINK_SITE: i32 = USER_ROLE + 17;
+/// `linkSize`: [`BlockRow::link_size`].
+pub const ROLE_LINK_SIZE: i32 = USER_ROLE + 18;
 
 /// No scrape has finished (or the last one was acknowledged).
 pub const FETCH_IDLE: i32 = 0;
@@ -130,12 +132,16 @@ pub struct BlockRow {
     pub image_link: String,
     /// A code block's declared language; empty when it gave none.
     pub code_language: String,
-    /// What a `media` row leads to: `video` or `audio`; empty otherwise.
+    /// What a `media` row leads to: `video`, `audio` or `file`; empty
+    /// otherwise.
     pub medium: String,
     /// Where a tap on a `media` row goes. Validated `http`/`https` in core.
     pub link: String,
     /// Site a `media` row names; empty otherwise.
     pub link_site: String,
+    /// Bytes behind a `media` row, as feed claims; 0 = unknown. Float: QML int
+    /// ends at 2 GiB.
+    pub link_size: f64,
 }
 
 /// Tallest shape one image may reserve, as multiple of own width.
@@ -155,6 +161,11 @@ fn image_ratio((w, h): (u32, u32)) -> f64 {
         return 0.0;
     }
     ratio.min(MAX_IMAGE_RATIO)
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn bytes_for_qml(size: u64) -> f64 {
+    size as f64
 }
 
 fn row_for(block: &RenderBlock) -> BlockRow {
@@ -222,14 +233,16 @@ fn row_for(block: &RenderBlock) -> BlockRow {
             row.text = Span::render_styled_table(rows);
             "table"
         }
-        BlockKind::Media { src, medium } => {
+        BlockKind::Media { src, medium, size } => {
             src.as_str().clone_into(&mut row.link);
             src.site().clone_into(&mut row.link_site);
             match medium {
                 Medium::Video => "video",
                 Medium::Audio => "audio",
+                Medium::File => "file",
             }
             .clone_into(&mut row.medium);
+            row.link_size = bytes_for_qml(*size);
             "media"
         }
         BlockKind::Rule => "rule",
@@ -342,9 +355,8 @@ impl ArticleModel {
         let stored_consent = ctx.read(|db| store::media_consent(db.conn()).unwrap_or_default());
         self.consented = stored_consent.unwrap_or_default();
 
-        let content = entry.content;
         let ctx_for_transform = self.transform_context(&ctx);
-        self.set_html(&content, &ctx_for_transform);
+        self.show(&entry.content, &entry.enclosures, &ctx_for_transform);
     }
 
     fn transform_context(&self, ctx: &AppContext) -> TransformContext {
@@ -440,9 +452,10 @@ impl ArticleModel {
         self.load(entry_id);
     }
 
-    /// Transform an article's HTML and show it.
-    pub fn set_html(&mut self, html: &str, ctx: &TransformContext) {
-        let document = vuo_core::content::transform(html, ctx);
+    /// Transform an article's HTML and show it, `enclosures` below.
+    pub fn show(&mut self, html: &str, enclosures: &[Enclosure], ctx: &TransformContext) {
+        let mut document = vuo_core::content::transform(html, ctx);
+        vuo_core::content::attach(&mut document, enclosures, &ctx.media);
         let rows: Vec<BlockRow> = document.blocks.iter().map(row_for).collect();
         let blocked = rows.iter().filter(|r| r.needs_consent).count();
 
@@ -578,6 +591,7 @@ impl QAbstractListModel for ArticleModel {
             ROLE_MEDIUM => QString::from(row.medium.as_str()).into(),
             ROLE_LINK => QString::from(row.link.as_str()).into(),
             ROLE_LINK_SITE => QString::from(row.link_site.as_str()).into(),
+            ROLE_LINK_SIZE => row.link_size.into(),
             ROLE_CODE_LANGUAGE => QString::from(row.code_language.clone()).into(),
             _ => QVariant::default(),
         }
@@ -602,6 +616,7 @@ impl QAbstractListModel for ArticleModel {
         names.insert(ROLE_MEDIUM, "medium".into());
         names.insert(ROLE_LINK, "linkTarget".into());
         names.insert(ROLE_LINK_SITE, "linkSite".into());
+        names.insert(ROLE_LINK_SIZE, "linkSize".into());
         names.insert(ROLE_CODE_LANGUAGE, "codeLanguage".into());
         names
     }
@@ -745,14 +760,8 @@ mod tests {
         assert_eq!(fallback, UnproxiedMedia::Ask);
     }
 
-    #[test]
-    fn the_open_article_reports_and_changes_its_own_read_and_starred_state() {
-        use vuo_core::db::outbox;
-        use vuo_core::model::{Entry, EntryStatus, FeedId};
-
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("m.sqlite");
-        let mut db = vuo_core::db::Database::open(&path).expect("mirror");
+    fn stored(db: &mut vuo_core::db::Database, enclosures: Vec<Enclosure>) {
+        use vuo_core::model::{Entry, FeedId};
 
         let entry = Entry {
             id: EntryId(7),
@@ -769,7 +778,7 @@ mod tests {
             changed_at: None,
             reading_time: 1,
             tags: Vec::new(),
-            enclosures: Vec::new(),
+            enclosures,
         };
         db.with_tx(|tx| {
             store::upsert_feed(
@@ -793,6 +802,17 @@ mod tests {
             store::upsert_entry(tx, &entry, 1, store::Arrival::Quiet)
         })
         .expect("seed");
+    }
+
+    #[test]
+    fn the_open_article_reports_and_changes_its_own_read_and_starred_state() {
+        use vuo_core::db::outbox;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("m.sqlite");
+        let mut db = vuo_core::db::Database::open(&path).expect("mirror");
+
+        stored(&mut db, Vec::new());
 
         let instance = url::Url::parse("https://miniflux.example/").expect("url");
         let ctx = crate::context::context_for_test(db, instance);
@@ -821,5 +841,32 @@ mod tests {
         model.clear();
         model.toggleStarred();
         assert!(!model.isStarred);
+    }
+
+    #[test]
+    fn an_opened_article_ends_with_its_attachments() {
+        let mut db = vuo_core::db::Database::open_in_memory().expect("mirror");
+        stored(
+            &mut db,
+            vec![Enclosure {
+                id: 1,
+                entry_id: EntryId(7),
+                url: vuo_core::content::MediaUrl::parse("https://s.example/1.mp3"),
+                mime_type: "audio/mpeg".to_owned(),
+                size: 3_000_000_000,
+            }],
+        );
+        let instance = url::Url::parse("https://miniflux.example/").expect("url");
+        let mut model = ArticleModel::default();
+        model.attach(crate::context::context_for_test(db, instance));
+
+        model.load(7);
+
+        let kinds: Vec<&str> = model.rows().iter().map(|r| r.kind.as_str()).collect();
+        assert_eq!(kinds, ["paragraph", "media"]);
+        let file = model.rows().last().expect("a file row");
+        assert_eq!(file.medium, "audio");
+        assert_eq!(file.link, "https://s.example/1.mp3");
+        assert_eq!(file.link_size, 3_000_000_000.0);
     }
 }

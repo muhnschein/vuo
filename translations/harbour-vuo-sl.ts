@@ -704,5 +704,9 @@
         <source>Video on %1</source>
         <translation>Video na spletišču %1</translation>
     </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>Datoteka na spletišču %1</translation>
+    </message>
 </context>
 </TS>

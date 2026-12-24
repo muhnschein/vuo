@@ -677,5 +677,9 @@
         <source>Video on %1</source>
         <translation>%1 сайтында видео</translation>
     </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>%1 сайтында файл</translation>
+    </message>
 </context>
 </TS>

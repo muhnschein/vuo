@@ -173,7 +173,7 @@ pub enum MediaFetch {
     NeedsConsent,
 }
 
-/// What an embedded player plays.
+/// What a link to media leads to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Medium {
@@ -181,6 +181,8 @@ pub enum Medium {
     Video,
     /// Sound only.
     Audio,
+    /// Any other file, opened by whatever app takes it.
+    File,
 }
 
 /// A table cell: a span run plus whether it came from `<th>`.
@@ -272,13 +274,15 @@ pub enum BlockKind {
         /// The table's rows, each a list of cells.
         rows: Vec<Vec<TableCell>>,
     },
-    /// Video or audio: a link to it, never fetched or played
+    /// Video, audio or attached file: a link to it, never fetched or played
     /// here (§3).
     Media {
         /// Where a tap goes.
         src: MediaUrl,
         /// What waits there.
         medium: Medium,
+        /// Bytes, as feed claims; 0 = unknown.
+        size: u64,
     },
     /// A horizontal rule, `<hr>`.
     Rule,

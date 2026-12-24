@@ -916,7 +916,11 @@ impl Builder {
             }
             _ => return,
         };
-        self.push_block(BlockKind::Media { src, medium });
+        self.push_block(BlockKind::Media {
+            src,
+            medium,
+            size: 0,
+        });
     }
 
     fn source_tag(&mut self, tag: &Tag) {
@@ -925,7 +929,11 @@ impl Builder {
         };
         if let Some(src) = non_empty_attr(tag, "src").and_then(|src| self.resolve(&src)) {
             self.awaits_source = None;
-            self.push_block(BlockKind::Media { src, medium });
+            self.push_block(BlockKind::Media {
+                src,
+                medium,
+                size: 0,
+            });
         }
     }
 
@@ -1981,7 +1989,7 @@ mod tests {
             .blocks
             .into_iter()
             .filter_map(|b| match b.kind {
-                BlockKind::Media { src, medium } => Some((src.to_string(), medium)),
+                BlockKind::Media { src, medium, .. } => Some((src.to_string(), medium)),
                 _ => None,
             })
             .collect()

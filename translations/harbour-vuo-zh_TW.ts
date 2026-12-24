@@ -677,5 +677,9 @@
         <source>Video on %1</source>
         <translation>%1 上的影片</translation>
     </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>%1 上的檔案</translation>
+    </message>
 </context>
 </TS>
