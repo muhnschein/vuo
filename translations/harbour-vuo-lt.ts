@@ -695,5 +695,57 @@
         <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
         <translation>Užklausa buvo atmesta dar nepasiekusi Miniflux. Patikrinkite prieš jūsų serverį esantį įgaliotąjį serverį.</translation>
     </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Nepavyko pasiekti serverio.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Serveris neatsakė laiku.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Ryšys su serveriu nutrūko.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Serveris nenaudoja https arba nepavyko patikrinti jo liudijimo. Savo LĮ liudijimą galite pridėti nustatymuose.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Serveris nukreipia į %1. Naudokite tą adresą.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Serveris nukreipia į kitą puslapį. Patikrinkite serverio adresą.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Serveris atsakė klaida %1.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Serveris atsakė: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Nepavyko perskaityti serverio atsakymo. Patikrinkite serverio adresą.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Serverio adresas turi atrodyti taip: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Jūsų LĮ liudijimo nėra arba jis sugadintas.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Pirmiausia įveskite serverio adresą ir API raktą.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Nepavyko perskaityti ar pakeisti šiame telefone saugomų straipsnių: %1</translation>
+    </message>
 </context>
 </TS>

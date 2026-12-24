@@ -95,7 +95,7 @@ pub fn mark_read_delay_seconds(index: i32) -> Option<i32> {
     }
 }
 
-const FIELD_MISSING: &str = "fill in the server address and the API key first";
+const FIELD_MISSING: &str = "incomplete|fill in the server address and the API key first";
 
 /// Settings screen's backing object; see module docs.
 #[allow(clippy::struct_excessive_bools)]
@@ -267,14 +267,14 @@ impl Settings {
         tracing::info!("saving the account");
         if let Err(e) = worker::save_account(&paths.account, account) {
             tracing::warn!(error = %e, "could not write the account file");
-            self.local_notice = Some((false, e.to_string()));
+            self.local_notice = Some((false, e.reason()));
             return;
         }
         tracing::info!("the account file is written");
 
         if let Err(e) = crate::context::refresh(paths) {
             tracing::warn!(error = %e, "the saved account did not yield a usable context");
-            self.local_notice = Some((false, e.to_string()));
+            self.local_notice = Some((false, e.reason()));
         }
 
         if let Some(ctx) = self.ctx.clone().or_else(crate::context::current) {

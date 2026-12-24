@@ -772,7 +772,7 @@ impl EntryModel {
             Ok(ctx) => ctx,
             Err(e) => {
                 tracing::warn!(error = %e, "no usable account to refresh");
-                self.syncError = QString::from(e.to_string());
+                self.syncError = QString::from(e.reason());
                 self.syncStateChanged();
                 return;
             }

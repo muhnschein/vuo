@@ -677,5 +677,57 @@
         <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
         <translation>請求在到達 Miniflux 之前就被拒絕了。請檢查你的伺服器前面的代理伺服器。</translation>
     </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>無法連線到伺服器。</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>伺服器沒有及時回應。</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>與伺服器的連線中斷了。</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>伺服器沒有使用 https，或者無法驗證它的憑證。你可以在設定中加入自己的 CA 憑證。</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>伺服器重新導向到 %1。請使用該位址。</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>伺服器重新導向到另一個頁面。請檢查伺服器位址。</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>伺服器傳回了錯誤 %1。</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>伺服器的回答：%1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>無法讀取伺服器的回應。請檢查伺服器位址。</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>伺服器位址應該類似 https://miniflux.example.com/。</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>你自己的 CA 憑證遺失或已損壞。</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>請先輸入伺服器位址和 API 金鑰。</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>無法讀取或更改儲存在這部手機上的文章：%1</translation>
+    </message>
 </context>
 </TS>

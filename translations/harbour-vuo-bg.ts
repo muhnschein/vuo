@@ -686,5 +686,57 @@
         <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
         <translation>Заявката беше отказана, преди да стигне до Miniflux. Проверете прокси сървъра пред вашия сървър.</translation>
     </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Сървърът не може да бъде достигнат.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Сървърът не отговори навреме.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Връзката със сървъра беше прекъсната.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Сървърът не използва https или сертификатът му не можа да бъде проверен. Собствен сертификат на УО може да се добави в настройките.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Сървърът пренасочва към %1. Използвайте този адрес.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Сървърът пренасочва към друга страница. Проверете адреса на сървъра.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Сървърът отговори с грешка %1.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Сървърът отговори: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Отговорът на сървъра не можа да бъде прочетен. Проверете адреса на сървъра.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Адресът на сървъра трябва да изглежда така: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Собственият ви сертификат на УО липсва или е повреден.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Първо въведете адреса на сървъра и API ключа.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Статиите, съхранени на този телефон, не можаха да бъдат прочетени или променени: %1</translation>
+    </message>
 </context>
 </TS>

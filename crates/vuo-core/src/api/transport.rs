@@ -111,18 +111,19 @@ impl Transport {
     ///
     /// # Errors
     ///
-    /// [`Error::Config`] when `origin` not `http`/`https` or has no host,
-    /// `extra_ca_pem` invalid PEM or holds no certificates, or either HTTP
-    /// client can't be built.
+    /// - [`Error::Address`] when `origin` not `http`/`https` or has no host.
+    /// - [`Error::Certificate`] when `extra_ca_pem` invalid PEM or holds no
+    ///   certificates.
+    /// - [`Error::Config`] when either HTTP client can't be built.
     pub fn new(origin: Url, token: ApiToken, config: &TransportConfig) -> Result<Self> {
         if !matches!(origin.scheme(), "http" | "https") {
-            return Err(Error::Config(format!(
+            return Err(Error::Address(format!(
                 "server URL must be http or https, got {:?}",
                 origin.scheme()
             )));
         }
         if origin.cannot_be_a_base() || origin.host_str().is_none() {
-            return Err(Error::Config("server URL has no host".to_owned()));
+            return Err(Error::Address("server URL has no host".to_owned()));
         }
 
         let base = || {
@@ -137,10 +138,10 @@ impl Transport {
         let mut api_builder = base();
         if let Some(pem) = &config.extra_ca_pem {
             let certs = reqwest::Certificate::from_pem_bundle(pem).map_err(|e| {
-                Error::Config(format!("the supplied CA certificate is not valid PEM: {e}"))
+                Error::Certificate(format!("the supplied CA certificate is not valid PEM: {e}"))
             })?;
             if certs.is_empty() {
-                return Err(Error::Config(
+                return Err(Error::Certificate(
                     "the supplied CA file contains no certificates".to_owned(),
                 ));
             }

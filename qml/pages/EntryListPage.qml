@@ -150,6 +150,8 @@ Page {
         }
     }
 
+    FailureText { id: failure }
+
     NoticeBanner {
         id: notice
 
@@ -172,7 +174,7 @@ Page {
                         qsTrId("vuo-list-notice-open-settings"))
         } else {
             //% "Refresh failed: %1"
-            notice.post(qsTrId("vuo-list-notice-refresh-failed").arg(page.noticeModel.syncError),
+            notice.post(qsTrId("vuo-list-notice-refresh-failed").arg(failure.of(page.noticeModel.syncError)),
                         true, "")
         }
     }
