@@ -7,6 +7,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
+use vuo_core::api::client::FeedPatch;
 use vuo_core::api::{MinifluxClient, Transport, TransportConfig};
 use vuo_core::db::outbox::{self, DesiredValue};
 use vuo_core::db::Database;
@@ -259,4 +260,96 @@ fn only_a_changed_account_forgets_the_last_sync_time() {
         !stamp.exists(),
         "the next automatic sync would wait a whole interval"
     );
+}
+
+fn commands_naming_a_mirrored_id() -> [Command; 3] {
+    [
+        Command::Unsubscribe { feed_id: 1 },
+        Command::UpdateFeed {
+            feed_id: 1,
+            update: FeedPatch {
+                disabled: Some(true),
+                ..FeedPatch::default()
+            },
+        },
+        Command::FetchOriginal { entry_id: 1 },
+    ]
+}
+
+#[test]
+fn old_lists_change_nothing_on_the_account_switched_to() {
+    let (mine, _) = counting_server("Mine");
+    let (theirs, asked) = counting_server("Theirs");
+    let rig = rig(mine);
+    rig.run(Command::Sync);
+    assert!(rig.worker.send(account_in(&rig.dir, theirs)));
+
+    for command in commands_naming_a_mirrored_id() {
+        let done = rig.run(command);
+        assert!(
+            matches!(
+                done,
+                Event::SubscriptionChanged { ok: false, .. }
+                    | Event::FeedUpdated { ok: false, .. }
+                    | Event::OriginalContentFetched { ok: false, .. }
+            ),
+            "{done:?}"
+        );
+    }
+
+    assert_eq!(
+        *asked.lock().unwrap(),
+        ["/v1/feeds"; 3],
+        "feed 1 and article 1 are something else there"
+    );
+}
+
+#[test]
+fn a_restarted_vuo_still_changes_its_own_account() {
+    let (server, asked) = counting_server("Mine");
+    let synced = rig(server.clone());
+    synced.run(Command::Sync);
+    asked.lock().unwrap().clear();
+    let restarted = rig_in(synced.dir, server);
+
+    for command in commands_naming_a_mirrored_id() {
+        restarted.run(command);
+    }
+
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [
+            "/v1/feeds",
+            "/v1/feeds/1",
+            "/v1/feeds/1",
+            "/v1/entries/1/fetch-content"
+        ],
+        "whose account it is, asked once"
+    );
+}
+
+#[test]
+fn the_old_accounts_lists_go_before_the_new_ones_articles_are_pulled() {
+    let watched: Arc<Mutex<Option<Arc<SyncSignal>>>> = Arc::default();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let server = |title: &'static str| {
+        let (watched, seen) = (Arc::clone(&watched), Arc::clone(&seen));
+        miniflux(move |path| {
+            if path == "/v1/entries" {
+                let generation = watched.lock().unwrap().as_ref().map(|s| s.generation());
+                seen.lock().unwrap().push(generation);
+            }
+            empty_account(path, "2.3.3", &format!(r#"[{{"id":1,"title":"{title}"}}]"#))
+        })
+    };
+    let rig = rig(server("Mine"));
+    *watched.lock().unwrap() = Some(Arc::clone(&rig.signal));
+
+    rig.run(Command::Sync);
+    rig.run(Command::TestConnection);
+    assert_eq!(rig.signal.generation(), 1);
+    assert!(rig.worker.send(account_in(&rig.dir, server("Theirs"))));
+    rig.run(Command::Sync);
+
+    assert_eq!(*seen.lock().unwrap(), [Some(0), Some(2)]);
 }

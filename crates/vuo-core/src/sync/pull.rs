@@ -75,6 +75,16 @@ pub struct PullOutcome {
     pub next_cursor: Option<i64>,
 }
 
+/// What [`taxonomy`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaxonomyOutcome {
+    /// Whether anything reader can see changed. Feed's check time and error
+    /// count don't count: move on every server refresh, shown nowhere.
+    pub changed: bool,
+    /// Whether mirror held another account and was emptied first.
+    pub started_over: bool,
+}
+
 /// Pull categories and feeds. Cheap; needed before entries so entry's feed
 /// exists when UI joins against it.
 ///
@@ -83,9 +93,6 @@ pub struct PullOutcome {
 /// Mirror filled from another account ([`is_another_account`]) is emptied first,
 /// incl. sync state and unsent intents: ids mean other articles here. Mirror
 /// without feeds only loses its cursor: nothing held, nothing to resume from.
-///
-/// Returns whether anything reader can see changed. Feed's check time and error
-/// count don't count: move on every server refresh, shown nowhere.
 ///
 /// # Errors
 ///
@@ -97,7 +104,11 @@ pub struct PullOutcome {
 /// [`Error::Http`]: crate::error::Error::Http
 /// [`Error::Protocol`]: crate::error::Error::Protocol
 /// [`Error::Db`]: crate::error::Error::Db
-pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i64) -> Result<bool> {
+pub async fn taxonomy(
+    db: &mut Database,
+    client: &MinifluxClient,
+    generation: i64,
+) -> Result<TaxonomyOutcome> {
     let categories = client.categories().await?;
     let feeds = client.feeds().await?;
     let before = visible_taxonomy(db)?;
@@ -110,13 +121,13 @@ pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i6
         .into_iter()
         .filter_map(|f| convert::feed(f).ok())
         .collect();
-    let another_account = is_another_account(&before.1, &feeds);
-    if another_account {
+    let started_over = is_another_account(&before.1, &feeds);
+    if started_over {
         tracing::warn!("the mirror holds another account's articles; starting over");
     }
 
     db.with_tx(|tx| {
-        if another_account {
+        if started_over {
             store::clear_account(tx)?;
         } else if before.1.is_empty() {
             let state = store::SyncState {
@@ -142,7 +153,10 @@ pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i6
             local = local.len(),
             "the server listed no feeds at all; refusing to treat that as a mass unsubscribe"
         );
-        return Ok(visible_taxonomy(db)? != before);
+        return Ok(TaxonomyOutcome {
+            changed: visible_taxonomy(db)? != before,
+            started_over,
+        });
     }
 
     let gone: Vec<_> = local
@@ -158,7 +172,10 @@ pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i6
             Ok(())
         })?;
     }
-    Ok(visible_taxonomy(db)? != before)
+    Ok(TaxonomyOutcome {
+        changed: visible_taxonomy(db)? != before,
+        started_over,
+    })
 }
 
 /// Whether `mirrored` feeds belong to another account than `listed` ones.

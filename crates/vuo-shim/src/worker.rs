@@ -622,7 +622,9 @@ impl Worker {
                                 retention_secs: retention,
                                 ..SyncOptions::default()
                             };
-                            match runtime.block_on(sync::sync(db, client, options)) {
+                            let pass =
+                                sync::sync_announcing(db, client, options, || signal.bump());
+                            match runtime.block_on(pass) {
                                 Ok(report) if report.replay.auth_failed => {
                                     account_confirmed = true;
                                     guard.changed = true;
@@ -692,7 +694,11 @@ impl Worker {
                             }
                         }
                         Command::Unsubscribe { feed_id } => {
-                            match runtime.block_on(client.delete_feed(feed_id)) {
+                            let deleted = runtime.block_on(async {
+                                own_account_only(db, client, &mut account_confirmed).await?;
+                                client.delete_feed(feed_id).await
+                            });
+                            match deleted {
                                 Ok(()) => {
                                     let removed = db.with_tx(|tx| {
                                         store::delete_feed(tx, vuo_core::model::FeedId(feed_id))
@@ -720,7 +726,11 @@ impl Worker {
                             }
                         }
                         Command::UpdateFeed { feed_id, update } => {
-                            match runtime.block_on(client.update_feed(feed_id, &update)) {
+                            let updated = runtime.block_on(async {
+                                own_account_only(db, client, &mut account_confirmed).await?;
+                                client.update_feed(feed_id, &update).await
+                            });
+                            match updated {
                                 Ok(()) => {
                                     let patched =
                                         db.with_tx(|tx| apply_feed_patch(tx, feed_id, &update));
@@ -750,7 +760,11 @@ impl Worker {
                         }
                         Command::FetchOriginal { entry_id } => {
                             let id = EntryId(entry_id);
-                            match runtime.block_on(client.fetch_original_content(id)) {
+                            let fetched = runtime.block_on(async {
+                                own_account_only(db, client, &mut account_confirmed).await?;
+                                client.fetch_original_content(id).await
+                            });
+                            match fetched {
                                 Ok(content) => {
                                     let previous = db
                                         .with_tx(|tx| {
@@ -1128,6 +1142,33 @@ pub fn read_sync_time(stamp: &std::path::Path) -> Option<i64> {
 pub fn record_sync_time(stamp: &std::path::Path) {
     if let Err(e) = std::fs::write(stamp, format!("{}\n", chrono_now())) {
         tracing::info!(error = %e, path = %stamp.display(), "could not record the sync time");
+    }
+}
+
+const STALE_LISTS: &str =
+    "these lists are still the previous account's. Refresh first, then try again";
+
+/// Refuse to name a mirrored feed or article to a server mirror wasn't filled
+/// from: same number, something else there. `confirmed` as in
+/// [`flush_to_own_account`].
+///
+/// # Errors
+///
+/// - [`vuo_core::Error::Config`] when server is another account's.
+/// - Transport, HTTP or protocol error when feed list can't be fetched.
+/// - [`vuo_core::Error::Db`] when mirror read fails.
+pub async fn own_account_only(
+    db: &Database,
+    client: &MinifluxClient,
+    confirmed: &mut bool,
+) -> vuo_core::Result<()> {
+    if !*confirmed {
+        *confirmed = sync::pull::serves_the_mirrored_account(db, client).await?;
+    }
+    if *confirmed {
+        Ok(())
+    } else {
+        Err(vuo_core::Error::Config(STALE_LISTS.to_owned()))
     }
 }
 

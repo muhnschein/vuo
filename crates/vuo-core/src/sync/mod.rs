@@ -137,13 +137,33 @@ pub async fn sync(
     client: &MinifluxClient,
     options: SyncOptions,
 ) -> Result<SyncReport> {
+    sync_announcing(db, client, options, || ()).await
+}
+
+/// As [`sync`]; calls `started_over` once another account's mirror is emptied,
+/// before anything is sent or entries pulled. Lists on screen are stale from
+/// then on, and pulling a whole account takes a while.
+///
+/// # Errors
+///
+/// As [`sync`].
+pub async fn sync_announcing(
+    db: &mut Database,
+    client: &MinifluxClient,
+    options: SyncOptions,
+    started_over: impl FnOnce(),
+) -> Result<SyncReport> {
     let mut report = SyncReport::default();
     let generation = store::sync_state(db.conn())?
         .sync_generation
         .saturating_add(1);
     let now = time::UtcDateTime::now().unix_timestamp();
 
-    report.taxonomy_changed = pull::taxonomy(db, client, generation).await?;
+    let taxonomy = pull::taxonomy(db, client, generation).await?;
+    report.taxonomy_changed = taxonomy.changed;
+    if taxonomy.started_over {
+        started_over();
+    }
     let state = store::sync_state(db.conn())?;
 
     if !options.skip_replay {

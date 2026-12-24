@@ -665,7 +665,10 @@ async fn taxonomy_reports_change(
             .mount(&server)
             .await;
     }
-    pull::taxonomy(db, &client_for(&server), 1).await.unwrap()
+    pull::taxonomy(db, &client_for(&server), 1)
+        .await
+        .unwrap()
+        .changed
 }
 
 #[tokio::test]
