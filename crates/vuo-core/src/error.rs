@@ -48,6 +48,9 @@ pub enum TransportKind {
     /// A redirect was refused by policy: too many hops, a cross-origin jump,
     /// or a downgrade to plaintext (§9.1).
     RedirectRefused,
+    /// Server redirects this same request to another address, not followed
+    /// (§9.1). `detail` = address to enter instead.
+    Moved,
     /// The request was cancelled by the caller.
     Cancelled,
     /// Anything else the HTTP stack reported.
@@ -65,10 +68,18 @@ impl fmt::Display for TransportKind {
             TransportKind::Timeout => "timed out",
             TransportKind::BodyTooLarge => "response body exceeded the size cap",
             TransportKind::RedirectRefused => "redirect refused by policy",
+            TransportKind::Moved => "the server redirects to another address",
             TransportKind::Cancelled => "cancelled",
             TransportKind::Other => "transport error",
         };
         f.write_str(s)
+    }
+}
+
+fn transport_text(kind: TransportKind, endpoint: &SafeUrl, detail: &str) -> String {
+    match kind {
+        TransportKind::Moved => format!("the server redirects to {detail}. Use that address"),
+        _ => format!("{kind} ({endpoint})"),
     }
 }
 
@@ -84,7 +95,7 @@ pub enum Error {
     Config(String),
 
     /// No HTTP response was obtained.
-    #[error("{kind} ({endpoint})")]
+    #[error("{}", transport_text(*kind, endpoint, detail))]
     Transport {
         /// The endpoint the request was for, with credentials and query removed.
         endpoint: SafeUrl,
@@ -197,6 +208,7 @@ impl Error {
             Error::Transport { kind, .. } => !matches!(
                 kind,
                 TransportKind::RedirectRefused
+                    | TransportKind::Moved
                     | TransportKind::BodyTooLarge
                     | TransportKind::Cancelled
             ),
@@ -317,7 +329,11 @@ mod tests {
 
     #[test]
     fn policy_refusals_are_not_transient() {
-        for kind in [TransportKind::RedirectRefused, TransportKind::BodyTooLarge] {
+        for kind in [
+            TransportKind::RedirectRefused,
+            TransportKind::Moved,
+            TransportKind::BodyTooLarge,
+        ] {
             let e = Error::Transport {
                 endpoint: ep(),
                 kind,
