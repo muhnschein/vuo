@@ -469,6 +469,8 @@ pub enum Notice {
     /// Feed settings saved, or not. `message` = server's error text: foreign,
     /// plain text.
     FeedUpdated {
+        /// The feed whose settings were sent.
+        feed_id: i64,
         /// Whether the server accepted the change.
         ok: bool,
         /// The server's error text on failure; empty on success.

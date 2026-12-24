@@ -707,6 +707,7 @@ impl Worker {
                                         db.with_tx(|tx| apply_feed_patch(tx, feed_id, &update));
                                     guard.changed = patched.is_ok();
                                     signal.post(Notice::FeedUpdated {
+                                        feed_id,
                                         ok: patched.is_ok(),
                                         message: String::new(),
                                     });
@@ -718,6 +719,7 @@ impl Worker {
                                 }
                                 Err(e) => {
                                     signal.post(Notice::FeedUpdated {
+                                        feed_id,
                                         ok: false,
                                         message: e.to_string(),
                                     });

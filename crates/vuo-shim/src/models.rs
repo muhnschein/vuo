@@ -1420,8 +1420,14 @@ pub struct FeedModel {
     failureChanged: qt_signal!(),
 
     rows: Vec<FeedRow>,
+    underway: HashMap<i64, EditsUnderway>,
     seen_generation: u64,
     ctx: Option<std::rc::Rc<AppContext>>,
+}
+
+struct EditsUnderway {
+    answers_due: usize,
+    as_sent: FeedRow,
 }
 
 impl FeedModel {
@@ -1440,9 +1446,9 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        self.drain_notices(ctx.signal());
+        let edits_answered = self.drain_notices(ctx.signal());
         let generation = ctx.signal().generation();
-        if generation == self.seen_generation {
+        if generation == self.seen_generation && !edits_answered {
             return false;
         }
         self.seen_generation = generation;
@@ -1517,35 +1523,66 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        let Some(current) = self.rows.iter().find(|r| r.id == feed_id) else {
+        let underway = self.underway.get(&feed_id);
+        let answers_due = underway.map_or(0, |edits| edits.answers_due);
+        let Some(mut feed) = underway
+            .map(|edits| &edits.as_sent)
+            .or_else(|| self.rows.iter().find(|r| r.id == feed_id))
+            .cloned()
+        else {
             return false;
         };
 
         let title = title.to_string();
         let trimmed = title.trim();
         let mut update = vuo_core::api::client::FeedPatch::default();
-        if !trimmed.is_empty() && trimmed != current.title {
+        if !trimmed.is_empty() && trimmed != feed.title {
+            trimmed.clone_into(&mut feed.title);
             update.title = Some(trimmed.to_owned());
         }
-        if category_id > 0 && category_id != current.category_id {
+        if category_id > 0 && category_id != feed.category_id {
+            feed.category_id = category_id;
             update.category_id = Some(category_id);
         }
-        if crawler != current.crawler {
+        if crawler != feed.crawler {
+            feed.crawler = crawler;
             update.crawler = Some(crawler);
         }
-        if disabled != current.disabled {
+        if disabled != feed.disabled {
+            feed.disabled = disabled;
             update.disabled = Some(disabled);
         }
-        if hide_globally != current.hide_globally {
+        if hide_globally != feed.hide_globally {
+            feed.hide_globally = hide_globally;
             update.hide_globally = Some(hide_globally);
         }
         if update.is_empty() {
             return false;
         }
-        ctx.send(Command::UpdateFeed { feed_id, update })
+        if !ctx.send(Command::UpdateFeed { feed_id, update }) {
+            return false;
+        }
+        self.underway.insert(
+            feed_id,
+            EditsUnderway {
+                answers_due: answers_due.saturating_add(1),
+                as_sent: feed,
+            },
+        );
+        true
     }
 
-    fn drain_notices(&mut self, signal: &crate::context::SyncSignal) {
+    fn edit_answered(&mut self, feed_id: i64) {
+        if let Some(edits) = self.underway.get_mut(&feed_id) {
+            edits.answers_due = edits.answers_due.saturating_sub(1);
+            if edits.answers_due == 0 {
+                self.underway.remove(&feed_id);
+            }
+        }
+    }
+
+    fn drain_notices(&mut self, signal: &crate::context::SyncSignal) -> bool {
+        let mut edits_answered = false;
         let owned = |notice: &Notice| {
             matches!(
                 notice,
@@ -1554,7 +1591,13 @@ impl FeedModel {
         };
         while let Some(notice) = signal.take_notice(owned) {
             match notice {
-                Notice::FeedUpdated { ok, message } => {
+                Notice::FeedUpdated {
+                    feed_id,
+                    ok,
+                    message,
+                } => {
+                    edits_answered = true;
+                    self.edit_answered(feed_id);
                     self.updateOk = ok;
                     self.updateError = QString::from(message);
                     self.updateSerial = self.updateSerial.wrapping_add(1);
@@ -1566,6 +1609,7 @@ impl FeedModel {
                 _ => {}
             }
         }
+        edits_answered
     }
 
     fn set_failure(&mut self, action: &str, reason: String) {
@@ -1861,6 +1905,73 @@ mod row_decoration_tests {
         let instance = url::Url::parse("https://miniflux.example/").expect("url");
         let ctx = crate::context::context_for_test(db, instance);
         (dir, ctx)
+    }
+
+    fn feed_settings() -> (tempfile::TempDir, std::rc::Rc<AppContext>, FeedModel) {
+        let (dir, ctx) = seeded();
+        let mut feeds = FeedModel::default();
+        feeds.attach(std::rc::Rc::clone(&ctx));
+        (dir, ctx, feeds)
+    }
+
+    fn set_crawler(feeds: &mut FeedModel, on: bool) -> bool {
+        feeds.updateFeed(1, QString::from("Tagesschau"), 0, on, false, false)
+    }
+
+    fn mirror_crawler_off(ctx: &AppContext) {
+        ctx.write(|db| {
+            db.with_tx(|tx| Ok(tx.execute("UPDATE feeds SET crawler = 0", [])?))
+                .expect("the worker writes what the server took")
+        });
+    }
+
+    fn answer(ctx: &AppContext, feeds: &mut FeedModel, ok: bool) {
+        ctx.signal().post(Notice::FeedUpdated {
+            feed_id: 1,
+            ok,
+            message: String::new(),
+        });
+        feeds.pollSync();
+    }
+
+    #[test]
+    fn a_switch_flipped_back_before_the_server_answers_is_sent_too() {
+        let (_dir, ctx, mut feeds) = feed_settings();
+        assert!(set_crawler(&mut feeds, false), "off");
+        assert!(!set_crawler(&mut feeds, false), "off is on its way");
+        assert!(set_crawler(&mut feeds, true), "and back on");
+
+        mirror_crawler_off(&ctx);
+        answer(&ctx, &mut feeds, true);
+        assert!(!set_crawler(&mut feeds, true), "on is still on its way");
+        assert!(set_crawler(&mut feeds, false), "off once more");
+    }
+
+    #[test]
+    fn every_feed_setting_flipped_back_early_is_sent_too() {
+        let (_dir, _ctx, mut feeds) = feed_settings();
+        let mut send = |title: &str, category, disabled, hidden| {
+            feeds.updateFeed(1, QString::from(title), category, true, disabled, hidden)
+        };
+        assert!(send("News", 3, true, true));
+        assert!(!send("News", 3, true, true));
+        assert!(send("Tagesschau", 3, true, true));
+        assert!(send("Tagesschau", 4, true, true));
+        assert!(send("Tagesschau", 3, true, true));
+        assert!(send("Tagesschau", 3, false, true));
+        assert!(send("Tagesschau", 3, false, false));
+    }
+
+    #[test]
+    fn an_answered_feed_edit_is_measured_against_the_mirror_again() {
+        let (_dir, ctx, mut feeds) = feed_settings();
+        assert!(set_crawler(&mut feeds, false));
+        answer(&ctx, &mut feeds, false);
+        assert!(set_crawler(&mut feeds, false), "refused, so sent again");
+
+        mirror_crawler_off(&ctx);
+        answer(&ctx, &mut feeds, true);
+        assert!(!set_crawler(&mut feeds, false), "taken, so not sent again");
     }
 
     #[test]
