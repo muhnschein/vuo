@@ -224,7 +224,7 @@ fn good_icon(id: i64) -> ResponseTemplate {
 
 #[tokio::test]
 async fn a_server_in_trouble_for_many_syncs_does_not_cost_a_feed_its_icon() {
-    for status in [500, 503, 429] {
+    for status in [500, 503, 429, 302] {
         let down = icon_server(7, ResponseTemplate::new(status)).await;
         let up = icon_server(7, good_icon(7)).await;
         let mut db = memory_db();
@@ -236,18 +236,43 @@ async fn a_server_in_trouble_for_many_syncs_does_not_cost_a_feed_its_icon() {
     }
 }
 
-#[tokio::test]
-async fn an_icon_the_server_does_not_have_is_given_up() {
-    let server = icon_server(7, ResponseTemplate::new(404)).await;
-    let mut db = memory_db();
-    for _ in 0..store::ICON_ATTEMPTS + 2 {
-        sync_with(&mut db, &server).await;
-    }
+fn client_with(server: &MockServer, config: &TransportConfig) -> MinifluxClient {
+    let origin = server.uri().parse().unwrap();
+    MinifluxClient::new(Transport::new(origin, ApiToken::new("test-token"), config).unwrap())
+}
 
-    assert_eq!(
-        i64::try_from(icon_requests(&server).await).unwrap(),
-        store::ICON_ATTEMPTS
-    );
+#[tokio::test]
+async fn an_icon_that_is_missing_garbled_or_too_big_is_given_up() {
+    let small_answers_only = TransportConfig {
+        max_response_bytes: 4096,
+        ..TransportConfig::default()
+    };
+    for (fault, answer) in [
+        ("missing", ResponseTemplate::new(404)),
+        (
+            "garbled",
+            ResponseTemplate::new(200).set_body_string("not JSON"),
+        ),
+        (
+            "too big",
+            ResponseTemplate::new(200).set_body_bytes(vec![b' '; 8192]),
+        ),
+    ] {
+        let server = icon_server(7, answer).await;
+        let client = client_with(&server, &small_answers_only);
+        let mut db = memory_db();
+        for _ in 0..store::ICON_ATTEMPTS + 2 {
+            sync::sync(&mut db, &client, SyncOptions::default())
+                .await
+                .unwrap();
+        }
+
+        assert_eq!(
+            i64::try_from(icon_requests(&server).await).unwrap(),
+            store::ICON_ATTEMPTS,
+            "{fault}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -304,13 +329,11 @@ async fn icons_wait_for_the_next_sync_once_the_server_stops_answering() {
         read_timeout: Duration::from_secs(2),
         ..TransportConfig::default()
     };
-    let origin = server.uri().parse().unwrap();
-    let transport = Transport::new(origin, ApiToken::new("test-token"), &config).unwrap();
     let mut db = memory_db();
 
     sync::sync(
         &mut db,
-        &MinifluxClient::new(transport),
+        &client_with(&server, &config),
         SyncOptions::default(),
     )
     .await
