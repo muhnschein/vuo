@@ -682,5 +682,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>ಚಂದಾ ರದ್ದುಗೊಳಿಸಲಾಗಲಿಲ್ಲ: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>ಉಳಿಸಲಾಗಲಿಲ್ಲ: %1</translation>
+    </message>
 </context>
 </TS>

@@ -682,5 +682,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>सदस्यता नहीं छोड़ी जा सकी: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>सहेजा नहीं जा सका: %1</translation>
+    </message>
 </context>
 </TS>

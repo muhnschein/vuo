@@ -682,5 +682,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>Não foi possível anular a subscrição: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Não foi possível guardar: %1</translation>
+    </message>
 </context>
 </TS>

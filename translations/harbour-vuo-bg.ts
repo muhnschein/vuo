@@ -682,5 +682,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>Абонаментът не можа да бъде прекратен: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Неуспешно запазване: %1</translation>
+    </message>
 </context>
 </TS>

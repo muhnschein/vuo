@@ -691,5 +691,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>Nepodarilo sa zrušiť odber: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Nepodarilo sa uložiť: %1</translation>
+    </message>
 </context>
 </TS>

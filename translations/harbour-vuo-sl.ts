@@ -700,5 +700,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>Odjava naročnine ni uspela: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Shranjevanje ni uspelo: %1</translation>
+    </message>
 </context>
 </TS>

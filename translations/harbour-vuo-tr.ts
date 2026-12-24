@@ -673,5 +673,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>Abonelikten çıkılamadı: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Kaydedilemedi: %1</translation>
+    </message>
 </context>
 </TS>

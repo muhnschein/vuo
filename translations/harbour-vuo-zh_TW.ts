@@ -673,5 +673,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>無法取消訂閱：%1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>無法儲存：%1</translation>
+    </message>
 </context>
 </TS>

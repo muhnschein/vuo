@@ -691,5 +691,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>Dezabonarea nu a reușit: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Nu s-a putut salva: %1</translation>
+    </message>
 </context>
 </TS>
