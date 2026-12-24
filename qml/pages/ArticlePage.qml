@@ -22,11 +22,16 @@ Page {
     Component.onDestruction: article.clear()
 
     property bool _siteAttached: false
+    property Item _site: null
+    readonly property bool _reading: page.status === PageStatus.Active
+                                     || (page._site !== null
+                                         && page._site.status === PageStatus.Active)
 
     onStatusChanged: if (status === PageStatus.Active && !page._siteAttached
                          && article.articleUrl.length > 0) {
         page._siteAttached = true
-        pageStack.pushAttached(Qt.resolvedUrl("SitePage.qml"), { url: article.articleUrl })
+        page._site = pageStack.pushAttached(Qt.resolvedUrl("SitePage.qml"),
+                                            { url: article.articleUrl })
     }
 
     Timer {
@@ -35,7 +40,7 @@ Page {
         repeat: false
         running: page.autoMarkArmed
                  && article.markReadDelayMs >= 0
-                 && page.status === PageStatus.Active
+                 && page._reading
                  && Qt.application.active
         onTriggered: {
             if (page.autoMarkArmed) {
