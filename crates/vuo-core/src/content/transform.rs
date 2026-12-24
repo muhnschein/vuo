@@ -182,6 +182,7 @@ enum InlineTag {
     Superscript,
     Subscript,
     Anchor,
+    Quotation,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,9 +195,9 @@ enum VoidTag {
 fn classify(name: &str) -> Disposition {
     match name {
         "script" | "style" | "noscript" | "iframe" | "object" | "embed" | "applet" | "svg"
-        | "math" | "template" | "form" | "button" | "input" | "select" | "option" | "textarea"
-        | "canvas" | "map" | "area" | "audio" | "video" | "source" | "track" | "param" | "head"
-        | "meta" | "link" | "title" | "base" => Disposition::Skip,
+        | "annotation" | "annotation-xml" | "template" | "form" | "button" | "input" | "select"
+        | "option" | "textarea" | "canvas" | "map" | "area" | "audio" | "video" | "source"
+        | "track" | "param" | "head" | "meta" | "link" | "title" | "base" => Disposition::Skip,
 
         "p" => Disposition::Block(BlockTag::Paragraph),
         "h1" => Disposition::Block(BlockTag::Heading(1)),
@@ -228,6 +229,7 @@ fn classify(name: &str) -> Disposition {
         "sup" => Disposition::Inline(InlineTag::Superscript),
         "sub" => Disposition::Inline(InlineTag::Subscript),
         "a" => Disposition::Inline(InlineTag::Anchor),
+        "q" => Disposition::Inline(InlineTag::Quotation),
 
         "br" => Disposition::Void(VoidTag::Break),
         "hr" => Disposition::Void(VoidTag::Rule),
@@ -244,6 +246,9 @@ struct OpenElement {
     saved_style: Option<SpanStyle>,
     #[allow(clippy::option_option)]
     saved_link: Option<Option<MediaUrl>>,
+    children: usize,
+    closes_bracket: bool,
+    stacked: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -287,9 +292,41 @@ struct Builder {
     tables: Vec<TableBuild>,
     held_blocks: usize,
 
+    formula: Option<Formula>,
+    echo: Option<Echo>,
+
     text_bytes: usize,
     peak_open: usize,
     text_committed: usize,
+}
+
+#[derive(Debug, Default)]
+struct Formula {
+    glyphs: Vec<char>,
+    in_stretched_sign: bool,
+    after_function_name: Option<SpanStyle>,
+}
+
+#[derive(Debug)]
+struct Echo {
+    left: Vec<char>,
+    held: String,
+}
+
+const LONGEST_ECHO: usize = 1000;
+const FUNCTION_APPLICATION: char = '\u{2061}';
+
+fn is_overlay(c: char) -> bool {
+    matches!(c, '\u{300}'..='\u{36f}' | '\u{20d0}'..='\u{20ff}' | '\u{e000}'..='\u{f8ff}')
+}
+
+fn is_stack(tag: &Tag) -> bool {
+    tag.name.as_ref() == "mfrac"
+        && non_empty_attr(tag, "linethickness").is_some_and(|width| width.starts_with('0'))
+}
+
+fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{200b}'..='\u{200d}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
 }
 
 #[derive(Debug)]
@@ -363,6 +400,8 @@ impl Builder {
             pre_language: None,
             tables: Vec::new(),
             held_blocks: 0,
+            formula: None,
+            echo: None,
             text_bytes: 0,
             peak_open: 0,
             text_committed: 0,
@@ -370,6 +409,7 @@ impl Builder {
     }
 
     fn finish(mut self) -> Document {
+        self.end_echo();
         self.flush();
         while !self.tables.is_empty() {
             self.close_table();
@@ -541,6 +581,145 @@ impl Builder {
         }
     }
 
+    fn push_break(&mut self) {
+        if self.pre_depth > 0 {
+            self.pre_text.push('\n');
+        } else if !self.spans.is_empty() {
+            self.spans.push(Span {
+                text: "\n".to_owned(),
+                style: self.style,
+                link: self.link.clone(),
+            });
+        }
+    }
+
+    fn text_token(&mut self, text: &str) {
+        if self.skip_from.is_some() {
+            return;
+        }
+        if self.formula.is_some() {
+            self.formula_token(text);
+            return;
+        }
+        let rest = self.without_echo(text);
+        self.push_text(rest);
+    }
+
+    fn formula_token(&mut self, text: &str) {
+        let Some(formula) = self.formula.as_mut() else {
+            return;
+        };
+        let shown: String = text.chars().filter(|c| !is_invisible(*c)).collect();
+        let token = self.open.last().map_or("", |element| &element.name);
+        let shown = match token {
+            "mtext" | "ms" => shown.as_str(),
+            _ => shown.trim(),
+        };
+        if !formula.in_stretched_sign && formula.glyphs.len() <= LONGEST_ECHO {
+            formula.glyphs.extend(
+                shown
+                    .chars()
+                    .filter(|c| !c.is_whitespace() && !is_overlay(*c)),
+            );
+        }
+
+        let after_name = formula.after_function_name == Some(self.style);
+        if text.contains(FUNCTION_APPLICATION) {
+            formula.after_function_name = Some(self.style);
+        } else if after_name && !shown.is_empty() {
+            formula.after_function_name = None;
+        }
+        let is_name = token == "mi" && shown.chars().nth(1).is_some();
+        let on_the_line = !self.style.superscript && !self.style.subscript;
+        let runs_together = shown.starts_with(char::is_alphanumeric)
+            && self.spans.last().is_some_and(|before| {
+                before.text.ends_with(char::is_alphanumeric)
+                    && (after_name || is_name && (on_the_line || before.style == self.style))
+            });
+        if runs_together {
+            self.push_text(" ");
+        }
+        self.push_text(shown);
+    }
+
+    fn without_echo<'t>(&mut self, text: &'t str) -> &'t str {
+        let Some(echo) = self.echo.as_mut() else {
+            return text;
+        };
+        for (at, c) in text.char_indices() {
+            if echo.left.is_empty() {
+                self.echo = None;
+                return text.get(at..).unwrap_or_default();
+            }
+            let known = echo.left.iter().position(|&left| left == c);
+            if let Some(known) = known {
+                echo.left.swap_remove(known);
+            } else if !is_invisible(c)
+                && !is_overlay(c)
+                && (echo.held.is_empty() || !c.is_whitespace())
+            {
+                self.end_echo();
+                return text.get(at..).unwrap_or_default();
+            }
+            echo.held.push(c);
+        }
+        ""
+    }
+
+    fn end_echo(&mut self) {
+        if let Some(echo) = self.echo.take() {
+            if !echo.left.is_empty() {
+                self.push_text(&echo.held);
+            }
+        }
+    }
+
+    fn formula_part(&mut self, name: &str, tag: &Tag) -> bool {
+        if let Some(formula) = self.formula.as_mut() {
+            formula.in_stretched_sign =
+                name == "mo" && non_empty_attr(tag, "stretchy").as_deref() == Some("true");
+        }
+        let Some(parent) = self.open.last_mut() else {
+            return false;
+        };
+        let nth = parent.children;
+        parent.children = parent.children.saturating_add(1);
+        match (parent.name.as_str(), nth) {
+            ("msup" | "mover", 1) | ("msubsup" | "munderover", 2) => {
+                self.style.superscript = true;
+            }
+            ("msub" | "munder" | "msubsup" | "munderover", 1) => self.style.subscript = true,
+            ("mfrac", 1) if parent.stacked => self.push_break(),
+            ("mfrac", 1) => self.push_text("/"),
+            ("mroot", 1) => {
+                self.push_text(")");
+                self.style.superscript = true;
+                self.push_text("1/");
+            }
+            ("mtr", 1..) => self.push_text(" "),
+            ("mtable", 1..) => self.push_break(),
+            _ => {}
+        }
+        let bracket = match name {
+            "msqrt" => {
+                self.push_text("\u{221a}");
+                true
+            }
+            "mroot" => {
+                self.push_text("(");
+                false
+            }
+            "mrow" => self.open.last().is_some_and(|parent| {
+                parent.name == "mfrac" || parent.name == "mroot" && parent.children == 2
+            }),
+            _ => false,
+        };
+        if bracket {
+            self.push_text("(");
+        }
+        bracket
+    }
+
     fn close_row(&mut self) {
         let max_rows = self.ctx.limits.max_table_rows;
         let Some(table) = self.tables.last_mut() else {
@@ -600,6 +779,9 @@ impl Builder {
         let name = tag.name.as_ref().to_ascii_lowercase();
         let disposition = classify(&name);
         let childless = is_void(&name) || tag.self_closing;
+        if !matches!(disposition, Disposition::Flatten) {
+            self.end_echo();
+        }
 
         if self.skip_from.is_some() {
             if !childless && self.open.len() < self.ctx.limits.max_depth {
@@ -609,13 +791,18 @@ impl Builder {
                     disposition: Disposition::Skip,
                     saved_style: None,
                     saved_link: None,
+                    children: 0,
+                    closes_bracket: false,
+                    stacked: false,
                 });
             }
             return TokenSinkResult::Continue;
         }
 
         if matches!(disposition, Disposition::Skip) {
-            self.flush();
+            if self.formula.is_none() {
+                self.flush();
+            }
             if childless {
                 return TokenSinkResult::Continue;
             }
@@ -627,6 +814,9 @@ impl Builder {
                 disposition: Disposition::Skip,
                 saved_style: None,
                 saved_link: None,
+                children: 0,
+                closes_bracket: false,
+                stacked: false,
             });
             return raw;
         }
@@ -643,6 +833,13 @@ impl Builder {
 
         let mut saved_style = None;
         let mut saved_link = None;
+        let mut closes_bracket = false;
+        if name == "math" && !childless {
+            self.formula = Some(Formula::default());
+        } else if self.formula.is_some() {
+            saved_style = Some(self.style);
+            closes_bracket = self.formula_part(if childless { "" } else { &name }, tag);
+        }
 
         match disposition {
             Disposition::Skip | Disposition::Void(_) => unreachable_disposition(),
@@ -661,6 +858,7 @@ impl Builder {
                         self.link =
                             non_empty_attr(tag, "href").and_then(|href| self.resolve(&href));
                     }
+                    InlineTag::Quotation => self.push_text("\u{201c}"),
                 }
             }
             Disposition::Block(block) => self.start_block(block, tag),
@@ -673,6 +871,9 @@ impl Builder {
                 disposition,
                 saved_style,
                 saved_link,
+                children: 0,
+                closes_bracket,
+                stacked: is_stack(tag),
             });
         } else if let Some(style) = saved_style {
             self.style = style;
@@ -770,17 +971,7 @@ impl Builder {
 
     fn void_element(&mut self, void: VoidTag, tag: &Tag) {
         match void {
-            VoidTag::Break => {
-                if self.pre_depth > 0 {
-                    self.pre_text.push('\n');
-                } else if !self.spans.is_empty() {
-                    self.spans.push(Span {
-                        text: "\n".to_owned(),
-                        style: self.style,
-                        link: self.link.clone(),
-                    });
-                }
-            }
+            VoidTag::Break => self.push_break(),
             VoidTag::Rule => {
                 self.flush();
                 self.push_block(BlockKind::Rule);
@@ -826,6 +1017,9 @@ impl Builder {
         let Some(index) = self.open.iter().rposition(|el| el.name == name) else {
             return;
         };
+        if !matches!(classify(&name), Disposition::Flatten) {
+            self.end_echo();
+        }
 
         while self.open.len() > index {
             let Some(element) = self.open.pop() else {
@@ -845,6 +1039,26 @@ impl Builder {
             return;
         }
 
+        if element.closes_bracket {
+            self.push_text(")");
+        }
+        if element.name == "math" {
+            self.echo = self
+                .formula
+                .take()
+                .map(|formula| formula.glyphs)
+                .filter(|left| !left.is_empty() && left.len() <= LONGEST_ECHO)
+                .map(|left| Echo {
+                    left,
+                    held: String::new(),
+                });
+        }
+        if matches!(
+            element.disposition,
+            Disposition::Inline(InlineTag::Quotation)
+        ) {
+            self.push_text("\u{201d}");
+        }
         if let Some(style) = element.saved_style {
             self.style = style;
         }
@@ -912,7 +1126,7 @@ impl TokenSink for Builder {
                 TagKind::StartTag => return self.start_tag(&tag),
                 TagKind::EndTag => self.end_tag(&tag),
             },
-            Token::CharacterTokens(text) => self.push_text(&text),
+            Token::CharacterTokens(text) => self.text_token(&text),
             Token::CommentToken(_)
             | Token::DoctypeToken(_)
             | Token::NullCharacterToken
@@ -1492,6 +1706,202 @@ mod tests {
         );
         assert_eq!(text_of(&doc), "before after");
         assert_eq!(kinds(&doc), ["paragraph"]);
+    }
+
+    #[test]
+    fn a_formula_does_not_break_its_sentence_into_paragraphs() {
+        let doc = transform(
+            "<p>The mass <math><mi>m</mi></math> of a body</p>",
+            &lenient_ctx(),
+        );
+        assert_eq!(doc.blocks.len(), 1, "{:?}", doc.blocks);
+        assert_eq!(text_of(&doc), "The mass m of a body");
+    }
+
+    #[test]
+    fn a_formula_shows_its_structure_and_not_its_source() {
+        for (math, shown) in [
+            (
+                "<mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac>",
+                "(a+b)/2",
+            ),
+            ("<msqrt><mn>2</mn></msqrt><mi>r</mi>", "\u{221a}(2)r"),
+            ("<mroot><mi>x</mi><mn>3</mn></mroot>", "(x)1/3"),
+            (
+                "<mroot><mrow><mi>x</mi><mi>y</mi></mrow>\
+                 <mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></mroot>",
+                "(xy)1/(n+1)",
+            ),
+            (
+                "<mo>(</mo><mfrac linethickness=\"0px\"><mi>n</mi><mi>k</mi></mfrac><mo>)</mo>",
+                "(n\nk)",
+            ),
+            (
+                "<mfrac linethickness=\"2px\"><mi>n</mi><mi>k</mi></mfrac>",
+                "n/k",
+            ),
+            (
+                "<mtable>\n <mtr>\n <mtd><mi>a</mi></mtd> <mtd><mi>b</mi></mtd></mtr>\
+                 <mtr><mtd><mi>c</mi></mtd></mtr></mtable>",
+                "a b\nc",
+            ),
+            ("<mi>x</mi><mtext> if </mtext><mi>y</mi>", "x if y"),
+            (
+                "<semantics><mrow><mi>\u{3b1}</mi></mrow>\
+                 <annotation encoding=\"application/x-tex\">\\alpha</annotation></semantics>",
+                "\u{3b1}",
+            ),
+        ] {
+            let doc = transform(
+                &format!("<p>So <math>{math}</math> holds.</p>"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), format!("So {shown} holds."));
+        }
+    }
+
+    #[test]
+    fn exponents_and_indices_of_a_formula_are_raised_and_lowered() {
+        let doc = transform(
+            "<math><msup><mi>a</mi><mn>1</mn></msup><msub><mi>b</mi><mn>2</mn></msub>\
+             <msubsup><mi>c</mi><mn>3</mn><mn>4</mn></msubsup></math>",
+            &lenient_ctx(),
+        );
+        let BlockKind::Paragraph { spans } = &doc.blocks[0].kind else {
+            panic!("{:?}", doc.blocks)
+        };
+        let drawn: Vec<(&str, bool, bool)> = spans
+            .iter()
+            .map(|s| (s.text.as_str(), s.style.superscript, s.style.subscript))
+            .collect();
+        assert_eq!(
+            drawn,
+            [
+                ("a", false, false),
+                ("1", true, false),
+                ("b", false, false),
+                ("2", false, true),
+                ("c", false, false),
+                ("3", false, true),
+                ("4", true, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_index_of_a_root_is_raised() {
+        let doc = transform(
+            "<math><mroot><mi>x</mi><mn>3</mn></mroot><mi>y</mi></math>",
+            &lenient_ctx(),
+        );
+        let BlockKind::Paragraph { spans } = &doc.blocks[0].kind else {
+            panic!("{:?}", doc.blocks)
+        };
+        let drawn: Vec<(&str, bool)> = spans
+            .iter()
+            .map(|s| (s.text.as_str(), s.style.superscript))
+            .collect();
+        assert_eq!(drawn, [("(x)", false), ("1/3", true), ("y", false)]);
+    }
+
+    #[test]
+    fn function_names_stand_apart_from_their_neighbours() {
+        const LOG: &str = "<mi>log</mi><mo>\u{2061}</mo>";
+        for (math, shown) in [
+            (format!("<mi>n</mi>{LOG}<mi>n</mi>"), "n log n"),
+            (
+                format!("{LOG}<mo>(</mo><mi>n</mi><mo>)</mo><mi>m</mi>"),
+                "log(n)m",
+            ),
+            (
+                format!("<msub><mrow>{LOG}</mrow><mn>2</mn></msub><mi>n</mi><mi>m</mi>"),
+                "log2 nm",
+            ),
+            (format!("<msub><mi>x</mi><mrow>{LOG}</mrow></msub>"), "xlog"),
+            (format!("<mn>1</mn><mo>+</mo>{LOG}<mi>n</mi>"), "1+log n"),
+            (
+                format!("<msup><mi>e</mi><mrow><mi>n</mi>{LOG}<mi>n</mi></mrow></msup>"),
+                "en log n",
+            ),
+            (
+                "<msup><mi>x</mi><mn>2</mn></msup><mi>max</mi>".to_owned(),
+                "x2 max",
+            ),
+        ] {
+            let doc = transform(&format!("<math>{math}</math>"), &lenient_ctx());
+            assert_eq!(text_of(&doc), shown, "{math}");
+        }
+    }
+
+    #[test]
+    fn a_formula_with_signs_drawn_as_pictures_in_its_second_copy_shows_once() {
+        for (math, visual, shown) in [
+            (
+                "<mover><mi>x</mi><mo stretchy=\"true\">\u{203e}</mo></mover><mi>y</mi>",
+                "xy",
+                "x\u{203e}y",
+            ),
+            (
+                "<mover><mi>v</mi><mo>\u{20d7}</mo></mover>",
+                "v",
+                "v\u{20d7}",
+            ),
+            (
+                "<mi>a</mi><mo>=\u{338}</mo><mi>b</mi>",
+                "a\u{e020}=b",
+                "a=\u{338}b",
+            ),
+        ] {
+            let doc = transform(
+                &format!("<p>So <math>{math}</math>{visual} holds.</p>"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), format!("So {shown} holds."));
+        }
+    }
+
+    #[test]
+    fn a_formula_sent_twice_shows_once() {
+        let math = "<math><semantics><mrow><mi>a</mi><mo>=</mo>\
+                    <mfrac><mi>b</mi><mi>c</mi></mfrac></mrow>\
+                    <annotation>a=\\frac{b}{c}</annotation></semantics></math>";
+        for visual in [
+            "a=cb\u{200b}",
+            "<span aria-hidden=\"true\"><span>\u{200b}</span>a = <span>c</span><span>b</span></span>",
+        ] {
+            let doc = transform(&format!("<p>So {math}{visual} holds.</p>"), &lenient_ctx());
+            assert_eq!(
+                text_of(&doc).replace('\u{200b}', ""),
+                "So a=b/c holds.",
+                "{visual}"
+            );
+        }
+        let doc = transform("<math><mi>x</mi></math>x", &lenient_ctx());
+        assert_eq!(text_of(&doc), "x");
+    }
+
+    #[test]
+    fn text_that_only_begins_like_the_formula_before_it_stays_whole() {
+        for (after, shown) in [
+            ("ab is short", "abcab is short"),
+            ("ab<b>c</b>", "abcabc"),
+            ("ab", "abcab"),
+            (" abc", "abc abc"),
+        ] {
+            let doc = transform(
+                &format!("<p><math><mi>abc</mi></math>{after}</p>"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), shown);
+        }
+        let doc = transform("<math><mi>abc</mi></math>ab", &lenient_ctx());
+        assert_eq!(text_of(&doc), "abcab");
+    }
+
+    #[test]
+    fn a_quotation_keeps_its_marks() {
+        let doc = transform("<p>He said <q>go now</q>.</p>", &lenient_ctx());
+        assert_eq!(text_of(&doc), "He said \u{201c}go now\u{201d}.");
     }
 
     #[test]
