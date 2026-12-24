@@ -18,6 +18,7 @@ const PROBE_QML: &str = r"
             plain.text = words
             return '' + (styled.implicitWidth - plain.implicitWidth)
         }
+        function link(markup) { styled.text = markup; return styled.linkAt(3, 5) }
         function lines(markup) { styled.text = markup; return '' + styled.lineCount }
     }
 ";
@@ -63,4 +64,15 @@ fn article_text_reaches_the_screen_as_written() {
     );
     let address = styled("<p>Street 1<br>\n00100 Helsinki<br><br>Finland</p>");
     assert_eq!(call!("lines", address), "4", "every <br> starts a new line");
+    let query = r#"<p><a href="https://shop.example/s?cat=7&amp;page=2">Page two</a></p>"#;
+    assert_eq!(
+        call!("link", styled(query)),
+        "https://shop.example/s?cat=7&page=2",
+        "a link opens the address it names"
+    );
+    let quote = r#"<p><a href="https://en.example/wiki/Schr&#39;s_cat">Page two</a></p>"#;
+    assert_eq!(
+        call!("link", styled(quote)),
+        "https://en.example/wiki/Schr%27s_cat"
+    );
 }
