@@ -197,6 +197,19 @@ mod tests {
     }
 
     #[test]
+    fn every_known_character_is_placed_as_itself() {
+        for (html, wanted) in [
+            (
+                "x<sup>0123456789+-=()abcdefghijklmnoprstuvwxyz</sup>",
+                "x⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ",
+            ),
+            ("x<sub>0123456789+-=()</sub>", "x₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎"),
+        ] {
+            assert_eq!(drawn(html), wanted, "{html}");
+        }
+    }
+
+    #[test]
     fn raised_words_and_brackets_stay_as_written() {
         for html in [
             "as shown<sup>[1]</sup>",
