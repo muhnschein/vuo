@@ -136,5 +136,10 @@ fn a_running_connection_test_shows_and_ends_with_an_answer_or_an_edit() {
             state = call("poll", "");
         }
         assert_eq!(state, "ready failed", "{page}");
+        assert_eq!(
+            call("retype", "Server address"),
+            "ready",
+            "{page}: the answer goes with the address it was for"
+        );
     }
 }

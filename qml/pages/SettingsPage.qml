@@ -29,6 +29,11 @@ Page {
         }
     }
 
+    function forgetTest() {
+        noticePoll.running = false
+        testResult.visible = false
+    }
+
     Component.onCompleted: {
         settings.reload()
         serverField.text = settings.serverUrl
@@ -69,7 +74,7 @@ Page {
                 placeholderText: qsTrId("vuo-settings-server-placeholder")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
                 onTextChanged: {
-                    noticePoll.running = false
+                    page.forgetTest()
                     if (page.ready) {
                         settings.serverUrl = text
                     }
@@ -84,7 +89,7 @@ Page {
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                 onTextChanged: {
-                    noticePoll.running = false
+                    page.forgetTest()
                     if (page.ready) {
                         settings.apiKey = text
                     }

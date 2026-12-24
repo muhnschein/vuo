@@ -34,6 +34,11 @@ Dialog {
         }
     }
 
+    function forgetTest() {
+        noticePoll.running = false
+        testResult.visible = false
+    }
+
     Component.onCompleted: settings.reload()
 
     onAccepted: {
@@ -78,7 +83,7 @@ Dialog {
                 //% "https://miniflux.example.com"
                 placeholderText: qsTrId("vuo-setup-server-placeholder")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
-                onTextChanged: noticePoll.running = false
+                onTextChanged: dialog.forgetTest()
             }
 
             TextField {
@@ -88,7 +93,7 @@ Dialog {
                 label: qsTrId("vuo-setup-key-label")
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                onTextChanged: noticePoll.running = false
+                onTextChanged: dialog.forgetTest()
             }
 
             Label {
