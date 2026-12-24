@@ -52,6 +52,11 @@ pub struct TransportConfig {
     /// Shrinking deadline, not per-hop: per-hop × `max_redirects` lets slow
     /// redirector hold sync 4× longer.
     pub request_timeout: Duration,
+    /// How long unused connection may be reused.
+    ///
+    /// Covers requests of one sync. Longer → next refresh goes out on
+    /// connection that network change killed, waits whole read timeout.
+    pub pool_idle_timeout: Duration,
     /// Hard cap on any response body (§9.1: this is a phone).
     pub max_response_bytes: usize,
     /// Most redirect hops [`Transport::send`] follows before refusing.
@@ -69,6 +74,7 @@ impl Default for TransportConfig {
             connect_timeout: Duration::from_secs(15),
             read_timeout: Duration::from_secs(30),
             request_timeout: Duration::from_secs(120),
+            pool_idle_timeout: Duration::from_secs(10),
             max_response_bytes: 32 * 1024 * 1024,
             max_redirects: 3,
             extra_ca_pem: None,
@@ -131,6 +137,7 @@ impl Transport {
                 .connect_timeout(config.connect_timeout)
                 .read_timeout(config.read_timeout)
                 .timeout(config.request_timeout)
+                .pool_idle_timeout(config.pool_idle_timeout)
                 .redirect(reqwest::redirect::Policy::none())
         };
 
