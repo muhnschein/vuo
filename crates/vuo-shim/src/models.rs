@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 
 use qmetaobject::{
     qt_base_class, qt_method, qt_property, qt_signal, QAbstractListModel, QByteArray, QMetaType,
-    QModelIndex, QObject, QString, QVariant, QVariantList, USER_ROLE,
+    QModelIndex, QObject, QString, QVariant, QVariantList, QVariantMap, USER_ROLE,
 };
 use vuo_core::db::store;
 #[allow(unused_imports)]
@@ -1388,6 +1388,12 @@ pub struct FeedModel {
     feedIdAt: qt_method!(fn(&self, row: i32) -> i64),
     pollSync: qt_method!(fn(&mut self) -> bool),
     markFeedRead: qt_method!(fn(&mut self, row: i32)),
+    findFeeds: qt_method!(fn(&mut self, address: QString)),
+    /// Feeds the server found where reader has to choose: `{ title, url }` each,
+    /// FOREIGN TEXT, plain text only. Empty once shown, see `foundFeedsShown`.
+    pub foundFeeds: qt_property!(QVariantList; NOTIFY foundFeedsChanged),
+    foundFeedsShown: qt_method!(fn(&mut self)),
+    foundFeedsChanged: qt_signal!(),
     subscribe: qt_method!(fn(&mut self, feed_url: QString)),
     unsubscribe: qt_method!(fn(&mut self, feed_id: i64)),
     updateFeed: qt_method!(
@@ -1401,11 +1407,12 @@ pub struct FeedModel {
             hide_globally: bool,
         ) -> bool
     ),
-    /// What failed at the server and hasn't been shown yet: `"subscribe"`,
-    /// `"unsubscribe"`, `"save"` (feed settings), or empty. Stays until a page has shown it, see
+    /// What failed at the server and hasn't been shown yet: `"find"` (no feed at
+    /// that address), `"subscribe"`, `"unsubscribe"`, `"save"` (feed settings),
+    /// or empty. Stays until a page has shown it, see
     /// `failureShown`.
     pub failedAction: qt_property!(QString; NOTIFY failureChanged),
-    /// The server's reason for `failedAction`. FOREIGN TEXT: plain text only.
+    /// The server's reason for `failedAction`; for `"find"` the address. FOREIGN TEXT: plain text only.
     pub failedReason: qt_property!(QString; NOTIFY failureChanged),
     failureShown: qt_method!(fn(&mut self)),
     failureChanged: qt_signal!(),
@@ -1462,6 +1469,38 @@ impl FeedModel {
             self.reload();
             ctx.send(Command::FlushOutbox);
         }
+    }
+
+    fn findFeeds(&mut self, address: QString) {
+        let Some(ctx) = self.context() else { return };
+        let typed = address.to_string();
+        let typed = typed.trim();
+        if typed.is_empty() {
+            return;
+        }
+        let address = if typed.contains("://") {
+            typed.to_owned()
+        } else {
+            format!("https://{typed}")
+        };
+        ctx.send(Command::FindFeeds { address });
+    }
+
+    fn show_found_feeds(&mut self, feeds: Vec<vuo_core::model::FoundFeed>) {
+        self.foundFeeds = feeds
+            .into_iter()
+            .map(|feed| {
+                let mut row = QVariantMap::default();
+                row.insert("title".into(), QString::from(feed.title).into());
+                row.insert("url".into(), QString::from(feed.url.as_str()).into());
+                QVariant::from(row)
+            })
+            .collect();
+        self.foundFeedsChanged();
+    }
+
+    fn foundFeedsShown(&mut self) {
+        self.show_found_feeds(Vec::new());
     }
 
     fn subscribe(&mut self, feed_url: QString) {
@@ -1578,6 +1617,7 @@ impl FeedModel {
             matches!(
                 notice,
                 Notice::FeedUpdated { .. }
+                    | Notice::FeedsFound { .. }
                     | Notice::Subscribed { .. }
                     | Notice::Unsubscribed { .. }
             )
@@ -1595,6 +1635,10 @@ impl FeedModel {
                         self.set_failure("save", message);
                     }
                 }
+                Notice::FeedsFound { address, feeds } if feeds.is_empty() => {
+                    self.set_failure("find", address);
+                }
+                Notice::FeedsFound { feeds, .. } => self.show_found_feeds(feeds),
                 Notice::Subscribed { ok: false, message } => {
                     self.set_failure("subscribe", message);
                 }

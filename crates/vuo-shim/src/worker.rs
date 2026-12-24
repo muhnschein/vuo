@@ -170,10 +170,16 @@ pub enum Command {
     /// HTTPS round trip would re-arm radio per tap. Worker coalesces: see
     /// [`FLUSH_DEBOUNCE`].
     FlushOutbox,
-    /// Subscribe to feed. *Server* discovers and fetches it; §3: local feed
-    /// fetching = project's most important boundary.
+    /// Subscribe to the feed at an address, or offer the choice when a site has
+    /// several. *Server* discovers and fetches; §3: local feed fetching =
+    /// project's most important boundary.
+    FindFeeds {
+        /// Address of a site or a feed, with scheme.
+        address: String,
+    },
+    /// Subscribe to one feed.
     Subscribe {
-        /// The address the user entered; the server finds the feed from it.
+        /// The feed's own address.
         feed_url: String,
     },
     /// Unsubscribe from a feed on the server.
@@ -241,6 +247,7 @@ impl Command {
         match self {
             Command::Sync => "Sync",
             Command::FlushOutbox => "FlushOutbox",
+            Command::FindFeeds { .. } => "FindFeeds",
             Command::Subscribe { .. } => "Subscribe",
             Command::Unsubscribe { .. } => "Unsubscribe",
             Command::UpdateFeed { .. } => "UpdateFeed",
@@ -419,6 +426,37 @@ impl std::fmt::Debug for Worker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Worker { .. }")
     }
+}
+
+async fn subscribe(
+    db: &mut Database,
+    client: &MinifluxClient,
+    retention: Option<i64>,
+    feed_url: &str,
+) -> vuo_core::Result<()> {
+    client.create_feed(feed_url, None).await?;
+    let options = SyncOptions {
+        retention_secs: retention,
+        ..SyncOptions::default()
+    };
+    if let Err(e) = sync::sync(db, client, options).await {
+        tracing::warn!(error = %e, "the sync after subscribing failed");
+    }
+    Ok(())
+}
+
+fn tell_subscribed(
+    outcome: vuo_core::Result<()>,
+    signal: &crate::context::SyncSignal,
+    on_event: &impl Fn(Event),
+) {
+    let ok = outcome.is_ok();
+    let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+    signal.post(Notice::Subscribed {
+        ok,
+        message: message.clone(),
+    });
+    on_event(Event::SubscriptionChanged { ok, message });
 }
 
 impl Worker {
@@ -657,28 +695,32 @@ impl Worker {
                             }
                             next_sync = next_interval_after(interval, std::time::Instant::now());
                         }
-                        Command::Subscribe { feed_url } => {
-                            let added = runtime.block_on(client.create_feed(&feed_url, None));
-                            if added.is_ok() {
-                                if let Err(e) = runtime.block_on(sync::sync(
+                        Command::FindFeeds { address } => {
+                            let found = runtime.block_on(client.discover_feeds(&address));
+                            let outcome = match found.as_deref() {
+                                Ok([only]) => runtime.block_on(subscribe(
                                     db,
                                     client,
-                                    SyncOptions {
-                                        retention_secs: retention,
-                                        ..SyncOptions::default()
-                                    },
-                                )) {
-                                    tracing::warn!(error = %e, "the sync after subscribing failed");
+                                    retention,
+                                    only.url.as_str(),
+                                )),
+                                Ok(_) => {
+                                    signal.post(Notice::FeedsFound {
+                                        address,
+                                        feeds: found.unwrap_or_default(),
+                                    });
+                                    continue;
                                 }
-                                guard.changed = true;
-                            }
-                            let ok = added.is_ok();
-                            let message = added.err().map(|e| e.to_string()).unwrap_or_default();
-                            signal.post(Notice::Subscribed {
-                                ok,
-                                message: message.clone(),
-                            });
-                            on_event(Event::SubscriptionChanged { ok, message });
+                                Err(_) => found.map(drop),
+                            };
+                            guard.changed = outcome.is_ok();
+                            tell_subscribed(outcome, &signal, &on_event);
+                        }
+                        Command::Subscribe { feed_url } => {
+                            let outcome =
+                                runtime.block_on(subscribe(db, client, retention, &feed_url));
+                            guard.changed = outcome.is_ok();
+                            tell_subscribed(outcome, &signal, &on_event);
                         }
                         Command::Unsubscribe { feed_id } => {
                             let outcome = match runtime.block_on(client.delete_feed(feed_id)) {

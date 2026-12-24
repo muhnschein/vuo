@@ -33,6 +33,7 @@ const PROBE_QML: &str = r#"
         Item {
             id: stack
             function push(url, props) { root.pushed = { url: url, props: props } }
+            function pop() { root.pushed = null }
         }
         FeedModel { id: feeds }
         Loader { id: list; width: 540; height: 960 }
@@ -133,6 +134,34 @@ const PROBE_QML: &str = r#"
             adding.item.accepted()
             return 'ok'
         }
+        function findTimer(node) {
+            return find(node, function(n) {
+                return n.triggeredOnStart !== undefined && n.interval === 1
+            })
+        }
+        function offered() {
+            root.pushed = null
+            var timer = findTimer(list.item)
+            if (timer.running) { timer.triggered() }
+            if (!root.pushed) { return 'nothing' }
+            var props = root.pushed.props
+            props.pageStack = stack
+            settings.setSource(root.pushed.url, props)
+            if (settings.status !== Loader.Ready) { return 'failed to load' }
+            return props.feeds.map(function(f) { return f.title + ' ' + f.url }).join(', ')
+        }
+        function take(title) {
+            var view = find(settings.item, function(n) {
+                return n.delegate !== undefined && n.contentItem !== undefined
+            })
+            view.forceLayout()
+            find(view.contentItem, function(n) {
+                return n.objectName === "foundFeed" && find(n, function(m) {
+                    return m.text === title
+                }) !== null
+            }).clicked()
+            return root.pushed === null ? 'closed' : 'still open'
+        }
         function flip(text) {
             var knob = find(settings.item, function(n) {
                 return n.automaticCheck !== undefined && n.text === text
@@ -175,7 +204,9 @@ fn repo_root() -> std::path::PathBuf {
         .to_path_buf()
 }
 
-fn miniflux(status: u16, reply: &'static str) -> (String, mpsc::Receiver<String>) {
+fn miniflux(
+    answer: impl Fn(&str) -> (u16, &'static str) + Send + 'static,
+) -> (String, mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let url = format!("http://{}/", listener.local_addr().expect("address"));
     let (seen, requests) = mpsc::channel();
@@ -198,8 +229,9 @@ fn miniflux(status: u16, reply: &'static str) -> (String, mpsc::Receiver<String>
             let mut body = vec![0; length];
             reader.read_exact(&mut body).expect("body");
             let request = head[0].trim_end_matches(" http/1.1");
-            seen.send(format!("{request} {}", String::from_utf8_lossy(&body)))
-                .ok();
+            let request = format!("{request} {}", String::from_utf8_lossy(&body));
+            let (status, reply) = answer(&request);
+            seen.send(request).ok();
             write!(
                 reader.get_mut(),
                 "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
@@ -284,7 +316,7 @@ fn poll_until(engine: &mut QmlEngine, method: &str, wanted: impl Fn(&str) -> boo
 
 fn a_rename_that_moves_the_feed_leaves_its_neighbour_alone(engine: &mut QmlEngine) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let (server, requests) = miniflux(201, "{}");
+    let (server, requests) = miniflux(|_| (201, "{}"));
     mirror(
         &dir,
         server,
@@ -314,7 +346,7 @@ fn a_rename_that_moves_the_feed_leaves_its_neighbour_alone(engine: &mut QmlEngin
 
 fn a_refused_edit_is_told_on_the_page_the_reader_is_on(engine: &mut QmlEngine) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let (server, _requests) = miniflux(500, r#"{"error_message":"no such luck"}"#);
+    let (server, _requests) = miniflux(|_| (500, r#"{"error_message":"no such luck"}"#));
     mirror(&dir, server, THREE_FEEDS);
     open_list(engine);
     assert_eq!(call(engine, "openSettingsOf", &["Beta"]), "Beta");
@@ -346,12 +378,9 @@ fn a_refused_edit_is_told_on_the_page_the_reader_is_on(engine: &mut QmlEngine) {
 
 fn a_refused_feed_is_told_on_the_list(engine: &mut QmlEngine) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let (server, _requests) = miniflux(500, r#"{"error_message":"no such luck"}"#);
+    let (server, _requests) = miniflux(|_| (500, r#"{"error_message":"no such luck"}"#));
     mirror(&dir, server, THREE_FEEDS);
-    open_list(engine);
-    let page = file_url("qml/pages/AddFeedPage.qml");
-    let address = "https://blog.example/feed.xml";
-    assert_eq!(call(engine, "addFeed", &[&page, address]), "ok");
+    add(engine, "https://blog.example/feed.xml");
 
     poll_until(engine, "banner", |told| told != "silent");
     let told = call(engine, "banner", &[]);
@@ -359,12 +388,80 @@ fn a_refused_feed_is_told_on_the_list(engine: &mut QmlEngine) {
     assert!(told.contains("no such luck"), "{told}");
 }
 
+fn add(engine: &mut QmlEngine, typed: &str) {
+    open_list(engine);
+    let page = file_url("qml/pages/AddFeedPage.qml");
+    assert_eq!(call(engine, "addFeed", &[&page, typed]), "ok");
+}
+
+fn a_site_address_subscribes_to_the_feed_found_there(engine: &mut QmlEngine) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (server, requests) = miniflux(|request| {
+        if request.starts_with("post /v1/discover ") {
+            let found = r#"[{"title":"Blog","url":"https://blog.example/feed.xml","type":"rss"}]"#;
+            (200, found)
+        } else if request.starts_with("post /v1/feeds ") {
+            (201, r#"{"feed_id":9}"#)
+        } else {
+            (404, "{}")
+        }
+    });
+    mirror(&dir, server, THREE_FEEDS);
+    add(engine, " blog.example ");
+    assert_eq!(
+        requests.recv_timeout(HANG).expect("the server is asked"),
+        r#"post /v1/discover {"url":"https://blog.example"}"#
+    );
+    assert_eq!(
+        requests.recv_timeout(HANG).expect("the feed is added"),
+        r#"post /v1/feeds {"feed_url":"https://blog.example/feed.xml"}"#
+    );
+}
+
+fn a_site_with_several_feeds_lets_the_reader_choose(engine: &mut QmlEngine) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (server, requests) = miniflux(|request| {
+        if request.starts_with("post /v1/discover ") {
+            let found = r#"[{"title":"Articles","url":"https://blog.example/a.xml"},
+                            {"title":"Comments","url":"https://blog.example/c.xml"}]"#;
+            (200, found)
+        } else {
+            (201, r#"{"feed_id":9}"#)
+        }
+    });
+    mirror(&dir, server, THREE_FEEDS);
+    add(engine, "http://blog.example/");
+    assert_eq!(
+        requests.recv_timeout(HANG).expect("the server is asked"),
+        r#"post /v1/discover {"url":"http://blog.example/"}"#
+    );
+    poll_until(engine, "offered", |offered| offered != "nothing");
+    assert_eq!(call(engine, "take", &["Comments"]), "closed");
+    assert_eq!(
+        requests.recv_timeout(HANG).expect("the choice is added"),
+        r#"post /v1/feeds {"feed_url":"https://blog.example/c.xml"}"#
+    );
+    assert_eq!(call(engine, "offered", &[]), "nothing", "offered once");
+}
+
+fn a_site_without_a_feed_is_told_on_the_list(engine: &mut QmlEngine) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (server, _requests) = miniflux(|_| (404, r#"{"error_message":"Resource Not Found"}"#));
+    mirror(&dir, server, THREE_FEEDS);
+    add(engine, "blog.example");
+    poll_until(engine, "banner", |told| told != "silent");
+    assert_eq!(
+        call(engine, "banner", &[]),
+        "Could not find a feed at https://blog.example"
+    );
+}
+
 const THREE_FEEDS: &str =
     "INSERT INTO feeds (id, title) VALUES (1, 'Alpha'), (2, 'Beta'), (3, 'Gamma');";
 
 fn unsubscribe_removes_the_feed_it_was_chosen_for_after_the_list_reordered(engine: &mut QmlEngine) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let (server, requests) = miniflux(204, "");
+    let (server, requests) = miniflux(|_| (204, ""));
     let paths = mirror(&dir, server, THREE_FEEDS);
     open_list(engine);
     assert_eq!(call(engine, "chooseUnsubscribe", &["Alpha"]), "ok");
@@ -387,7 +484,7 @@ fn unsubscribe_removes_the_feed_it_was_chosen_for_after_the_list_reordered(engin
 
 fn a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(engine: &mut QmlEngine) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let (server, _requests) = miniflux(500, r#"{"error_message":"no such luck"}"#);
+    let (server, _requests) = miniflux(|_| (500, r#"{"error_message":"no such luck"}"#));
     mirror(&dir, server, THREE_FEEDS);
     open_list(engine);
     assert_eq!(call(engine, "chooseUnsubscribe", &["Beta"]), "ok");
@@ -422,7 +519,7 @@ fn a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(engine: &mut QmlEng
 
 fn the_app_hears_of_a_refusal_that_changed_no_article(engine: &mut QmlEngine) {
     let dir = tempfile::tempdir().expect("tempdir");
-    let (server, _requests) = miniflux(500, "{}");
+    let (server, _requests) = miniflux(|_| (500, "{}"));
     mirror(&dir, server, THREE_FEEDS);
     open_list(engine);
     assert_eq!(
@@ -447,5 +544,8 @@ fn feed_pages_act_on_the_feed_they_were_opened_for() {
     a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(&mut engine);
     a_refused_edit_is_told_on_the_page_the_reader_is_on(&mut engine);
     a_refused_feed_is_told_on_the_list(&mut engine);
+    a_site_address_subscribes_to_the_feed_found_there(&mut engine);
+    a_site_with_several_feeds_lets_the_reader_choose(&mut engine);
+    a_site_without_a_feed_is_told_on_the_list(&mut engine);
     the_app_hears_of_a_refusal_that_changed_no_article(&mut engine);
 }
