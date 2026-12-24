@@ -536,8 +536,12 @@ impl SyncSignal {
         self.open_entry.load(std::sync::atomic::Ordering::Acquire)
     }
 
-    /// Record that article opened. Called from Qt thread.
+    /// Record that article opened; answer left from an earlier opening is
+    /// dropped. Called from Qt thread.
     pub fn set_open_entry(&self, entry_id: i64) {
+        if let Ok(mut slot) = self.entry_refreshed.lock() {
+            *slot = None;
+        }
         self.open_entry
             .store(entry_id, std::sync::atomic::Ordering::Release);
     }
@@ -623,6 +627,16 @@ mod tests {
         assert_eq!(signal.open_entry(), 8);
         signal.close_entry(8);
         assert_eq!(signal.open_entry(), 0);
+    }
+
+    #[test]
+    fn an_answer_nobody_took_is_not_given_to_the_next_opening() {
+        let signal = SyncSignal::default();
+        signal.set_open_entry(7);
+        signal.post_entry_refreshed(7, true);
+        signal.close_entry(7);
+        signal.set_open_entry(7);
+        assert_eq!(signal.take_entry_refreshed(7), None);
     }
 
     #[test]

@@ -597,6 +597,9 @@ impl Worker {
                     }
 
                     let (Some(db), Some(client)) = (db.as_mut(), client.as_ref()) else {
+                        if let Command::RefreshEntry { entry_id } = command {
+                            signal.post_entry_refreshed(entry_id, false);
+                        }
                         tracing::warn!(
                             command = command.name(),
                             "no account is configured; dropping the command"
@@ -833,16 +836,14 @@ impl Worker {
                             if signal.open_entry() == entry_id {
                                 let fetch = sync::pull::entry(db, client, EntryId(entry_id));
                                 let fetched = runtime.block_on(async {
-                                    tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch).await
+                                    tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch)
+                                        .await
+                                        .unwrap_or(Err(vuo_core::Error::Cancelled))
                                 });
                                 guard.changed = match fetched {
-                                    Ok(Ok(changed)) => changed,
-                                    Ok(Err(e)) => {
+                                    Ok(changed) => changed,
+                                    Err(e) => {
                                         tracing::info!(error = %e, "keeping the article as held");
-                                        false
-                                    }
-                                    Err(_) => {
-                                        tracing::info!("no answer in time; keeping the article as held");
                                         false
                                     }
                                 };
@@ -1472,6 +1473,15 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         }
         arm_that_returns_early(&signal);
         assert!(!signal.is_running(), "an early return must still clear");
+    }
+
+    #[test]
+    fn an_opened_article_gets_its_answer_from_a_worker_without_an_account() {
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), |_| {});
+        assert!(worker.send(Command::RefreshEntry { entry_id: 7 }));
+        drop(worker);
+        assert_eq!(signal.take_entry_refreshed(7), Some(false));
     }
 
     #[test]
