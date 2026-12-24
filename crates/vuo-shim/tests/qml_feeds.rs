@@ -126,6 +126,13 @@ const PROBE_QML: &str = r#"
             settings.item.status = 2
             return ''
         }
+        Loader { id: adding }
+        function addFeed(url, address) {
+            adding.setSource(url, { model: feeds, feedUrl: address })
+            if (adding.status !== Loader.Ready) { return 'failed to load' }
+            adding.item.accepted()
+            return 'ok'
+        }
         function flip(text) {
             var knob = find(settings.item, function(n) {
                 return n.automaticCheck !== undefined && n.text === text
@@ -337,6 +344,21 @@ fn a_refused_edit_is_told_on_the_page_the_reader_is_on(engine: &mut QmlEngine) {
     assert_eq!(call(engine, "failure", &[]), "", "told once");
 }
 
+fn a_refused_feed_is_told_on_the_list(engine: &mut QmlEngine) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (server, _requests) = miniflux(500, r#"{"error_message":"no such luck"}"#);
+    mirror(&dir, server, THREE_FEEDS);
+    open_list(engine);
+    let page = file_url("qml/pages/AddFeedPage.qml");
+    let address = "https://blog.example/feed.xml";
+    assert_eq!(call(engine, "addFeed", &[&page, address]), "ok");
+
+    poll_until(engine, "banner", |told| told != "silent");
+    let told = call(engine, "banner", &[]);
+    assert!(told.starts_with("Could not add the feed: "), "{told}");
+    assert!(told.contains("no such luck"), "{told}");
+}
+
 const THREE_FEEDS: &str =
     "INSERT INTO feeds (id, title) VALUES (1, 'Alpha'), (2, 'Beta'), (3, 'Gamma');";
 
@@ -424,5 +446,6 @@ fn feed_pages_act_on_the_feed_they_were_opened_for() {
     unsubscribe_removes_the_feed_it_was_chosen_for_after_the_list_reordered(&mut engine);
     a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(&mut engine);
     a_refused_edit_is_told_on_the_page_the_reader_is_on(&mut engine);
+    a_refused_feed_is_told_on_the_list(&mut engine);
     the_app_hears_of_a_refusal_that_changed_no_article(&mut engine);
 }

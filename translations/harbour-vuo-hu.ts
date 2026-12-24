@@ -677,5 +677,9 @@
         <source>Could not save: %1</source>
         <translation>Nem sikerült menteni: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Nem sikerült hozzáadni a hírforrást: %1</translation>
+    </message>
 </context>
 </TS>

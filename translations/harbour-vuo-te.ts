@@ -686,5 +686,9 @@
         <source>Could not save: %1</source>
         <translation>భద్రపరచలేకపోయాం: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>ఫీడ్‌ను చేర్చలేకపోయాం: %1</translation>
+    </message>
 </context>
 </TS>

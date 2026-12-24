@@ -677,5 +677,9 @@
         <source>Could not save: %1</source>
         <translation>Kaydedilemedi: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Akış eklenemedi: %1</translation>
+    </message>
 </context>
 </TS>

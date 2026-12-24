@@ -458,6 +458,14 @@ pub enum Notice {
         /// The username, or the error text.
         message: String,
     },
+    /// Subscribe finished. `message` = server's error text on failure: foreign,
+    /// plain text.
+    Subscribed {
+        /// Whether the server took the feed.
+        ok: bool,
+        /// The server's error text on failure; empty on success.
+        message: String,
+    },
     /// Unsubscribe finished. `message` = server's error text on failure:
     /// foreign, plain text.
     Unsubscribed {

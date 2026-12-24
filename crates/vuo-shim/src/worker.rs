@@ -564,7 +564,9 @@ impl Worker {
                                 .as_ref()
                                 .and_then(|db| outbox::len(db.conn()).ok())
                                 .filter(|pending| *pending > 0)
-                                .and_then(|_| std::time::Instant::now().checked_add(FLUSH_AFTER_START));
+                                .and_then(|_| {
+                                    std::time::Instant::now().checked_add(FLUSH_AFTER_START)
+                                });
                             continue;
                         }
                         Command::SetSyncInterval { minutes } => {
@@ -656,30 +658,27 @@ impl Worker {
                             next_sync = next_interval_after(interval, std::time::Instant::now());
                         }
                         Command::Subscribe { feed_url } => {
-                            let result = runtime.block_on(client.create_feed(&feed_url, None));
-                            match result {
-                                Ok(_) => {
-                                    if let Err(e) = runtime.block_on(sync::sync(
-                                        db,
-                                        client,
-                                        SyncOptions {
-                                            retention_secs: retention,
-                                            ..SyncOptions::default()
-                                        },
-                                    )) {
-                                        tracing::warn!(error = %e, "the sync after subscribing failed");
-                                    }
-                                    guard.changed = true;
-                                    on_event(Event::SubscriptionChanged {
-                                        ok: true,
-                                        message: String::new(),
-                                    });
+                            let added = runtime.block_on(client.create_feed(&feed_url, None));
+                            if added.is_ok() {
+                                if let Err(e) = runtime.block_on(sync::sync(
+                                    db,
+                                    client,
+                                    SyncOptions {
+                                        retention_secs: retention,
+                                        ..SyncOptions::default()
+                                    },
+                                )) {
+                                    tracing::warn!(error = %e, "the sync after subscribing failed");
                                 }
-                                Err(e) => on_event(Event::SubscriptionChanged {
-                                    ok: false,
-                                    message: e.to_string(),
-                                }),
+                                guard.changed = true;
                             }
+                            let ok = added.is_ok();
+                            let message = added.err().map(|e| e.to_string()).unwrap_or_default();
+                            signal.post(Notice::Subscribed {
+                                ok,
+                                message: message.clone(),
+                            });
+                            on_event(Event::SubscriptionChanged { ok, message });
                         }
                         Command::Unsubscribe { feed_id } => {
                             let outcome = match runtime.block_on(client.delete_feed(feed_id)) {

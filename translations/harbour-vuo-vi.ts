@@ -677,5 +677,9 @@
         <source>Could not save: %1</source>
         <translation>Không lưu được: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Không thêm được nguồn tin: %1</translation>
+    </message>
 </context>
 </TS>

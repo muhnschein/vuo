@@ -1401,8 +1401,8 @@ pub struct FeedModel {
             hide_globally: bool,
         ) -> bool
     ),
-    /// What failed at the server and hasn't been shown yet: `"unsubscribe"`,
-    /// `"save"` (feed settings), or empty. Stays until a page has shown it, see
+    /// What failed at the server and hasn't been shown yet: `"subscribe"`,
+    /// `"unsubscribe"`, `"save"` (feed settings), or empty. Stays until a page has shown it, see
     /// `failureShown`.
     pub failedAction: qt_property!(QString; NOTIFY failureChanged),
     /// The server's reason for `failedAction`. FOREIGN TEXT: plain text only.
@@ -1577,7 +1577,9 @@ impl FeedModel {
         let owned = |notice: &Notice| {
             matches!(
                 notice,
-                Notice::FeedUpdated { .. } | Notice::Unsubscribed { .. }
+                Notice::FeedUpdated { .. }
+                    | Notice::Subscribed { .. }
+                    | Notice::Unsubscribed { .. }
             )
         };
         while let Some(notice) = signal.take_notice(owned) {
@@ -1592,6 +1594,9 @@ impl FeedModel {
                     if !ok {
                         self.set_failure("save", message);
                     }
+                }
+                Notice::Subscribed { ok: false, message } => {
+                    self.set_failure("subscribe", message);
                 }
                 Notice::Unsubscribed { ok: false, message } => {
                     self.set_failure("unsubscribe", message);
