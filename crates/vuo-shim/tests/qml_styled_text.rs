@@ -18,6 +18,7 @@ const PROBE_QML: &str = r"
             plain.text = words
             return '' + (styled.implicitWidth - plain.implicitWidth)
         }
+        function lines(markup) { styled.text = markup; return '' + styled.lineCount }
     }
 ";
 
@@ -60,4 +61,6 @@ fn article_text_reaches_the_screen_as_written() {
         "0",
         "every escaped character comes back"
     );
+    let address = styled("<p>Street 1<br>\n00100 Helsinki<br><br>Finland</p>");
+    assert_eq!(call!("lines", address), "4", "every <br> starts a new line");
 }
