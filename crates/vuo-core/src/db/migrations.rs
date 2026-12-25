@@ -1,7 +1,7 @@
 //! Schema migrations.
 //!
 //! §9.4: migrations must preserve outbox; pending user actions survive a
-//! crashed sync. §8.3: migration tests against previous-version fixture
+//! crashed sync. §8: migration tests against previous-version fixture
 //! database, in `tests/migrations.rs`.
 //!
 //! # Adding a migration

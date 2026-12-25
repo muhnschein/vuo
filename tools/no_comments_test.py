@@ -214,7 +214,7 @@ class Scope(unittest.TestCase):
         self.assertFalse(nc.checked("crates/vuo-core/tests/fixtures/x.sh"))
 
     def test_unknown_formats_unchecked(self):
-        self.assertIsNone(nc.language("docs/README.md"))
+        self.assertIsNone(nc.language("doc/PROJECT.md"))
         self.assertIsNone(nc.language("a.json"))
         self.assertIsNone(nc.language("t/seeds/a.html"))
         self.assertIsNone(nc.language("Cargo.lock"))

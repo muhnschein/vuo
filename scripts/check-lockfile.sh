@@ -29,7 +29,7 @@ if [[ -n "$bad" ]]; then
     count=$(printf '%s\n' "$bad" | wc -l)
     echo "  NOTE: $count locked dependencies use edition2024, which cargo $sdk_cargo cannot parse."
     echo "        Vendoring parses every manifest, so these block an SDK build even"
-    echo "        though nothing here compiles them. Tracked in docs/status.md."
+    echo "        though nothing here compiles them. See doc/PROJECT.md, \"Device build\"."
 else
     echo "  no locked dependency uses edition2024"
 fi

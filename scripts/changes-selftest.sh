@@ -26,10 +26,10 @@ says() {
     return 0
 }
 
-says false "docs alone skip the code jobs" $'docs/testing.md\nREADME.md'
+says false "docs alone skip the code jobs" $'doc/PROJECT.md\nREADME.md'
 says false "agent rules alone skip them" "AGENTS.md"
 says true "a source file runs them" "crates/vuo-core/src/net.rs"
-says true "a page runs them" $'docs/testing.md\nqml/pages/EntryListPage.qml'
+says true "a page runs them" $'doc/PROJECT.md\nqml/pages/EntryListPage.qml'
 says true "code after docs still runs them" $'README.md\nMakefile'
 says true "a crate bundle notice runs them" "vendor/README.md"
 says true "third_party docs run them (check-vendored.sh diffs them)" \
