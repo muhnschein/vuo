@@ -12,6 +12,8 @@ WHY = "// why"
 YES = "// yes"
 DOC = "/// Doc."
 NOTE = "# note"
+HASH_WHY = "# why"
+INNER = "//! why"
 CPP = "a.cpp"
 QML = "A.qml"
 
@@ -54,10 +56,10 @@ class Rust(unittest.TestCase):
         self.assertEqual(found("a.rs", text), ["/// Private.", "/// Private fn.", "/// Crate."])
 
     def test_inner_doc_in_test_and_fuzz_crates_found(self):
-        text = "//! why\nfn f() {}\n"
-        self.assertEqual(found("crates/c/tests/t.rs", text), ["//! why"])
-        self.assertEqual(found("crates/c/tests/common/mod.rs", text), ["//! why"])
-        self.assertEqual(found("crates/c/fuzz/fuzz_targets/t.rs", text), ["//! why"])
+        text = INNER + "\nfn f() {}\n"
+        self.assertEqual(found("crates/c/tests/t.rs", text), [INNER])
+        self.assertEqual(found("crates/c/tests/common/mod.rs", text), [INNER])
+        self.assertEqual(found("crates/c/fuzz/fuzz_targets/t.rs", text), [INNER])
         self.assertEqual(found("crates/c/src/tests.rs", text), [])
         self.assertEqual(found("crates/c/examples/e.rs", text), [])
 
@@ -145,7 +147,7 @@ class Hash(unittest.TestCase):
 
     def test_comment_inside_multiline_shell_string_found(self):
         text = 'bash -c "\n    a\n    # why\n    b # tail\n"\necho "#!/bin/sh\n#!/bin/sh"\n'
-        self.assertEqual(found("a.sh", text), ["# why"])
+        self.assertEqual(found("a.sh", text), [HASH_WHY])
 
     def test_shell_escaped_quote(self):
         self.assertEqual(found("a.sh", "echo \\' # x\n"), ["# x"])
@@ -172,13 +174,13 @@ class Hash(unittest.TestCase):
         self.assertEqual(found("a.yml", "k: x # zizmor: ignore[a]\n"), ["# zizmor: ignore[a]"])
 
     def test_containerfile_and_supp(self):
-        self.assertEqual(found("rpm/Containerfile", "# why\nRUN a\n"), ["# why"])
-        self.assertEqual(found("scripts/lsan.supp", "# why\nleak:x\n"), ["# why"])
+        self.assertEqual(found("rpm/Containerfile", "# why\nRUN a\n"), [HASH_WHY])
+        self.assertEqual(found("scripts/lsan.supp", "# why\nleak:x\n"), [HASH_WHY])
 
     def test_formats_without_a_common_extension(self):
-        self.assertEqual(found("qml-stubs/A/qmldir", "# why\nmodule A\n"), ["# why"])
-        self.assertEqual(found("rpm/sdk-images", "# why\n1.0.0.0 sha256:a\n"), ["# why"])
-        self.assertEqual(found("crates/c/fuzz/a.dict", '# why\n"a"\n'), ["# why"])
+        self.assertEqual(found("qml-stubs/A/qmldir", "# why\nmodule A\n"), [HASH_WHY])
+        self.assertEqual(found("rpm/sdk-images", "# why\n1.0.0.0 sha256:a\n"), [HASH_WHY])
+        self.assertEqual(found("crates/c/fuzz/a.dict", '# why\n"a"\n'), [HASH_WHY])
         self.assertEqual(found("crates/c/main.dynlist", "/* why */\n{ main; };\n"), ["/* why */"])
 
     def test_full_line_formats(self):
