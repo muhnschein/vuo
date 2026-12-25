@@ -53,7 +53,7 @@ Page {
     Timer {
         interval: 1000
         repeat: true
-        running: article.fetching
+        running: (article.fetching || article.refreshing)
                  && page.status === PageStatus.Active
                  && Qt.application.active
         onTriggered: article.pollSync()

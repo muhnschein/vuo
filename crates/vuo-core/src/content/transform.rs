@@ -786,6 +786,10 @@ impl Builder {
                 self.push_block(BlockKind::Rule);
             }
             VoidTag::Image => {
+                if is_inline_image(tag) {
+                    self.push_text(&attr(tag, "alt").unwrap_or_default());
+                    return;
+                }
                 let Some(src) = non_empty_attr(tag, "src").and_then(|s| self.resolve(&s)) else {
                     return;
                 };
@@ -959,6 +963,28 @@ fn intrinsic_size(tag: &Tag) -> Option<(u32, u32)> {
             .filter(|n| *n > 0 && *n <= MAX_DIMENSION)
     };
     Some((dimension("width")?, dimension("height")?))
+}
+
+fn is_inline_image(tag: &Tag) -> bool {
+    const LARGEST_ICON: u32 = 32;
+    const WORDPRESS_EMOJI: &str = "/images/core/emoji/";
+    let emoji_path = attr(tag, "src").is_some_and(|src| src.contains(WORDPRESS_EMOJI));
+    match intrinsic_size(tag) {
+        Some((width, height)) => width.max(height) <= LARGEST_ICON,
+        None => emoji_path || attr(tag, "alt").is_some_and(|alt| is_emoji(alt.trim())),
+    }
+}
+
+fn is_emoji(text: &str) -> bool {
+    !text.is_empty()
+        && text.chars().all(|c| {
+            matches!(c,
+                '\u{1f000}'..='\u{1faff}'
+                | '\u{2190}'..='\u{2bff}'
+                | '\u{200d}'
+                | '\u{fe0f}'
+                | '\u{e0020}'..='\u{e007f}')
+        })
 }
 
 fn attr(tag: &Tag, wanted: &str) -> Option<String> {
@@ -1415,6 +1441,63 @@ mod tests {
             &ctx,
         );
         assert_eq!(cells(&doc), [["x", "y"], ["x", "y"]]);
+    }
+
+    #[test]
+    fn an_emoji_image_stays_in_its_sentence() {
+        for (img, shown) in [
+            (
+                r#"<img src="https://s.w.org/images/core/emoji/15.0.3/72x72/1f389.png" alt="🎉" loading="lazy">"#,
+                "🎉",
+            ),
+            (
+                r#"<img src="https://s.w.org/images/core/emoji/15.0.3/72x72/31-20e3.png" alt="1️⃣">"#,
+                "1️⃣",
+            ),
+            (
+                r#"<img src="https://miniflux.example/proxy/c2ln/aHR0cHM=" alt="👩‍🚀">"#,
+                "👩‍🚀",
+            ),
+            (
+                r#"<img src="https://blog.example/heart.png" alt="❤️">"#,
+                "❤️",
+            ),
+            (
+                r#"<img src="https://forum.example/smile.png?v=12" alt=":smile:" width="20" height="20">"#,
+                ":smile:",
+            ),
+        ] {
+            let doc = transform(
+                &format!("<p>We shipped it! {img} Read on.</p>"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), format!("We shipped it! {shown} Read on."));
+            assert_eq!(kinds(&doc), ["paragraph"], "{img}");
+        }
+    }
+
+    #[test]
+    fn a_picture_is_not_taken_for_an_emoji() {
+        for img in [
+            r#"<img src="https://s.example/a.png" alt="A 🎉 party">"#,
+            r#"<img src="https://s.example/a.png" alt="">"#,
+            r#"<img src="https://s.example/a.png" alt="🎉" width="640" height="480">"#,
+            r#"<img src="https://s.example/a.png" alt="line" width="600" height="20">"#,
+            r#"<img src="https://s.example/a.png" alt="x" width="20">"#,
+        ] {
+            let doc = transform(&format!("<p>{img}</p>"), &lenient_ctx());
+            assert_eq!(kinds(&doc), ["image"], "{img}");
+        }
+    }
+
+    #[test]
+    fn a_tiny_image_without_words_leaves_nothing() {
+        let doc = transform(
+            r#"<p>before<img src="https://s.example/t.gif" width="1" height="1"> after</p>"#,
+            &lenient_ctx(),
+        );
+        assert_eq!(text_of(&doc), "before after");
+        assert_eq!(kinds(&doc), ["paragraph"]);
     }
 
     #[test]

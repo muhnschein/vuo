@@ -133,7 +133,7 @@
     </message>
     <message id="vuo-search-empty-filtered-hint">
         <source>Remove a filter to search more articles.</source>
-        <translation>Noņemiet filtru, lai meklētu vairāk rakstos.</translation>
+        <translation>Noņem filtru, lai meklētu vairāk rakstos.</translation>
     </message>
     <message id="vuo-search-empty-hint">
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>

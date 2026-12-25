@@ -902,10 +902,7 @@ mod tests {
         s.test_connection_with(&paths);
         let (ok, message) = s.local_notice.clone().expect("a reason");
         assert!(!ok);
-        assert!(
-            message.contains("https://"),
-            "the message must show what an address looks like: {message}"
-        );
+        assert!(message.starts_with("address|"), "{message}");
     }
 
     #[test]

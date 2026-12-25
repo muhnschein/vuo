@@ -184,6 +184,19 @@ fn translation(language: &str, id: &str) -> String {
 }
 
 #[test]
+fn the_filtered_search_hint_is_formal_in_german_spanish_hungarian_informal_in_latvian() {
+    for (language, address) in [
+        ("de", "Entfernen Sie "),
+        ("es", "Quite "),
+        ("hu", "Távolítson "),
+        ("lv", "Noņem "),
+    ] {
+        let hint = translation(language, "vuo-search-empty-filtered-hint");
+        assert!(hint.starts_with(address), "{language}: {hint}");
+    }
+}
+
+#[test]
 fn every_catalogue_holds_englishs_ids_all_translated() {
     let all = catalogues();
     assert!(all.len() >= 40, "found {} catalogues", all.len());
