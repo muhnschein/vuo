@@ -97,10 +97,25 @@ fn miniflux(path: &str) -> String {
 }
 
 fn read_request(stream: &TcpStream) -> String {
-    let mut lines = BufReader::new(stream).lines();
-    let first = lines.next().unwrap().unwrap();
-    while lines.next().unwrap().unwrap() != "" {}
-    first
+    let mut reader = BufReader::new(stream);
+    let mut head = String::new();
+    while !head.ends_with("\r\n\r\n") {
+        assert_ne!(reader.read_line(&mut head).unwrap(), 0, "cut off: {head}");
+    }
+    let body = head
+        .lines()
+        .filter_map(|line| line.split_once(": "))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .map_or(0, |(_, length)| length.parse().unwrap());
+    reader.read_exact(&mut vec![0; body]).unwrap();
+    head.lines().next().unwrap().to_owned()
+}
+
+fn assert_silent_for_half_a_second(mut held: &TcpStream) {
+    held.set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    let silence = held.read(&mut [0]).map_err(|e| e.kind());
+    assert_eq!(silence, Err(ErrorKind::WouldBlock), "Vuo hung up");
 }
 
 #[test]
@@ -137,10 +152,7 @@ fn a_feed_change_under_way_is_not_cut_off_in_the_half_second_after_closing() {
     read_request(&held);
 
     let closed = close(rig.worker);
-    held.set_read_timeout(Some(Duration::from_millis(500)))
-        .unwrap();
-    let silence = held.read(&mut [0]).map_err(|e| e.kind());
-    assert_eq!(silence, Err(ErrorKind::WouldBlock), "Vuo hung up");
+    assert_silent_for_half_a_second(&held);
     held.write_all(b"HTTP/1.1 204 No Content\r\n\r\n").unwrap();
 
     let heard = rig.events.recv_timeout(HANG_GUARD);
@@ -149,6 +161,31 @@ fn a_feed_change_under_way_is_not_cut_off_in_the_half_second_after_closing() {
         "a tap just before closing is lost: {heard:?}"
     );
     closed.recv_timeout(HANG_GUARD).expect("and then it ends");
+}
+
+#[test]
+fn a_feed_being_added_is_not_cut_off_in_the_half_second_after_closing() {
+    let rig = rig();
+    assert!(rig.worker.send(Command::FindFeeds {
+        address: "https://feed.example/".to_owned(),
+    }));
+    let (mut held, _) = rig.server.accept().unwrap();
+    read_request(&held);
+
+    let closed = close(rig.worker);
+    assert_silent_for_half_a_second(&held);
+    let found = r#"[{"url":"https://feed.example/rss","title":"Feed","type":"rss"}]"#;
+    write!(
+        held,
+        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{found}",
+        found.len()
+    )
+    .unwrap();
+
+    closed.recv_timeout(HANG_GUARD).expect("closing ends");
+    rig.server.set_nonblocking(true).unwrap();
+    let (added, _) = rig.server.accept().expect("the feed is never added");
+    assert_eq!(read_request(&added), "POST /v1/feeds HTTP/1.1");
 }
 
 #[test]

@@ -780,7 +780,8 @@ impl Worker {
                         ),
                     };
                     runtime.grace = match command {
-                        Command::Subscribe { .. }
+                        Command::FindFeeds { .. }
+                        | Command::Subscribe { .. }
                         | Command::Unsubscribe { .. }
                         | Command::UpdateFeed { .. } => CLOSING_GRACE,
                         _ => std::time::Duration::ZERO,
