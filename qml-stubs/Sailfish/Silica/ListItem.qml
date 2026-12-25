@@ -10,7 +10,8 @@ Item {
     default property alias __content: __p.data
     Item { id: __p; width: parent.width; height: parent.contentHeight }
     signal clicked()
-    function remorseAction(text, action, timeout) {}
+    property var remorse: null
+    function remorseAction(text, action, timeout) { remorse = action }
     function remorseDelete(action) {}
     function showMenu() {}
 }
