@@ -690,5 +690,13 @@
         <source>Could not add the feed: %1</source>
         <translation>Kunne ikke tilføje feedet: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Vælg et feed</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Kunne ikke finde et feed på %1</translation>
+    </message>
 </context>
 </TS>
