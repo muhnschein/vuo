@@ -261,6 +261,24 @@ SVG is refused outright — exposing an XML parser to feed operators for a
 
 ---
 
+## 6. Adding a feed
+
+`POST /v1/feeds` wants the feed's exact address: a site's address is a 500,
+already subscribed is a 400. So Vuo asks `POST /v1/discover` first, body
+`{"url": "https://blog.example"}`:
+
+| Answer | Vuo does |
+| --- | --- |
+| 200, one `{title, url, type}` | Subscribes to its `url`. A feed's own address finds itself. |
+| 200, several | Reader picks one, then subscribes. |
+| 404 | Says no feed was found at that address. |
+| 500, `error_message` | Server's reason: site unreachable, not readable. |
+
+`url` needs scheme, else 400: Vuo puts `https://` before address typed without
+one. Fetching and searching happen on server (§3).
+
+---
+
 ## Version gating
 
 `GET /v1/version` is called once per sync. What depends on it:

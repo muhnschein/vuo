@@ -395,6 +395,52 @@ async fn the_counters_request_is_skipped_when_a_reconcile_is_due_anyway() {
     );
 }
 
+async fn server_whose_id_listing_answers(status: u16) -> MockServer {
+    let server = MockServer::start().await;
+    mount_version(&server, "2.3.3").await;
+    Mock::given(method("GET"))
+        .and(path("/v1/entries/ids"))
+        .respond_with(ResponseTemplate::new(status))
+        .mount(&server)
+        .await;
+    mount_pass_endpoints(&server).await;
+    server
+}
+
+#[tokio::test]
+async fn a_failed_id_listing_does_not_cost_the_pull_its_cursor() {
+    let server = server_whose_id_listing_answers(502).await;
+    let mut db = memory_db();
+
+    let report = sync::sync(&mut db, &client_for(&server), SyncOptions::default())
+        .await
+        .expect("every article arrived, so the pass counts");
+
+    assert!(!report.reconciled);
+    let state = store::sync_state(db.conn()).expect("state");
+    assert_eq!(
+        state.cursor_changed_after,
+        Some(1_767_323_045 - sync::pull::CURSOR_SKEW_SECS),
+        "every article arrived, yet the next pass downloads them all again"
+    );
+    assert_eq!(
+        state.last_full_reconcile_at, None,
+        "a reconcile that failed must stay due"
+    );
+}
+
+#[tokio::test]
+async fn a_key_rejected_during_the_id_listing_still_ends_the_pass() {
+    let server = server_whose_id_listing_answers(401).await;
+    let mut db = memory_db();
+
+    let error = sync::sync(&mut db, &client_for(&server), SyncOptions::default())
+        .await
+        .expect_err("a rejected key must reach the user");
+
+    assert!(error.is_auth_failure(), "{error}");
+}
+
 async fn counters_requests(server: &MockServer) -> usize {
     server
         .received_requests()

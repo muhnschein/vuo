@@ -6,8 +6,8 @@ import "../components"
 Page {
     id: page
 
-    property var model
-    property int row: -1
+    property var model: null
+    property int feedId: 0
 
     property string feedTitle: ""
     property bool crawler: false
@@ -15,8 +15,6 @@ Page {
     property bool hideGlobally: false
 
     property bool ready: false
-    property bool saving: false
-    property int sentSerial: -1
 
     allowedOrientations: Orientation.All
 
@@ -26,12 +24,9 @@ Page {
         if (!page.ready || !page.model) {
             return
         }
-        page.sentSerial = page.model.updateSerial
-        if (page.model.updateFeed(page.row, titleField.text, 0,
-                                  page.crawler, page.feedDisabled,
-                                  page.hideGlobally)) {
-            page.saving = true
-        }
+        page.model.updateFeed(page.feedId, titleField.text, 0,
+                              page.crawler, page.feedDisabled,
+                              page.hideGlobally)
     }
 
     Timer {
@@ -45,26 +40,19 @@ Page {
         page.save()
     }
 
-    Timer {
-        interval: 500
-        repeat: true
-        running: page.saving && page.status === PageStatus.Active
-        onTriggered: if (page.model) page.model.pollSync()
+    Connections {
+        target: page.model
+        ignoreUnknownSignals: true
+        onFailureChanged: page.showFailure()
     }
 
-    property int updateSerial: page.model ? page.model.updateSerial : 0
-
-    onUpdateSerialChanged: {
-        if (!page.saving || page.updateSerial === page.sentSerial) {
+    function showFailure() {
+        if (page.status !== PageStatus.Active || page.model.failedAction !== "save") {
             return
         }
-        page.saving = false
-        if (page.model.updateOk) {
-            return
-        } else {
-            //% "Could not save: %1"
-            notice.post(qsTrId("vuo-editfeed-notice-save-failed").arg(page.model.updateError), true, "")
-        }
+        //% "Could not save: %1"
+        notice.post(qsTrId("vuo-editfeed-notice-save-failed").arg(page.model.failedReason), true, "")
+        page.model.failureShown()
     }
 
     SilicaFlickable {

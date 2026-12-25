@@ -398,3 +398,78 @@ async fn a_failed_request_renders_without_the_url_or_its_query() {
         );
     }
 }
+
+async fn redirected(base_path: &str, location: &str) -> (Error, Vec<String>) {
+    let response = format!("HTTP/1.1 301 X\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n");
+    let (server, rx, _h) = raw_server(vec![response.into_bytes()]);
+    let base = format!("{server}{base_path}");
+    let error = transport(&base, &cfg())
+        .send(
+            reqwest::Method::GET,
+            Url::parse(&format!("{base}v1/me?limit=1")).unwrap(),
+            None,
+        )
+        .await
+        .unwrap_err();
+    (error, rx.try_iter().collect())
+}
+
+fn moved_to(error: &Error) -> Option<&str> {
+    match error {
+        Error::Transport {
+            kind: TransportKind::Moved,
+            detail,
+            ..
+        } => Some(detail),
+        _ => None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_moved_is_named_by_the_address_to_enter() {
+    for (base_path, location, address) in [
+        (
+            "/",
+            "https://miniflux.example.com/v1/me?limit=1",
+            "https://miniflux.example.com/",
+        ),
+        (
+            "/reader/",
+            "https://example.com:8443/miniflux/v1/me",
+            "https://example.com:8443/miniflux/",
+        ),
+        (
+            "/",
+            "https://user:secret@miniflux.example.com/v1/me",
+            "https://miniflux.example.com/",
+        ),
+        (
+            "/reader/",
+            "https://127.0.0.1/",
+            "https://127.0.0.1/reader/",
+        ),
+    ] {
+        let (error, requests) = redirected(base_path, location).await;
+        assert_eq!(moved_to(&error), Some(address), "{location}: {error}");
+        assert!(
+            error.to_string().contains(address),
+            "the reader is not told which address to use: {error}"
+        );
+        assert_eq!(requests.len(), 1, "the redirect was followed: {requests:?}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_redirect_to_some_other_page_is_not_offered_as_the_new_address() {
+    let (error, _) = redirected("/", "https://login.example.com/?next=/v1/me").await;
+    assert!(
+        matches!(
+            error,
+            Error::Transport {
+                kind: TransportKind::RedirectRefused,
+                ..
+            }
+        ),
+        "a login page is not the server's new address: {error}"
+    );
+}

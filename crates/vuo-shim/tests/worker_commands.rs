@@ -116,7 +116,7 @@ fn empty_account(path: &str, version: &str, feeds: &str) -> String {
 fn a_connection_test_names_a_server_too_old_to_take_favourites() {
     let rig = rig(miniflux(|path| empty_account(path, "2.2.14", "[]")));
 
-    let tested = rig.run(Command::TestConnection);
+    let tested = rig.run(Command::TestConnection { test: 1 });
 
     assert!(
         matches!(
@@ -128,7 +128,7 @@ fn a_connection_test_names_a_server_too_old_to_take_favourites() {
     );
     assert!(
         matches!(
-            rig.signal.take_notice(),
+            rig.signal.take_notice(|_| true),
             Some(Notice::ConnectionTested { ok: true, old_version: Some(version), .. })
                 if version == "2.2.14"
         ),
@@ -140,7 +140,7 @@ fn a_connection_test_names_a_server_too_old_to_take_favourites() {
 fn a_connection_test_has_nothing_to_say_about_a_current_server() {
     let rig = rig(miniflux(|path| empty_account(path, "2.3.2", "[]")));
 
-    let tested = rig.run(Command::TestConnection);
+    let tested = rig.run(Command::TestConnection { test: 1 });
 
     assert!(
         matches!(
@@ -251,11 +251,11 @@ fn only_a_changed_account_forgets_the_last_sync_time() {
     assert!(stamp.exists());
 
     let restarted = rig_in(rig.dir, server.clone());
-    restarted.run(Command::TestConnection);
+    restarted.run(Command::TestConnection { test: 1 });
     assert!(stamp.exists(), "a restart is no change");
 
     assert!(restarted.worker.send(account_in(&restarted.dir, server)));
-    restarted.run(Command::TestConnection);
+    restarted.run(Command::TestConnection { test: 1 });
     assert!(
         !stamp.exists(),
         "the next automatic sync would wait a whole interval"
@@ -346,7 +346,7 @@ fn the_old_accounts_lists_go_before_the_new_ones_articles_are_pulled() {
     *watched.lock().unwrap() = Some(Arc::clone(&rig.signal));
 
     rig.run(Command::Sync);
-    rig.run(Command::TestConnection);
+    rig.run(Command::TestConnection { test: 1 });
     assert_eq!(rig.signal.generation(), 1);
     assert!(rig.worker.send(account_in(&rig.dir, server("Theirs"))));
     rig.run(Command::Sync);

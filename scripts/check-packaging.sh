@@ -29,6 +29,12 @@ installed=$(
 )
 [[ -n "$installed" ]] || bad "no install lines found in $SPEC; check #2 would be vacuous"
 
+if grep -qE '^Requires:[[:space:]]+libc\.so\.6\(GLIBC_2\.[0-9]+\)\(64bit\)$' rpm/harbour-vuo-cross.spec; then
+    note "the cross spec requires a glibc version"
+else
+    bad "rpm/harbour-vuo-cross.spec requires no glibc version; an older phone would install a package that can't start"
+fi
+
 resolutions=$(sed -n 's/^for RES in \(.*\); do/\1/p' "$SPEC" | head -1)
 checked=0
 while IFS= read -r f; do
