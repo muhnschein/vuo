@@ -646,6 +646,7 @@ impl Worker {
                 let mut retention: Option<i64> = None;
                 let mut flush_due: Option<std::time::Instant> = None;
                 let mut wifi_only = false;
+                let mut account_confirmed = false;
                 let mut refusals: u32 = 0;
                 let mut account_error: Option<String> = None;
                 loop {
@@ -703,6 +704,10 @@ impl Worker {
                     match command {
                         Command::Configure(account) => {
                             last_sync = account.database.with_file_name("last-sync");
+                            account_confirmed = false;
+                            if client.is_some() {
+                                forget_sync_time(&last_sync);
+                            }
                             (db, client, account_error) = match open_account(*account) {
                                 Ok((db, client)) => (Some(db), Some(client), None),
                                 Err(e) => {
@@ -803,8 +808,12 @@ impl Worker {
                                 retention_secs: retention,
                                 ..SyncOptions::default()
                             };
-                            match runtime.block_on(sync::sync(db, client, options)) {
+                            let pass = sync::sync_announcing(db, client, options, || {
+                                signal.bump();
+                            });
+                            match runtime.block_on(pass) {
                                 Ok(report) if report.replay.auth_failed => {
+                                    account_confirmed = true;
                                     guard.changed = true;
                                     signal.post(Notice::SyncFailed {
                                         auth: true,
@@ -813,6 +822,7 @@ impl Worker {
                                     on_event(Event::AuthFailed);
                                 }
                                 Ok(report) => {
+                                    account_confirmed = true;
                                     record_sync_time(&last_sync);
                                     signal.clear_failure();
                                     let unread = store::unread_count(db.conn()).unwrap_or(0);
@@ -874,7 +884,11 @@ impl Worker {
                             tell_subscribed(outcome, &signal, &on_event);
                         }
                         Command::Unsubscribe { feed_id } => {
-                            let outcome = match runtime.block_on(client.delete_feed(feed_id)) {
+                            let deleted = runtime.block_on(async {
+                                own_account_only(db, client, &mut account_confirmed).await?;
+                                client.delete_feed(feed_id).await
+                            });
+                            let outcome = match deleted {
                                 Ok(()) => {
                                     let removed = db.with_tx(|tx| {
                                         store::delete_feed(tx, vuo_core::model::FeedId(feed_id))
@@ -893,7 +907,11 @@ impl Worker {
                             on_event(Event::SubscriptionChanged { ok, message });
                         }
                         Command::UpdateFeed { feed_id, update } => {
-                            match runtime.block_on(client.update_feed(feed_id, &update)) {
+                            let updated = runtime.block_on(async {
+                                own_account_only(db, client, &mut account_confirmed).await?;
+                                client.update_feed(feed_id, &update).await
+                            });
+                            match updated {
                                 Ok(()) => {
                                     let patched =
                                         db.with_tx(|tx| apply_feed_patch(tx, feed_id, &update));
@@ -925,7 +943,11 @@ impl Worker {
                         }
                         Command::FetchOriginal { entry_id } => {
                             let id = EntryId(entry_id);
-                            match runtime.block_on(client.fetch_original_content(id)) {
+                            let fetched = runtime.block_on(async {
+                                own_account_only(db, client, &mut account_confirmed).await?;
+                                client.fetch_original_content(id).await
+                            });
+                            match fetched {
                                 Ok(content) => {
                                     let previous = db
                                         .with_tx(|tx| {
@@ -1005,7 +1027,10 @@ impl Worker {
                         }
                         Command::RefreshEntry { entry_id } => {
                             if signal.open_entry() == entry_id {
-                                let fetch = sync::pull::entry(db, client, EntryId(entry_id));
+                                let fetch = async {
+                                    own_account_only(db, client, &mut account_confirmed).await?;
+                                    sync::pull::entry(db, client, EntryId(entry_id)).await
+                                };
                                 let fetched = runtime.block_on(async {
                                     tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch)
                                         .await
@@ -1059,7 +1084,8 @@ impl Worker {
                         }
                         Command::FlushOutbox => {
                             flush_due = None;
-                            match runtime.block_on(sync::replay::flush(db, client)) {
+                            let flush = flush_to_own_account(db, client, &mut account_confirmed);
+                            match runtime.block_on(flush) {
                                 Ok(outcome) if outcome.auth_failed => {
                                     signal.post(Notice::SyncFailed {
                                         auth: true,
@@ -1387,6 +1413,61 @@ pub fn read_sync_time(stamp: &std::path::Path) -> Option<i64> {
 pub fn record_sync_time(stamp: &std::path::Path) {
     if let Err(e) = std::fs::write(stamp, format!("{}\n", chrono_now())) {
         tracing::info!(error = %e, path = %stamp.display(), "could not record the sync time");
+    }
+}
+
+/// Refuse to name a mirrored feed or article to a server mirror wasn't filled
+/// from: same number, something else there. `confirmed` as in
+/// [`flush_to_own_account`].
+///
+/// # Errors
+///
+/// - [`vuo_core::Error::AnotherAccount`] when server is another account's.
+/// - Transport, HTTP or protocol error when feed list can't be fetched.
+/// - [`vuo_core::Error::Db`] when mirror read fails.
+pub async fn own_account_only(
+    db: &Database,
+    client: &MinifluxClient,
+    confirmed: &mut bool,
+) -> vuo_core::Result<()> {
+    if !*confirmed {
+        *confirmed = sync::pull::serves_the_mirrored_account(db, client).await?;
+    }
+    if *confirmed {
+        Ok(())
+    } else {
+        Err(vuo_core::Error::AnotherAccount)
+    }
+}
+
+/// Send queue, unless server isn't the one mirror was filled from. `confirmed`
+/// remembers a yes, so feed list is asked for once per account handed over.
+///
+/// Another account: nothing sent, queue kept; next sync starts mirror over.
+///
+/// # Errors
+///
+/// - Transport, HTTP or protocol error when feed list can't be fetched.
+/// - [`vuo_core::Error::Db`] when mirror or outbox read/write fails.
+pub async fn flush_to_own_account(
+    db: &mut Database,
+    client: &MinifluxClient,
+    confirmed: &mut bool,
+) -> vuo_core::Result<sync::replay::ReplayOutcome> {
+    if !*confirmed {
+        *confirmed = sync::pull::serves_the_mirrored_account(db, client).await?;
+    }
+    if *confirmed {
+        return sync::replay::flush(db, client).await;
+    }
+    tracing::warn!("queued actions belong to another account; the next sync starts over");
+    Ok(sync::replay::ReplayOutcome::default())
+}
+
+/// Drop the last-sync stamp: account changed, next automatic sync is due soon.
+pub fn forget_sync_time(stamp: &std::path::Path) {
+    if let Err(e) = std::fs::remove_file(stamp) {
+        tracing::debug!(error = %e, path = %stamp.display(), "no sync time to forget");
     }
 }
 

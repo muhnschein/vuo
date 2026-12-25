@@ -757,5 +757,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>Không thể đọc hoặc thay đổi các bài viết lưu trên điện thoại này: %1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Mục này vẫn thuộc tài khoản trước. Trước tiên hãy làm mới.</translation>
+    </message>
 </context>
 </TS>

@@ -775,5 +775,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>Не удалось прочитать или изменить статьи, сохранённые на этом телефоне: %1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Это ещё относится к прежней учётной записи. Сначала обновите.</translation>
+    </message>
 </context>
 </TS>

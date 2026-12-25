@@ -249,8 +249,13 @@ fn miniflux(
             reader.read_exact(&mut body).expect("body");
             let request = head[0].trim_end_matches(" http/1.1");
             let request = format!("{request} {}", String::from_utf8_lossy(&body));
-            let (status, reply) = answer(&request);
-            seen.send(request).ok();
+            let (status, reply) = if request == "get /v1/feeds " {
+                (200, "[]")
+            } else {
+                let answered = answer(&request);
+                seen.send(request).ok();
+                answered
+            };
             write!(
                 reader.get_mut(),
                 "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",

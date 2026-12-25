@@ -36,7 +36,7 @@ use vuo_core::model::{EntryId, EntryStatus};
 use vuo_core::redact::ApiToken;
 use vuo_core::sync::{self, SyncOptions};
 use wiremock::matchers::{method, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 async fn server_with_version(version: &str) -> MockServer {
     let server = MockServer::start().await;
@@ -193,6 +193,7 @@ async fn an_auth_failure_stops_the_pass_rather_than_pulling_anyway() {
         .respond_with(ResponseTemplate::new(401))
         .mount(&server)
         .await;
+    mount_pass_endpoints(&server).await;
     let client = client_for(&server);
     let mut db = Database::open_in_memory().expect("mirror");
     db.with_tx(|tx| {
@@ -576,4 +577,207 @@ async fn version_requests(server: &MockServer) -> usize {
         .iter()
         .filter(|r| r.url.path() == "/v1/version")
         .count()
+}
+
+async fn account_server(
+    feed_id: i64,
+    site: &str,
+    ids: std::ops::RangeInclusive<i64>,
+) -> MockServer {
+    let server = MockServer::start().await;
+    mount_version(&server, "2.3.3").await;
+    let mut feed = feed_json(feed_id, site, 1);
+    feed["feed_url"] = format!("https://{site}.example/feed.xml").into();
+    let entries: Vec<_> = ids
+        .clone()
+        .map(|id| entry_json(id, feed_id, "unread", false))
+        .collect();
+    let total = i64::try_from(entries.len()).unwrap();
+    let answers = [
+        (
+            "/v1/categories",
+            serde_json::json!([category_json(1, "News")]),
+        ),
+        ("/v1/feeds", serde_json::json!([feed])),
+        (
+            "/v1/entries/ids",
+            serde_json::json!({ "total": total, "entry_ids": ids.collect::<Vec<_>>() }),
+        ),
+        (
+            "/v1/feeds/counters",
+            serde_json::json!({ "reads": {}, "unreads": {} }),
+        ),
+    ];
+    for (at, body) in answers {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/v1/entries"))
+        .respond_with(move |request: &Request| {
+            let incremental = request.url.query_pairs().any(|(k, _)| k == "changed_after");
+            let page = if incremental { vec![] } else { entries.clone() };
+            ResponseTemplate::new(200).set_body_json(entries_response(page, total))
+        })
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/entries"))
+        .respond_with(ResponseTemplate::new(204))
+        .mount(&server)
+        .await;
+    server
+}
+
+async fn sync_and_queue_a_mark(db: &mut Database, server: &MockServer) {
+    sync::sync(db, &client_for(server), SyncOptions::default())
+        .await
+        .expect("sync with the old server");
+    db.with_tx(|tx| {
+        store::grant_media_consent(tx, "https://images.example", 1)?;
+        outbox::queue(tx, EntryId(2), DesiredValue::Status(EntryStatus::Read), 1)
+    })
+    .expect("queue");
+}
+
+async fn writes(server: &MockServer) -> usize {
+    let requests = server.received_requests().await.expect("requests");
+    requests
+        .iter()
+        .filter(|r| r.method.as_str() == "PUT")
+        .count()
+}
+
+fn held(db: &Database) -> usize {
+    store::local_entry_ids(db.conn()).expect("ids").len()
+}
+
+#[tokio::test]
+async fn a_mirror_filled_from_another_server_starts_over_on_this_one() {
+    let old = account_server(1, "old", 1..=3).await;
+    let new = account_server(1, "new", 1..=5).await;
+    let mut db = memory_db();
+    sync_and_queue_a_mark(&mut db, &old).await;
+
+    sync::sync(&mut db, &client_for(&new), SyncOptions::default())
+        .await
+        .expect("sync with the new server");
+
+    assert_eq!(writes(&new).await, 0, "marks meant for the old server");
+    assert_eq!(outbox::len(db.conn()).expect("outbox"), 0);
+    assert_eq!(held(&db), 5, "all of the new server's articles");
+    assert_eq!(
+        store::media_consent(db.conn()).expect("consent").len(),
+        1,
+        "the reader's consent is not the account's"
+    );
+}
+
+#[tokio::test]
+async fn nothing_of_the_old_account_is_left_once_the_new_ones_feeds_are_known() {
+    let old = account_server(1, "old", 1..=3).await;
+    let new = account_server(1, "new", 1..=5).await;
+    let mut db = memory_db();
+    sync_and_queue_a_mark(&mut db, &old).await;
+    db.with_tx(|tx| {
+        tx.execute(
+            "INSERT INTO icons (id, format, bytes) VALUES (1, 'png', x'00')",
+            [],
+        )?;
+        tx.execute("INSERT INTO categories (id, title) VALUES (8, 'Old')", [])?;
+        Ok(())
+    })
+    .expect("seed");
+
+    sync::pull::taxonomy(&mut db, &client_for(&new), 2)
+        .await
+        .expect("feeds");
+
+    let rows = |table: &str| {
+        db.conn()
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .expect("count")
+    };
+    assert_eq!(
+        ["outbox", "entries", "icons", "feeds", "categories"].map(rows),
+        [0, 0, 0, 1, 1],
+        "only what the new server listed"
+    );
+}
+
+#[tokio::test]
+async fn the_same_account_at_a_new_address_keeps_its_queued_marks() {
+    let home = account_server(1, "same", 1..=3).await;
+    let public = account_server(1, "same", 1..=3).await;
+    let mut db = memory_db();
+    sync_and_queue_a_mark(&mut db, &home).await;
+
+    let report = sync::sync(&mut db, &client_for(&public), SyncOptions::default())
+        .await
+        .expect("sync away");
+
+    assert_eq!(report.replay.confirmed, 1);
+    assert_eq!(held(&db), 3);
+}
+
+#[tokio::test]
+async fn a_server_that_lists_no_feeds_costs_no_queued_mark() {
+    let home = account_server(1, "same", 1..=3).await;
+    let mut db = memory_db();
+    sync_and_queue_a_mark(&mut db, &home).await;
+    let blank = account_server(1, "same", 1..=3).await;
+    for (verb, at, answer) in [
+        (
+            "GET",
+            "/v1/feeds",
+            ResponseTemplate::new(200).set_body_json(serde_json::json!([])),
+        ),
+        ("PUT", "/v1/entries", ResponseTemplate::new(503)),
+    ] {
+        Mock::given(method(verb))
+            .and(path(at))
+            .respond_with(answer)
+            .with_priority(1)
+            .mount(&blank)
+            .await;
+    }
+
+    sync::sync(&mut db, &client_for(&blank), SyncOptions::default())
+        .await
+        .expect("sync");
+
+    assert_eq!(outbox::len(db.conn()).expect("outbox"), 1);
+}
+
+#[tokio::test]
+async fn an_account_without_feeds_does_not_hide_the_next_ones_older_articles() {
+    let empty = MockServer::start().await;
+    mount_version(&empty, "2.2.0").await;
+    for at in ["/v1/categories", "/v1/feeds"] {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+            .mount(&empty)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/v1/entries"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(entries_response(vec![], 0)))
+        .mount(&empty)
+        .await;
+    let new = account_server(1, "new", 1..=5).await;
+    let mut db = memory_db();
+
+    for server in [&empty, &new] {
+        sync::sync(&mut db, &client_for(server), SyncOptions::default())
+            .await
+            .expect("sync");
+    }
+
+    assert_eq!(held(&db), 5);
 }

@@ -757,5 +757,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>无法读取或更改保存在这部手机上的文章：%1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>这仍属于上一个账户。请先刷新。</translation>
+    </message>
 </context>
 </TS>

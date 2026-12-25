@@ -766,5 +766,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>Tähän puhelimeen tallennettuja artikkeleita ei voitu lukea tai muuttaa: %1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Tämä kuuluu vielä edelliselle tilille. Päivitä ensin.</translation>
+    </message>
 </context>
 </TS>

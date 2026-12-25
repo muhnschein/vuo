@@ -775,5 +775,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>Articolele salvate pe acest telefon nu au putut fi citite sau modificate: %1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Acest element aparține încă de contul anterior. Actualizează mai întâi.</translation>
+    </message>
 </context>
 </TS>

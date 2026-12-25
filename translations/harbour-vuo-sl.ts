@@ -784,5 +784,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>Člankov, shranjenih v tem telefonu, ni bilo mogoče prebrati ali spremeniti: %1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>To še pripada prejšnjemu računu. Najprej osvežite.</translation>
+    </message>
 </context>
 </TS>
