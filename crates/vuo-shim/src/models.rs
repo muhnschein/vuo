@@ -308,14 +308,11 @@ enum Publish {
     /// Every list but search. Reset makes view start over at top: sync landing
     /// while reader is down list would throw them back up.
     Reset,
-    /// Never reset: single run of ADDED rows, all held rows still there in
-    /// place, is inserted; else every held row removed, every fresh one
-    /// inserted.
+    /// Never reset: as [`Publish::Reset`], but rows that swapped places → every
+    /// held row removed, every fresh one inserted.
     ///
-    /// For search. Run = shape of group's "Load more"; reset would throw reader
-    /// to top from bottom of group. Any reset (view starting over) also hands
-    /// focus to first row, taking it and keyboard off search field in view
-    /// header on every typing pause.
+    /// For search. Any reset (view starting over) also hands focus to first
+    /// row, taking it and keyboard off search field on every typing pause.
     Search,
 }
 
@@ -386,6 +383,10 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
         return false;
     }
 
+    if let Some(steps) = ordered_steps(&held_ids, &fresh_ids) {
+        return apply_steps(model, fresh, &steps);
+    }
+
     if how == Publish::Search {
         if let Some(last) = held_ids
             .len()
@@ -407,10 +408,6 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
         }
         model.emit_count_changed();
         return false;
-    }
-
-    if let Some(steps) = ordered_steps(&held_ids, &fresh_ids) {
-        return apply_steps(model, fresh, &steps);
     }
 
     model.begin_reset_model();
@@ -572,6 +569,10 @@ impl Scope {
             Scope::Category(id) => Some(store::EntryFilter::Category(id)),
             Scope::Search => None,
         }
+    }
+
+    fn keeps_place(self) -> bool {
+        !matches!(self, Scope::Unread | Scope::Starred)
     }
 
     /// Decode integer pair QML passes. No `QEnum` registration on Qt 5.6 here:
@@ -981,8 +982,14 @@ impl EntryModel {
     }
 
     fn setScope(&mut self, kind: i32, id: i64) {
-        self.scope = Some(Scope::from_qml(kind, id));
-        self.reload_fresh();
+        let scope = Scope::from_qml(kind, id);
+        let returning = self.scope == Some(scope) && scope.keeps_place();
+        self.scope = Some(scope);
+        if returning {
+            self.reload();
+        } else {
+            self.reload_fresh();
+        }
     }
 
     fn refresh(&mut self) {
@@ -2772,6 +2779,59 @@ mod row_decoration_tests {
     }
 
     #[test]
+    fn coming_back_to_a_feed_keeps_the_pages_already_loaded() {
+        let (_dir, ctx) = seeded();
+        for id in 0..PAGE_SIZE * 2 {
+            put(&ctx, &unread_entry(1000 + id));
+        }
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(3, 1);
+        model.loadMore();
+        let loaded = ids(&model);
+        assert_eq!(loaded.len(), 300);
+
+        ctx.write(|db| worker::apply_local_status(db, EntryId(1001), EntryStatus::Read))
+            .expect("the mirror")
+            .expect("mark read");
+        model.setScope(3, 1);
+        assert_eq!(ids(&model), loaded, "the reader goes on where they were");
+        assert!(
+            model.rows().iter().any(|r| r.id == 1001 && !r.unread),
+            "and the article they opened shows as read at once"
+        );
+
+        model.setScope(3, 2);
+        model.setScope(3, 1);
+        assert_eq!(
+            i64::from(model.row_count()),
+            PAGE_SIZE,
+            "another feed in between makes it a new list"
+        );
+    }
+
+    #[test]
+    fn coming_back_to_a_search_keeps_the_rows_load_more_brought() {
+        let (_dir, ctx) = seeded();
+        for id in 100..140 {
+            put(&ctx, &unread_entry(id));
+        }
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+        model.setSearch("entry".into());
+        settle(&mut model);
+        model.loadMoreIn("title".into());
+        let loaded = ids(&model);
+        assert_eq!(loaded.len(), 15);
+
+        model.setScope(5, 0);
+        assert!(!model.searchBusy, "no spinner over the results");
+        settle(&mut model);
+        assert_eq!(ids(&model), loaded, "all fifteen, not the first five");
+    }
+
+    #[test]
     fn a_search_pages_through_the_feeds_it_found() {
         let (_dir, ctx) = seeded();
         for id in 300..312 {
@@ -3023,6 +3083,25 @@ mod row_decoration_tests {
         settle(&mut model);
         assert_eq!(ids(&model), vec![6]);
         assert!(!model.searchPending, "and no more");
+    }
+
+    #[test]
+    fn results_that_swap_places_on_a_re_read_do_not_reset_the_list() {
+        let (_dir, ctx) = seeded();
+        harbour_and_walk(&ctx);
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+        model.setSearch("harbour".into());
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![5, 6], "title match, then text match");
+
+        let mut renamed = unread_entry(5);
+        renamed.content = "<p>Dusk in the harbour</p>".to_owned();
+        put(&ctx, &renamed);
+        model.reload();
+        assert!(!settle(&mut model), "rows out and rows in, no reset");
+        assert_eq!(ids(&model), vec![6, 5], "both text matches, newest first");
     }
 
     #[test]
