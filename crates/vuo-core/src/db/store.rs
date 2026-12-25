@@ -956,6 +956,26 @@ pub fn entry(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<Entry>> 
     Ok(row)
 }
 
+/// Whether entry is read or unread, pending local change applied; `None` if
+/// mirror lacks it.
+///
+/// # Errors
+///
+/// [`Error::Db`](crate::error::Error::Db) if query fails.
+pub fn entry_status(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<EntryStatus>> {
+    let read = conn
+        .prepare_cached("SELECT status = 'read' FROM entries WHERE id = ?1")?
+        .query_row([id.get()], |r| r.get::<_, bool>(0))
+        .optional()?;
+    Ok(read.map(|read| {
+        if read {
+            EntryStatus::Read
+        } else {
+            EntryStatus::Unread
+        }
+    }))
+}
+
 /// Unread tab count: cover number and new-articles notification total. Hidden
 /// feeds left out as in [`EntryFilter::Unread`], so the two never disagree.
 ///

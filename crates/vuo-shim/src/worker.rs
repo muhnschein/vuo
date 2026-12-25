@@ -1067,12 +1067,13 @@ pub fn apply_local_starred(db: &mut Database, id: EntryId, starred: bool) -> vuo
 /// "Mark all read" in scope without server-side equivalent (unread, starred,
 /// all): intent expanded over concrete entries user sees.
 ///
-/// Returns count queued, always `ids.len()`.
+/// Entries that have the status already are left out: nothing to tell the
+/// server. Returns count queued.
 ///
 /// # Errors
 ///
-/// [`vuo_core::Error::Db`] if any write fails. One transaction: failure applies
-/// none.
+/// [`vuo_core::Error::Db`] if any read or write fails. One transaction: failure
+/// applies none.
 pub fn apply_local_status_bulk(
     db: &mut Database,
     ids: &[EntryId],
@@ -1080,10 +1081,15 @@ pub fn apply_local_status_bulk(
 ) -> vuo_core::Result<usize> {
     let now = chrono_now();
     db.with_tx(|tx| {
+        let mut queued = 0_usize;
         for id in ids {
+            if store::entry_status(tx, *id)? == Some(status) {
+                continue;
+            }
             outbox::queue(tx, *id, DesiredValue::Status(status), now)?;
+            queued = queued.saturating_add(1);
         }
-        Ok(ids.len())
+        Ok(queued)
     })
 }
 

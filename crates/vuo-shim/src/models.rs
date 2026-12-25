@@ -603,6 +603,7 @@ pub struct EntryModel {
     setScope: qt_method!(fn(&mut self, kind: i32, id: i64)),
     refresh: qt_method!(fn(&mut self)),
     entryIdAt: qt_method!(fn(&self, row: i32) -> i64),
+    allIds: qt_method!(fn(&self) -> QVariantList),
 
     setRead: qt_method!(fn(&mut self, row: i32, read: bool)),
     setReadMany: qt_method!(fn(&mut self, ids: QVariantList, read: bool)),
@@ -729,9 +730,17 @@ impl EntryModel {
             .flatten()
             .is_some();
         if applied {
-            for id in &ids {
-                self.mark_row(*id, Some(!read), None);
+            let ids: HashSet<i64> = ids.into_iter().map(EntryId::get).collect();
+            for index in 0..self.rows.len() {
+                if self
+                    .rows
+                    .get(index)
+                    .is_some_and(|row| ids.contains(&row.id))
+                {
+                    self.mark_row_at(index, Some(!read), None);
+                }
             }
+            self.countChanged();
             self.announce_local_change(&ctx);
             ctx.send(Command::FlushOutbox);
         }
@@ -841,10 +850,38 @@ impl EntryModel {
                 .context()
                 .and_then(|ctx| ctx.read(|db| store::count_entries(db.conn(), filter).unwrap_or(0)))
                 .and_then(|n| usize::try_from(n).ok())
-                .unwrap_or(0),
+                .unwrap_or(0)
+                .saturating_add(self.finished_ids().count()),
             None => self.matches.title.saturating_add(self.matches.text),
         };
         i32::try_from(total).unwrap_or(i32::MAX)
+    }
+
+    fn finished_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.rows
+            .iter()
+            .filter(|row| match self.scope {
+                Some(Scope::Unread) => !row.unread,
+                Some(Scope::Starred) => !row.starred,
+                _ => false,
+            })
+            .map(|row| row.id)
+    }
+
+    fn allIds(&self) -> QVariantList {
+        let Some(filter) = self.scope.and_then(Scope::to_filter) else {
+            return QVariantList::default();
+        };
+        self.context()
+            .and_then(|ctx| {
+                ctx.read(|db| store::entry_ids_matching(db.conn(), filter).unwrap_or_default())
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .map(EntryId::get)
+            .chain(self.finished_ids())
+            .map(QVariant::from)
+            .collect()
     }
 
     fn unread_total(&self) -> i32 {
@@ -1259,6 +1296,13 @@ impl EntryModel {
         let Some(index) = self.rows.iter().position(|r| r.id == id.get()) else {
             return;
         };
+        self.mark_row_at(index, unread, starred);
+        if unread.is_some() {
+            self.countChanged();
+        }
+    }
+
+    fn mark_row_at(&mut self, index: usize, unread: Option<bool>, starred: Option<bool>) {
         if let Some(row) = self.rows.get_mut(index) {
             if let Some(u) = unread {
                 row.unread = u;
@@ -1270,9 +1314,6 @@ impl EntryModel {
         let Ok(i) = i32::try_from(index) else { return };
         let model_index = QAbstractListModel::row_index(self, i);
         QAbstractListModel::data_changed(self, model_index, model_index);
-        if unread.is_some() {
-            self.countChanged();
-        }
     }
 
     /// The rows as they stand, in display order.
