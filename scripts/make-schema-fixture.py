@@ -20,14 +20,12 @@ def migrations_up_to(root, want):
     src = open(f"{root}/crates/vuo-core/src/db/migrations.rs").read()
     src = src.split("#[cfg(test)]")[0]
     steps = re.findall(
-        r'version:\s*(\d+),\s*name:\s*"[^"]*",\s*sql:\s*r#"(.*?)"#', src, re.S
+        r'version:\s*(\d+),\s*name:\s*"[^"]*",\s*sql:\s*r?(#*)"(.*?)"\2', src, re.S
     )
-    if not steps:
-        sys.exit("no migrations parsed out of migrations.rs")
-    sql = [s for v, s in steps if int(v) <= want]
-    if not sql:
-        sys.exit(f"no migration at or below version {want}")
-    return sql
+    sql = {int(v): s for v, _, s in steps if int(v) <= want}
+    if sorted(sql) != list(range(1, want + 1)):
+        sys.exit(f"parsed migrations {sorted(sql)} out of migrations.rs, need 1 to {want}")
+    return [sql[v] for v in sorted(sql)]
 
 
 def main():
@@ -35,6 +33,7 @@ def main():
         sys.exit(f"usage: {sys.argv[0]} <schema version>")
     version = int(sys.argv[1])
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    migrations = migrations_up_to(root, version)
     out = f"{root}/crates/vuo-core/tests/fixtures/schema/v{version}.sqlite"
     os.makedirs(os.path.dirname(out), exist_ok=True)
     if os.path.exists(out):
@@ -42,7 +41,7 @@ def main():
 
     conn = sqlite3.connect(out)
     try:
-        for sql in migrations_up_to(root, version):
+        for sql in migrations:
             conn.executescript(sql)
         conn.executescript(f"PRAGMA user_version = {version};")
         conn.executescript(FIXTURE_DATA)

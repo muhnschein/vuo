@@ -128,8 +128,8 @@ pub struct SyncReport {
 /// - [`Error::Http`] when server rejects credentials during id listing.
 /// - [`Error::Db`] when mirror read/write fails at any step.
 ///
-/// Cursor saved only at end: next pass re-reads window failed one didn't
-/// finish.
+/// Cursor saved only at end: after failed pass, next one goes on in same window,
+/// after last page stored.
 ///
 /// [`Error::Transport`]: crate::error::Error::Transport
 /// [`Error::Http`]: crate::error::Error::Http
@@ -259,6 +259,11 @@ pub async fn sync_announcing(
         server_era: Some(era_label(&version).to_owned()),
         server_version: report.server_version.clone(),
         server_version_checked_at: version_checked_at,
+        unfinished_pull: if report.pull.next_cursor.is_some() {
+            None
+        } else {
+            store::sync_state(db.conn())?.unfinished_pull
+        },
     };
     db.with_tx(|tx| store::set_sync_state(tx, &next))?;
 

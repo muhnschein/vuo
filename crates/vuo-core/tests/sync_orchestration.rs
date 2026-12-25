@@ -781,3 +781,237 @@ async fn an_account_without_feeds_does_not_hide_the_next_ones_older_articles() {
 
     assert_eq!(held(&db), 5);
 }
+
+const FIRST_ATTEMPT: i64 = 1_767_323_045;
+
+async fn mount_pass_endpoints_but_entries(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/v1/categories"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(vec![category_json(1, "News")]))
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/feeds"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(vec![feed_json(1, "Feed", 1)]))
+        .mount(server)
+        .await;
+}
+
+fn page_after(request: &Request, total: i64) -> ResponseTemplate {
+    let after = after_entry_id(request).unwrap_or(0);
+    let page = (after + 1..=total)
+        .take(250)
+        .map(|id| entry_json(id, 1, "unread", false))
+        .collect();
+    ResponseTemplate::new(200).set_body_json(entries_response(page, total))
+}
+
+async fn asked_after(server: &MockServer) -> Vec<Option<i64>> {
+    let requests = server.received_requests().await.expect("requests");
+    requests
+        .iter()
+        .filter(|r| r.url.path() == "/v1/entries")
+        .map(after_entry_id)
+        .collect()
+}
+
+async fn corpus_server(total: i64, fail_once_after: Option<i64>) -> MockServer {
+    let server = MockServer::start().await;
+    mount_version(&server, "2.2.0").await;
+    mount_pass_endpoints_but_entries(&server).await;
+    let failed = std::sync::atomic::AtomicBool::new(false);
+    Mock::given(method("GET"))
+        .and(path("/v1/entries"))
+        .respond_with(move |request: &Request| {
+            let after = after_entry_id(request).unwrap_or(0);
+            if fail_once_after == Some(after)
+                && !failed.swap(true, std::sync::atomic::Ordering::SeqCst)
+            {
+                return ResponseTemplate::new(503);
+            }
+            page_after(request, total)
+        })
+        .mount(&server)
+        .await;
+    server
+}
+
+fn after_entry_id(request: &Request) -> Option<i64> {
+    let (_, value) = request
+        .url
+        .query_pairs()
+        .find(|(k, _)| k == "after_entry_id")?;
+    value.parse().ok()
+}
+
+#[tokio::test]
+async fn an_interrupted_first_sync_goes_on_where_it_stopped() {
+    let server = corpus_server(700, Some(500)).await;
+    let client = client_for(&server);
+    let mut db = memory_db();
+
+    sync::sync(&mut db, &client, SyncOptions::default())
+        .await
+        .expect_err("page three fails once");
+    sync::sync(&mut db, &client, SyncOptions::default())
+        .await
+        .expect("the connection is back");
+
+    assert_eq!(
+        asked_after(&server).await,
+        [None, Some(250), Some(500), Some(500)]
+    );
+}
+
+#[tokio::test]
+async fn a_change_made_between_two_attempts_is_asked_for_next() {
+    let server = MockServer::start().await;
+    mount_version(&server, "2.2.0").await;
+    mount_pass_endpoints_but_entries(&server).await;
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    Mock::given(method("GET"))
+        .and(path("/v1/entries"))
+        .respond_with(move |request: &Request| {
+            match calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+                0 => {
+                    page_after(request, 300).insert_header("Date", "Fri, 02 Jan 2026 03:04:05 GMT")
+                }
+                1 => ResponseTemplate::new(503),
+                _ => {
+                    page_after(request, 300).insert_header("Date", "Fri, 02 Jan 2026 09:00:00 GMT")
+                }
+            }
+        })
+        .mount(&server)
+        .await;
+    let client = client_for(&server);
+    let mut db = memory_db();
+
+    sync::sync(&mut db, &client, SyncOptions::default())
+        .await
+        .expect_err("page two fails once");
+    sync::sync(&mut db, &client, SyncOptions::default())
+        .await
+        .expect("the connection is back");
+
+    let state = store::sync_state(db.conn()).expect("state");
+    assert_eq!(
+        state.cursor_changed_after,
+        Some(FIRST_ATTEMPT - sync::pull::CURSOR_SKEW_SECS),
+        "articles stored by the first attempt can have changed before the second"
+    );
+}
+
+#[tokio::test]
+async fn a_finished_pull_leaves_nothing_to_go_on_from() {
+    let server = corpus_server(700, None).await;
+    let client = client_for(&server);
+    let mut db = memory_db();
+
+    for _ in 0..2 {
+        sync::sync(&mut db, &client, SyncOptions::default())
+            .await
+            .expect("sync");
+    }
+
+    assert_eq!(
+        asked_after(&server).await,
+        [None, Some(250), Some(500), None, Some(250), Some(500)]
+    );
+    let state = store::sync_state(db.conn()).expect("state");
+    assert_eq!(state.unfinished_pull, None);
+}
+
+#[tokio::test]
+async fn a_pull_stopped_at_the_page_cap_goes_on_in_the_next_pass() {
+    let server = corpus_server(700, None).await;
+    let client = client_for(&server);
+    let mut db = memory_db();
+
+    let first = sync::pull::entries_with_page_cap(&mut db, &client, None, 1, 2)
+        .await
+        .expect("first");
+    let second = sync::pull::entries_with_page_cap(&mut db, &client, None, 2, 2)
+        .await
+        .expect("second");
+
+    assert_eq!(first.next_cursor, None);
+    assert!(second.next_cursor.is_some());
+    assert_eq!(asked_after(&server).await, [None, Some(250), Some(500)]);
+}
+
+#[tokio::test]
+async fn a_pass_that_ends_with_its_pull_unfinished_keeps_the_place() {
+    let server = MockServer::start().await;
+    mount_version(&server, "2.2.0").await;
+    mount_pass_endpoints_but_entries(&server).await;
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    Mock::given(method("GET"))
+        .and(path("/v1/entries"))
+        .respond_with(move |request: &Request| {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
+                let page = (1..=250)
+                    .map(|id| entry_json(id, 1, "unread", false))
+                    .collect();
+                return ResponseTemplate::new(200).set_body_json(entries_response(page, 300));
+            }
+            page_after(request, 300)
+        })
+        .mount(&server)
+        .await;
+    let client = client_for(&server);
+    let mut db = memory_db();
+
+    let first = sync::sync(&mut db, &client, SyncOptions::default())
+        .await
+        .expect("a repeated page ends the pull, not the pass");
+    let second = sync::sync(&mut db, &client, SyncOptions::default())
+        .await
+        .expect("second");
+
+    assert_eq!(first.pull.next_cursor, None);
+    assert!(second.pull.next_cursor.is_some());
+    assert_eq!(asked_after(&server).await, [None, Some(250), Some(250)]);
+}
+
+#[tokio::test]
+async fn an_account_left_during_its_first_sync_does_not_hide_the_next_ones_older_articles() {
+    let old = corpus_server(700, Some(500)).await;
+    let new = account_server(2, "new", 1..=5).await;
+    let mut db = memory_db();
+    sync::sync(&mut db, &client_for(&old), SyncOptions::default())
+        .await
+        .expect_err("the old account's third page fails");
+    assert_eq!(held(&db), 500);
+
+    sync::sync(&mut db, &client_for(&new), SyncOptions::default())
+        .await
+        .expect("sync with the new account");
+
+    assert_eq!(asked_after(&new).await, [None]);
+    assert_eq!(held(&db), 5);
+}
+
+#[tokio::test]
+async fn a_place_left_in_a_mirror_without_feeds_is_not_gone_on_from() {
+    let server = corpus_server(3, None).await;
+    let mut db = memory_db();
+    db.with_tx(|tx| {
+        let state = store::SyncState {
+            unfinished_pull: Some(store::UnfinishedPull {
+                reached: EntryId(2),
+                started_at: FIRST_ATTEMPT,
+            }),
+            ..store::sync_state(tx)?
+        };
+        store::set_sync_state(tx, &state)
+    })
+    .expect("state");
+
+    sync::sync(&mut db, &client_for(&server), SyncOptions::default())
+        .await
+        .expect("sync");
+
+    assert_eq!(asked_after(&server).await, [None]);
+    assert_eq!(held(&db), 3);
+}

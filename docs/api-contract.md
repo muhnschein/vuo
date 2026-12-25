@@ -66,9 +66,13 @@ header of its **first** response and persists that minus 60 s. Later pages
 happen after mutations this pass will not see, so anchoring to a later reading
 would skip them.
 
-The cursor is written only after the whole pass commits. A crash mid-pass
-replays from the old cursor, which is safe because upserts are idempotent, and
-is the only choice that cannot lose an entry.
+Cursor written only after whole pull completes: only choice that cannot lose an
+entry. Unfinished pull (connection lost, app closed, page cap) goes on in next
+pass: each page's transaction also stores its last id and `Date` of pull's
+first page (`sync_state.pull_reached_entry_id`, `pull_started_at`). Same
+`changed_after`, `after_entry_id` = stored id. Next cursor comes from that
+stored `Date`, not later attempt's: articles stored by first attempt can have
+changed since.
 
 ### Request-builder traps
 

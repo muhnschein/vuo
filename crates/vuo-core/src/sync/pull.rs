@@ -23,9 +23,10 @@
 //! response's `Date` header, persists it minus [`CURSOR_SKEW_SECS`]: covers
 //! skew and transactions whose `now()` predates commit visibility.
 //!
-//! **Cursor persisted only after whole pass commits.** Crash mid-pass replays
-//! from old cursor: safe (idempotent upserts), only choice that can't lose
-//! entry.
+//! **Cursor persisted only after whole pass commits.** Crash mid-pass goes on
+//! from old cursor, after last id stored with its page
+//! ([`store::UnfinishedPull`]). Next cursor then comes from FIRST attempt's
+//! clock: pages it fetched may have changed since, and next pass sees them.
 //!
 //! # What cursor can't see
 //!
@@ -133,6 +134,7 @@ pub async fn taxonomy(
         } else if before.1.is_empty() {
             let state = store::SyncState {
                 cursor_changed_after: None,
+                unfinished_pull: None,
                 ..store::sync_state(tx)?
             };
             store::set_sync_state(tx, &state)?;
@@ -273,8 +275,8 @@ pub fn arrival_for(entry: &Entry, cursor: Option<i64>) -> store::Arrival {
 ///   request fails.
 /// - [`Error::Db`] when writing page to mirror fails.
 ///
-/// Pages written before failure stay; no cursor returned, next pass re-reads
-/// window.
+/// Pages written before failure stay; no cursor returned, next pass goes on
+/// after them.
 ///
 /// [`Error::Transport`]: crate::error::Error::Transport
 /// [`Error::Http`]: crate::error::Error::Http
@@ -307,8 +309,9 @@ pub async fn entries_with_page_cap(
     max_pages: usize,
 ) -> Result<PullOutcome> {
     let mut outcome = PullOutcome::default();
-    let mut after: Option<EntryId> = None;
-    let mut server_now: Option<i64> = None;
+    let unfinished = store::sync_state(db.conn())?.unfinished_pull;
+    let mut after = unfinished.map(|pull| pull.reached);
+    let mut started_at = unfinished.map(|pull| pull.started_at);
     let mut incomplete = false;
 
     loop {
@@ -327,9 +330,8 @@ pub async fn entries_with_page_cap(
         let (page, date) = client.entries(&query).await?;
         outcome.pages = outcome.pages.saturating_add(1);
 
-        if server_now.is_none() {
-            server_now = date.map(time::UtcDateTime::unix_timestamp);
-        }
+        let started = *started_at
+            .get_or_insert_with(|| date.unwrap_or_else(time::UtcDateTime::now).unix_timestamp());
 
         let count = page.entries.len();
         let last_id = page.entries.last().map(|e| EntryId(e.id));
@@ -349,6 +351,16 @@ pub async fn entries_with_page_cap(
             for id in &decoded.removed {
                 store::delete_entry(tx, *id)?;
             }
+            if let Some(reached) = last_id {
+                let state = store::SyncState {
+                    unfinished_pull: Some(store::UnfinishedPull {
+                        reached,
+                        started_at: started,
+                    }),
+                    ..store::sync_state(tx)?
+                };
+                store::set_sync_state(tx, &state)?;
+            }
             Ok(())
         })?;
 
@@ -367,15 +379,7 @@ pub async fn entries_with_page_cap(
     outcome.next_cursor = if incomplete {
         None
     } else {
-        server_now
-            .map(|now| now.saturating_sub(CURSOR_SKEW_SECS))
-            .or_else(|| {
-                Some(
-                    time::UtcDateTime::now()
-                        .unix_timestamp()
-                        .saturating_sub(CURSOR_SKEW_SECS),
-                )
-            })
+        started_at.map(|at| at.saturating_sub(CURSOR_SKEW_SECS))
     };
 
     Ok(outcome)
