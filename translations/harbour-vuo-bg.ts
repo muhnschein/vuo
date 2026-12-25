@@ -678,6 +678,34 @@
         <source>Open in browser</source>
         <translation>Отвори в браузъра</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Сървърът отхвърли API ключа.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Заявката беше отказана, преди да стигне до Miniflux. Проверете прокси сървъра пред вашия сървър.</translation>
+    </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Абонаментът не можа да бъде прекратен: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Неуспешно запазване: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Емисията не можа да бъде добавена: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Избор на емисия</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Не можа да бъде намерена емисия на %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo може да изпраща любими само към Miniflux 2.3.2 или по-нова версия. На този сървър работи Miniflux %1.</translation>

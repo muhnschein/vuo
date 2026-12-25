@@ -48,6 +48,9 @@ pub enum TransportKind {
     /// A redirect was refused by policy: too many hops, a cross-origin jump,
     /// or a downgrade to plaintext (§9.1).
     RedirectRefused,
+    /// Server redirects this same request to another address, not followed
+    /// (§9.1). `detail` = address to enter instead.
+    Moved,
     /// The request was cancelled by the caller.
     Cancelled,
     /// Anything else the HTTP stack reported.
@@ -58,14 +61,25 @@ impl fmt::Display for TransportKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = match self {
             TransportKind::Connect => "could not reach the server",
-            TransportKind::Tls => "TLS handshake or certificate verification failed",
+            TransportKind::Tls => {
+                "the server does not use https, or its certificate could not be verified. \
+                 Your own CA certificate can be added in the settings"
+            }
             TransportKind::Timeout => "timed out",
             TransportKind::BodyTooLarge => "response body exceeded the size cap",
             TransportKind::RedirectRefused => "redirect refused by policy",
+            TransportKind::Moved => "the server redirects to another address",
             TransportKind::Cancelled => "cancelled",
             TransportKind::Other => "transport error",
         };
         f.write_str(s)
+    }
+}
+
+fn transport_text(kind: TransportKind, endpoint: &SafeUrl, detail: &str) -> String {
+    match kind {
+        TransportKind::Moved => format!("the server redirects to {detail}. Use that address"),
+        _ => format!("{kind} ({endpoint})"),
     }
 }
 
@@ -81,7 +95,7 @@ pub enum Error {
     Config(String),
 
     /// No HTTP response was obtained.
-    #[error("{kind} ({endpoint})")]
+    #[error("{}", transport_text(*kind, endpoint, detail))]
     Transport {
         /// The endpoint the request was for, with credentials and query removed.
         endpoint: SafeUrl,
@@ -194,6 +208,7 @@ impl Error {
             Error::Transport { kind, .. } => !matches!(
                 kind,
                 TransportKind::RedirectRefused
+                    | TransportKind::Moved
                     | TransportKind::BodyTooLarge
                     | TransportKind::Cancelled
             ),
@@ -215,6 +230,23 @@ impl Error {
                 ..
             }
         )
+    }
+
+    /// What UI shows: `code|detail` where `FailureText.qml` has words for
+    /// `code`, else plain text.
+    ///
+    /// 401 or 403 without Miniflux's `error_message` = proxy in front refused
+    /// request; key may be fine.
+    #[must_use]
+    pub fn reason(&self) -> String {
+        match self {
+            Error::Http {
+                status: 401 | 403,
+                message,
+                ..
+            } => if message.is_some() { "key|" } else { "proxy|" }.to_owned(),
+            _ => self.to_string(),
+        }
     }
 
     pub(crate) fn item(kind: &'static str, id: Option<i64>, reason: impl Into<String>) -> Self {
@@ -278,8 +310,30 @@ mod tests {
     }
 
     #[test]
+    fn the_key_is_blamed_only_when_miniflux_itself_rejected_it() {
+        let refused = |status, message: Option<&str>| Error::Http {
+            status,
+            endpoint: ep(),
+            message: message.map(str::to_owned),
+        };
+        for status in [401, 403] {
+            assert_eq!(
+                refused(status, Some("access unauthorized")).reason(),
+                "key|"
+            );
+            assert_eq!(refused(status, None).reason(), "proxy|");
+        }
+        let broken = refused(500, Some("database is locked"));
+        assert_eq!(broken.reason(), broken.to_string());
+    }
+
+    #[test]
     fn policy_refusals_are_not_transient() {
-        for kind in [TransportKind::RedirectRefused, TransportKind::BodyTooLarge] {
+        for kind in [
+            TransportKind::RedirectRefused,
+            TransportKind::Moved,
+            TransportKind::BodyTooLarge,
+        ] {
             let e = Error::Transport {
                 endpoint: ep(),
                 kind,

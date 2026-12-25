@@ -105,7 +105,7 @@ fn empty_account(path: &str, version: &str, feeds: &str) -> String {
 fn a_connection_test_names_a_server_too_old_to_take_favourites() {
     let rig = rig(miniflux(|path| empty_account(path, "2.2.14", "[]")));
 
-    let tested = rig.run(Command::TestConnection);
+    let tested = rig.run(Command::TestConnection { test: 1 });
 
     assert!(
         matches!(
@@ -117,7 +117,7 @@ fn a_connection_test_names_a_server_too_old_to_take_favourites() {
     );
     assert!(
         matches!(
-            rig.signal.take_notice(),
+            rig.signal.take_notice(|_| true),
             Some(Notice::ConnectionTested { ok: true, old_version: Some(version), .. })
                 if version == "2.2.14"
         ),
@@ -129,7 +129,7 @@ fn a_connection_test_names_a_server_too_old_to_take_favourites() {
 fn a_connection_test_has_nothing_to_say_about_a_current_server() {
     let rig = rig(miniflux(|path| empty_account(path, "2.3.2", "[]")));
 
-    let tested = rig.run(Command::TestConnection);
+    let tested = rig.run(Command::TestConnection { test: 1 });
 
     assert!(
         matches!(

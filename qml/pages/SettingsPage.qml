@@ -1,6 +1,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Vuo 1.0
+import "../components"
 
 Page {
     id: page
@@ -18,6 +19,8 @@ Page {
         }
     }
 
+    FailureText { id: failure }
+
     Timer {
         id: noticePoll
         interval: 400
@@ -28,6 +31,11 @@ Page {
                 noticePoll.running = false
             }
         }
+    }
+
+    function forgetTest() {
+        noticePoll.running = false
+        testResult.visible = false
     }
 
     Component.onCompleted: {
@@ -69,7 +77,12 @@ Page {
                 //% "https://miniflux.example.com"
                 placeholderText: qsTrId("vuo-settings-server-placeholder")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
-                onTextChanged: if (page.ready) settings.serverUrl = text
+                onTextChanged: {
+                    page.forgetTest()
+                    if (page.ready) {
+                        settings.serverUrl = text
+                    }
+                }
             }
 
             TextField {
@@ -79,7 +92,12 @@ Page {
                 label: qsTrId("vuo-settings-key-label")
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                onTextChanged: if (page.ready) settings.apiKey = text
+                onTextChanged: {
+                    page.forgetTest()
+                    if (page.ready) {
+                        settings.apiKey = text
+                    }
+                }
             }
 
             Label {
@@ -97,6 +115,7 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Test connection"
                 text: qsTrId("vuo-settings-test-button")
+                enabled: !noticePoll.running
                 onClicked: {
                     testResult.visible = false
                     settings.testConnection()
@@ -104,8 +123,16 @@ Page {
                 }
             }
 
+            BusyIndicator {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: BusyIndicatorSize.Small
+                running: noticePoll.running
+                visible: running
+            }
+
             Label {
                 id: testResult
+                objectName: "testResult"
                 property bool ok: false
                 property string detail: ""
                 property string oldVersion: ""
@@ -119,7 +146,7 @@ Page {
                 //% "Connected as %1"
                 text: ok ? qsTrId("vuo-settings-test-ok").arg(detail)
                          //% "Test failed: %1"
-                         : qsTrId("vuo-settings-test-failed").arg(detail)
+                         : qsTrId("vuo-settings-test-failed").arg(failure.of(detail))
             }
 
             Label {
@@ -154,7 +181,12 @@ Page {
                     //% "After 30 seconds"
                     MenuItem { text: qsTrId("vuo-settings-mark-read-30s") }
                 }
-                onCurrentIndexChanged: if (page.ready) settings.markReadDelayIndex = currentIndex
+                onCurrentIndexChanged: {
+                    if (page.ready) {
+                        settings.markReadDelayIndex = currentIndex
+                        settings.savePreferences()
+                    }
+                }
             }
 
             //% "Images"
@@ -173,7 +205,12 @@ Page {
                     //% "Always load"
                     MenuItem { text: qsTrId("vuo-settings-images-always") }
                 }
-                onCurrentIndexChanged: if (page.ready) settings.mediaPolicy = currentIndex
+                onCurrentIndexChanged: {
+                    if (page.ready) {
+                        settings.mediaPolicy = currentIndex
+                        settings.savePreferences()
+                    }
+                }
             }
 
             Label {
@@ -207,7 +244,12 @@ Page {
                     //% "Every 6 hours"
                     MenuItem { text: qsTrId("vuo-settings-sync-6h") }
                 }
-                onCurrentIndexChanged: if (page.ready) settings.syncIntervalIndex = currentIndex
+                onCurrentIndexChanged: {
+                    if (page.ready) {
+                        settings.syncIntervalIndex = currentIndex
+                        settings.savePreferences()
+                    }
+                }
             }
 
             Label {
@@ -227,14 +269,20 @@ Page {
                 text: qsTrId("vuo-settings-wifi")
                 //% "Automatic syncs wait for Wi-Fi. A refresh that you start yourself runs on any connection."
                 description: qsTrId("vuo-settings-wifi-description")
-                onClicked: settings.wifiOnly = checked
+                onClicked: {
+                    settings.wifiOnly = checked
+                    settings.savePreferences()
+                }
             }
 
             TextSwitch {
                 id: notifySwitch
                 //% "Notify about new articles"
                 text: qsTrId("vuo-settings-notify")
-                onClicked: settings.notifyNewArticles = checked
+                onClicked: {
+                    settings.notifyNewArticles = checked
+                    settings.savePreferences()
+                }
             }
 
             ComboBox {
@@ -254,7 +302,12 @@ Page {
                     //% "For a year"
                     MenuItem { text: qsTrId("vuo-settings-keep-year") }
                 }
-                onCurrentIndexChanged: if (page.ready) settings.retentionIndex = currentIndex
+                onCurrentIndexChanged: {
+                    if (page.ready) {
+                        settings.retentionIndex = currentIndex
+                        settings.savePreferences()
+                    }
+                }
             }
 
             Label {
@@ -276,13 +329,16 @@ Page {
                 id: caSwitch
                 //% "Use a custom CA certificate"
                 text: qsTrId("vuo-settings-ca")
-                enabled: serverField.text.indexOf("https:") === 0
+                enabled: !/^\s*http:/i.test(serverField.text)
                 description: enabled
                     //% "Copy the certificate to ~/.local/share/harbour-vuo/harbour-vuo/ca.pem."
                     ? qsTrId("vuo-settings-ca-description")
                     //% "A certificate is used only with an https:// server address."
                     : qsTrId("vuo-settings-ca-https-only")
-                onClicked: settings.useCustomCa = checked
+                onClicked: {
+                    settings.useCustomCa = checked
+                    settings.savePreferences()
+                }
             }
 
             Label {

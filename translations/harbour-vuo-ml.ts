@@ -678,6 +678,34 @@
         <source>Open in browser</source>
         <translation>ബ്രൗസറിൽ തുറക്കുക</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>സെർവർ API കീ നിരസിച്ചു.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>അഭ്യർത്ഥന Miniflux ൽ എത്തുന്നതിനു മുമ്പേ നിരസിക്കപ്പെട്ടു. നിങ്ങളുടെ സെർവറിനു മുന്നിലുള്ള പ്രോക്സി പരിശോധിക്കുക.</translation>
+    </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>വരിസംഖ്യ റദ്ദാക്കാനായില്ല: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>സൂക്ഷിക്കാനായില്ല: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>ഫീഡ് ചേർക്കാനായില്ല: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>ഒരു ഫീഡ് തിരഞ്ഞെടുക്കുക</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 എന്ന വിലാസത്തിൽ ഫീഡ് കണ്ടെത്താനായില്ല</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Miniflux 2.3.2 അല്ലെങ്കിൽ അതിനു ശേഷമുള്ള പതിപ്പിലേക്ക് മാത്രമേ Vuo-യ്ക്ക് പ്രിയപ്പെട്ടവ അയയ്ക്കാനാകൂ. ഈ സെർവറിൽ Miniflux %1 ആണ് പ്രവർത്തിക്കുന്നത്.</translation>

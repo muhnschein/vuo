@@ -1,6 +1,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Vuo 1.0
+import "../components"
 
 Dialog {
     id: dialog
@@ -23,6 +24,8 @@ Dialog {
         }
     }
 
+    FailureText { id: failure }
+
     Timer {
         id: noticePoll
         interval: 400
@@ -33,6 +36,11 @@ Dialog {
                 noticePoll.running = false
             }
         }
+    }
+
+    function forgetTest() {
+        noticePoll.running = false
+        testResult.visible = false
     }
 
     Component.onCompleted: settings.reload()
@@ -79,6 +87,7 @@ Dialog {
                 //% "https://miniflux.example.com"
                 placeholderText: qsTrId("vuo-setup-server-placeholder")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+                onTextChanged: dialog.forgetTest()
             }
 
             TextField {
@@ -88,6 +97,7 @@ Dialog {
                 label: qsTrId("vuo-setup-key-label")
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                onTextChanged: dialog.forgetTest()
             }
 
             Label {
@@ -105,7 +115,7 @@ Dialog {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Test connection"
                 text: qsTrId("vuo-setup-test-button")
-                enabled: dialog.canAccept
+                enabled: dialog.canAccept && !noticePoll.running
                 onClicked: {
                     testResult.visible = false
                     settings.serverUrl = serverField.text
@@ -115,8 +125,16 @@ Dialog {
                 }
             }
 
+            BusyIndicator {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: BusyIndicatorSize.Small
+                running: noticePoll.running
+                visible: running
+            }
+
             Label {
                 id: testResult
+                objectName: "testResult"
                 property bool ok: false
                 property string detail: ""
                 property string oldVersion: ""
@@ -130,7 +148,7 @@ Dialog {
                 //% "Connected as %1"
                 text: ok ? qsTrId("vuo-setup-test-ok").arg(detail)
                          //% "Test failed: %1"
-                         : qsTrId("vuo-setup-test-failed").arg(detail)
+                         : qsTrId("vuo-setup-test-failed").arg(failure.of(detail))
             }
 
             Label {

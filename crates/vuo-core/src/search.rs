@@ -7,8 +7,9 @@
 //! # What matches
 //!
 //! Query split on whitespace into terms; article matches when EVERY term is in
-//! title or body TEXT. Case ignored. Term = plain substring: no wildcards, no
-//! operators; `50%` and `C++` mean what they say.
+//! title or body TEXT. Case ignored; `’`, `‘` and `ʼ` count as `'`; soft hyphens
+//! count as not there. Term = plain substring: no wildcards, no operators; `50%`
+//! and `C++` mean what they say.
 //!
 //! Author not searched: row doesn't show it; hit by author has nothing on
 //! screen saying why.
@@ -83,7 +84,11 @@ impl SearchQuery {
     /// results", not "everything".
     #[must_use]
     pub fn parse(raw: &str) -> Option<SearchQuery> {
-        let terms: Vec<String> = raw.split_whitespace().map(fold).collect();
+        let terms: Vec<String> = raw
+            .split_whitespace()
+            .map(fold)
+            .filter(|t| !t.is_empty())
+            .collect();
         if terms.is_empty() {
             None
         } else {
@@ -121,6 +126,7 @@ impl SearchQuery {
             let mut body = html_text(content_html);
             if rest.iter().all(|t| t.is_ascii()) {
                 body.make_ascii_lowercase();
+                body = plain(body);
             } else {
                 body = fold(&body);
             }
@@ -203,7 +209,10 @@ impl SearchQuery {
         let folded = fold(text);
         let mut origin = Vec::with_capacity(folded.len().saturating_add(1));
         for (at, ch) in text.char_indices() {
-            let width: usize = ch.to_lowercase().map(char::len_utf8).sum();
+            let width: usize = match PLAIN.iter().find(|(from, _)| *from == ch) {
+                Some((_, to)) => to.len(),
+                None => ch.to_lowercase().map(char::len_utf8).sum(),
+            };
             origin.extend(std::iter::repeat_n(at, width));
         }
         origin.push(text.len());
@@ -240,8 +249,24 @@ impl SearchQuery {
     }
 }
 
+const PLAIN: [(char, &str); 4] = [
+    ('\u{2019}', "'"),
+    ('\u{2018}', "'"),
+    ('\u{2bc}', "'"),
+    ('\u{ad}', ""),
+];
+
 fn fold(s: &str) -> String {
-    s.to_lowercase()
+    plain(s.to_lowercase())
+}
+
+fn plain(mut s: String) -> String {
+    for (from, to) in PLAIN {
+        if s.contains(from) {
+            s = s.replace(from, to);
+        }
+    }
+    s
 }
 
 const INLINE: &[&str] = &[
@@ -433,6 +458,47 @@ mod tests {
     }
 
     #[test]
+    fn a_typed_apostrophe_finds_the_typographic_one() {
+        for written in [
+            "O\u{2019}Neill",
+            "O\u{2018}Neill",
+            "O\u{2bc}Neill",
+            "O'Neill",
+        ] {
+            for typed in ["o'neill", "o\u{2019}neill"] {
+                let q = SearchQuery::parse(typed).unwrap();
+                assert!(hit(&q, written, ""), "{typed} in the title {written}");
+                assert!(q.matches(written), "{typed} in the feed name {written}");
+                let body = format!("<p>By {written}</p>");
+                assert!(hit(&q, "", &body), "{typed} in the text {body}");
+            }
+        }
+        let q = SearchQuery::parse("l'été").unwrap();
+        assert!(
+            hit(&q, "", "<p>Tout l\u{2019}été</p>"),
+            "and a term beyond ASCII finds it in the text too"
+        );
+    }
+
+    #[test]
+    fn a_soft_hyphen_does_not_split_a_word() {
+        let q = SearchQuery::parse("donaudampf").unwrap();
+        assert!(hit(&q, "Donau\u{ad}dampf", ""));
+        assert!(hit(&q, "", "<p>Donau\u{ad}dampf</p>"));
+        assert!(hit(&q, "", "<p>Donau&#173;dampf</p>"));
+        let q = SearchQuery::parse("többségében").unwrap();
+        assert!(hit(&q, "", "<p>több\u{ad}ségé\u{ad}ben</p>"));
+        let q = SearchQuery::parse("donau\u{ad}dampf").unwrap();
+        assert!(hit(&q, "Donaudampf", ""), "nor does a pasted one");
+    }
+
+    #[test]
+    fn a_soft_hyphen_alone_is_no_query() {
+        assert_eq!(SearchQuery::parse("\u{ad}"), None);
+        assert_eq!(SearchQuery::parse("a \u{ad}").unwrap().terms(), ["a"]);
+    }
+
+    #[test]
     fn character_references_are_decoded() {
         let q = SearchQuery::parse("at&t").unwrap();
         assert!(hit(&q, "", "<p>AT&amp;T</p>"));
@@ -479,6 +545,8 @@ mod tests {
         );
         let q = SearchQuery::parse("&").unwrap();
         assert_eq!(q.highlight("AT&T"), "AT<b>&amp;</b>T");
+        let q = SearchQuery::parse("know").unwrap();
+        assert_eq!(q.highlight("I don't know"), "I don't <b>know</b>");
     }
 
     #[test]
@@ -499,6 +567,39 @@ mod tests {
         assert_eq!(q.highlight("\u{130}x i"), "\u{130}x <b>i</b>");
         let q = SearchQuery::parse("οδος").unwrap();
         assert_eq!(q.highlight("ΟΔΟΣ ΟΔΟΣ"), "<b>ΟΔΟΣ</b> <b>ΟΔΟΣ</b>");
+    }
+
+    #[test]
+    fn a_highlight_keeps_the_apostrophes_and_soft_hyphens_as_written() {
+        let q = SearchQuery::parse("o'neill").unwrap();
+        assert_eq!(
+            q.highlight("Mr O\u{2019}Neill resigns"),
+            "Mr <b>O\u{2019}Neill</b> resigns"
+        );
+        let q = SearchQuery::parse("dampf").unwrap();
+        assert_eq!(
+            q.highlight("Donau\u{ad}dampf\u{ad}schiff fährt"),
+            "Donau\u{ad}<b>dampf\u{ad}</b>schiff fährt"
+        );
+        let q = SearchQuery::parse("fährt").unwrap();
+        assert_eq!(
+            q.highlight("L\u{2019}Donau\u{ad}dampf fährt"),
+            "L\u{2019}Donau\u{ad}dampf <b>fährt</b>"
+        );
+    }
+
+    #[test]
+    fn an_excerpt_finds_the_place_past_apostrophes_and_soft_hyphens() {
+        let q = SearchQuery::parse("l'europe").unwrap();
+        let body = format!(
+            "<p>{}l\u{2019}Europe{}</p>",
+            "c\u{2019}est\u{ad}ça ".repeat(30),
+            " encore".repeat(80)
+        );
+        let cut = q.excerpt(&body).unwrap();
+        let at = cut.find("l\u{2019}Europe").expect("the match is in it");
+        let lead = cut.get(..at).unwrap().chars().count();
+        assert!((2..=EXCERPT_LEAD + 1).contains(&lead), "{lead} in {cut:?}");
     }
 
     #[test]

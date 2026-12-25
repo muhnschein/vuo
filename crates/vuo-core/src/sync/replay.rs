@@ -11,11 +11,13 @@
 //!   this shape).
 //! - **401/403**: no, and stop whole flush. Key revoked or account changed;
 //!   every later batch fails same way; hammering helps nobody.
+//! - **No answer at all** (no connection, timeout): yes, but stop whole flush.
+//!   Every later batch waits out same time limit.
 
 use crate::api::{EntryMutation, MinifluxClient};
 use crate::db::outbox::{self, DesiredValue};
 use crate::db::Database;
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, TransportKind};
 
 /// What a [`flush`] did with the outbox. Counts are entries, not batches.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -28,6 +30,8 @@ pub struct ReplayOutcome {
     pub dropped: usize,
     /// Set when the flush stopped early because credentials failed.
     pub auth_failed: bool,
+    /// Set when the flush stopped early because a request got no answer.
+    pub unanswered: Option<TransportKind>,
 }
 
 /// Send every pending intent, oldest first.
@@ -37,7 +41,8 @@ pub struct ReplayOutcome {
 /// (seconds on poor signal).
 ///
 /// Server refusal not error: each batch confirmed, deferred or dropped; counts
-/// say which. Credential failure stops flush early with `auth_failed` set.
+/// say which. Credential failure stops flush early with `auth_failed` set,
+/// request without answer with `unanswered` set; unsent intents count deferred.
 ///
 /// # Errors
 ///
@@ -47,8 +52,9 @@ pub async fn flush(db: &mut Database, client: &MinifluxClient) -> Result<ReplayO
     let pending = outbox::pending(db.conn())?;
     let batches = outbox::batches(&pending);
     let mut outcome = ReplayOutcome::default();
+    let mut batches = batches.into_iter();
 
-    for batch in batches {
+    while let Some(batch) = batches.next() {
         let mutation = match batch.value {
             DesiredValue::Status(status) => EntryMutation::Status(status),
             DesiredValue::Starred(starred) => EntryMutation::Starred(starred),
@@ -96,6 +102,14 @@ pub async fn flush(db: &mut Database, client: &MinifluxClient) -> Result<ReplayO
                          retrying, and needs the server URL or configuration fixed"
                     );
                 }
+
+                outcome.unanswered = unanswered(&e);
+                if outcome.unanswered.is_some() {
+                    outcome.deferred = batches.fold(outcome.deferred, |sum, unsent| {
+                        sum.saturating_add(unsent.entry_ids.len())
+                    });
+                    return Ok(outcome);
+                }
             }
         }
     }
@@ -111,6 +125,20 @@ pub async fn flush(db: &mut Database, client: &MinifluxClient) -> Result<ReplayO
 #[must_use]
 pub fn should_retry(error: &Error) -> bool {
     !error.is_auth_failure() && error.is_transient()
+}
+
+pub(super) fn unanswered(error: &Error) -> Option<TransportKind> {
+    match error {
+        Error::Transport {
+            kind:
+                kind @ (TransportKind::Connect
+                | TransportKind::Tls
+                | TransportKind::Timeout
+                | TransportKind::Other),
+            ..
+        } => Some(*kind),
+        _ => None,
+    }
 }
 
 /// Whether batch would be DISCARDED, losing user's intent.
@@ -140,7 +168,7 @@ mod tests {
     fn a_timeout_is_retried_because_replay_is_safe() {
         let timeout = Error::Transport {
             endpoint: SafeUrl::from(&url::Url::parse("https://h.example/").unwrap()),
-            kind: crate::error::TransportKind::Timeout,
+            kind: TransportKind::Timeout,
             detail: String::new(),
         };
         assert!(
@@ -182,10 +210,11 @@ mod tests {
     #[test]
     fn only_a_server_side_rejection_ever_discards_user_intent() {
         let policy_refusals = [
-            crate::error::TransportKind::RedirectRefused,
-            crate::error::TransportKind::BodyTooLarge,
-            crate::error::TransportKind::Tls,
-            crate::error::TransportKind::Connect,
+            TransportKind::RedirectRefused,
+            TransportKind::Moved,
+            TransportKind::BodyTooLarge,
+            TransportKind::Tls,
+            TransportKind::Connect,
         ];
         for kind in policy_refusals {
             let e = Error::Transport {

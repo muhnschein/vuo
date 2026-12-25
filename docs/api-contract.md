@@ -130,7 +130,14 @@ Covered by `tests/sync_pull.rs::a_torn_id_listing_aborts_the_reconcile_instead_o
 A feed refresh that rewrites an entry's title or body does **not** bump
 `changed_at`. A `changed_after` pull therefore never re-fetches an edited body
 for an entry already held. Vuo refreshes content on user open rather than
-pretending the cursor covers it.
+pretending the cursor covers it: one `GET /v1/entries/{id}` per opened article,
+after the held copy is on screen. That read path rewrites content through the
+media proxy like the listing does, so it also replaces image URLs signed with a
+`MEDIA_PROXY_PRIVATE_KEY` the server no longer has. The reader started it by
+opening the article, so "Only sync on Wi-Fi" doesn't hold it back. A body
+fetched with `fetch-content` is kept.
+
+Covered by `tests/sync_pull.rs` and the shim's `qml_article_refresh.rs`.
 
 ---
 
@@ -249,7 +256,7 @@ is no `data:` scheme prefix. Icons never go through the media proxy and are
 fetched **with** the API token.
 
 Vuo stores them as blobs in SQLite keyed by the server's integer icon id
-(§9.4: never derive a filesystem path from server data), and fetches them a few
+(§9.4: never derive a filesystem path from server data), and fetches up to 32
 per sync rather than all at once, which is the answer to §11's thundering-herd
 concern.
 
@@ -258,6 +265,24 @@ dimension caps read from the header *before* any decoder allocates. A
 65535×65535 PNG is a few hundred bytes on the wire and about 17 GB decoded.
 SVG is refused outright — exposing an XML parser to feed operators for a
 32-pixel favicon is not a trade worth making.
+
+---
+
+## 6. Adding a feed
+
+`POST /v1/feeds` wants the feed's exact address: a site's address is a 500,
+already subscribed is a 400. So Vuo asks `POST /v1/discover` first, body
+`{"url": "https://blog.example"}`:
+
+| Answer | Vuo does |
+| --- | --- |
+| 200, one `{title, url, type}` | Subscribes to its `url`. A feed's own address finds itself. |
+| 200, several | Reader picks one, then subscribes. |
+| 404 | Says no feed was found at that address. |
+| 500, `error_message` | Server's reason: site unreachable, not readable. |
+
+`url` needs scheme, else 400: Vuo puts `https://` before address typed without
+one. Fetching and searching happen on server (§3).
 
 ---
 
