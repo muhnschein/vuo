@@ -127,7 +127,7 @@ pub fn should_retry(error: &Error) -> bool {
     !error.is_auth_failure() && error.is_transient()
 }
 
-fn unanswered(error: &Error) -> Option<TransportKind> {
+pub(super) fn unanswered(error: &Error) -> Option<TransportKind> {
     match error {
         Error::Transport {
             kind:
