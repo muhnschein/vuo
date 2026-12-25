@@ -93,6 +93,9 @@ impl Default for SyncOptions {
 pub struct SyncReport {
     /// The outbox flush. All zero when `skip_replay` was set.
     pub replay: replay::ReplayOutcome,
+    /// Whether a feed or category was added, removed, renamed or moved, or
+    /// otherwise looks different to the reader.
+    pub taxonomy_changed: bool,
     /// The incremental entry pull.
     pub pull: pull::PullOutcome,
     /// Local entries deleted by a deletion reconcile.
@@ -181,7 +184,7 @@ pub async fn sync(
     };
     report.server_version = Some(version.raw.clone());
 
-    pull::taxonomy(db, client, generation).await?;
+    report.taxonomy_changed = pull::taxonomy(db, client, generation).await?;
     report.pull = pull::entries(db, client, state.cursor_changed_after, generation).await?;
 
     let due = state

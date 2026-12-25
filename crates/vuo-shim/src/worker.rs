@@ -815,7 +815,8 @@ impl Worker {
                                 Ok(report) => {
                                     record_sync_time(&last_sync);
                                     let unread = store::unread_count(db.conn()).unwrap_or(0);
-                                    let changed = report.pull.upserted > 0
+                                    let changed = report.taxonomy_changed
+                                        || report.pull.upserted > 0
                                         || report.pull.removed > 0
                                         || report.entries_deleted > 0
                                         || report.replay.confirmed > 0

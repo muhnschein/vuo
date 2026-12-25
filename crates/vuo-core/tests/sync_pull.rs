@@ -646,6 +646,79 @@ async fn unsubscribing_a_feed_takes_its_queued_intents_with_it() {
     );
 }
 
+async fn taxonomy_reports_change(
+    db: &mut vuo_core::db::Database,
+    category: &str,
+    feeds: Vec<serde_json::Value>,
+) -> bool {
+    let server = MockServer::start().await;
+    for (at, body) in [
+        (
+            "/v1/categories",
+            vec![category_json(1, category), category_json(2, "Tech")],
+        ),
+        ("/v1/feeds", feeds),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    pull::taxonomy(db, &client_for(&server), 1).await.unwrap()
+}
+
+#[tokio::test]
+async fn whatever_the_reader_sees_of_a_feed_counts_as_a_change() {
+    let feed = || feed_json(1, "Feed", 1);
+    let mut renamed = feed();
+    renamed["title"] = "Renamed".into();
+    let mut moved = feed();
+    moved["category"] = category_json(2, "Tech");
+    let mut failing = feed();
+    failing["parsing_error_message"] = "gone".into();
+    let removed = vec![feed()];
+    let added = vec![feed(), feed_json(2, "Second", 1), feed_json(3, "Third", 1)];
+    let both = || vec![feed(), feed_json(2, "Second", 1)];
+    let second = || feed_json(2, "Second", 1);
+
+    for (what, category, feeds) in [
+        ("renamed", "News", vec![renamed, second()]),
+        ("moved", "News", vec![moved, second()]),
+        ("failing", "News", vec![failing, second()]),
+        ("removed", "News", removed),
+        ("added", "News", added),
+        ("category renamed", "Papers", both()),
+    ] {
+        let mut db = memory_db();
+        assert!(taxonomy_reports_change(&mut db, "News", both()).await);
+        assert!(
+            taxonomy_reports_change(&mut db, category, feeds).await,
+            "{what}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_only_checked_its_feeds_again_changes_nothing() {
+    let mut db = memory_db();
+    let mut feed = feed_json(1, "Feed", 1);
+    assert!(taxonomy_reports_change(&mut db, "News", vec![feed.clone()]).await);
+
+    feed["checked_at"] = "2026-06-07T08:09:10Z".into();
+    feed["parsing_error_count"] = 4.into();
+
+    assert!(
+        !taxonomy_reports_change(&mut db, "News", vec![feed]).await,
+        "every list would reload on every sync"
+    );
+    assert_eq!(
+        store::feeds(db.conn()).unwrap()[0].parsing_error_count,
+        4,
+        "the mirror still takes it"
+    );
+}
+
 const FIXTURE_CREATED_AT: i64 = 1_767_323_045;
 
 async fn serve_entries(server: &MockServer, entries: Vec<serde_json::Value>) {
