@@ -290,6 +290,16 @@ one. Fetching and searching happen on server (§3).
 
 ---
 
+## 7. Formulas in article HTML
+
+Miniflux's sanitizer keeps MathML elements, `annotation` included, but strips
+every attribute except `xmlns` on `math`. So no `stretchy`, no `linethickness`:
+binomial looks the same as fraction in brackets. `span` and `svg` go, their text
+stays: KaTeX's second copy arrives as bare text right behind `</math>`, without
+signs KaTeX draws as pictures.
+
+---
+
 ## Version gating
 
 `GET /v1/version` is called once per sync. What depends on it:

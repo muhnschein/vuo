@@ -770,5 +770,17 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>Isto ainda pertence à conta anterior. Atualize primeiro.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Áudio em %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Vídeo em %1</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>Arquivo em %1</translation>
+    </message>
 </context>
 </TS>

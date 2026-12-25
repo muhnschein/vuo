@@ -770,5 +770,17 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>ಇದು ಇನ್ನೂ ಹಿಂದಿನ ಖಾತೆಗೆ ಸೇರಿದೆ. ಮೊದಲು ರಿಫ್ರೆಶ್ ಮಾಡಿ.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 ನಲ್ಲಿ ಆಡಿಯೊ</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 ನಲ್ಲಿ ವೀಡಿಯೊ</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>%1 ನಲ್ಲಿ ಫೈಲ್</translation>
+    </message>
 </context>
 </TS>

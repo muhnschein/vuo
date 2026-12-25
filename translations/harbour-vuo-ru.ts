@@ -779,5 +779,17 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>Это ещё относится к прежней учётной записи. Сначала обновите.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Аудио на %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Видео на %1</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>Файл на %1</translation>
+    </message>
 </context>
 </TS>

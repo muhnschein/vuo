@@ -770,5 +770,17 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>આ હજી અગાઉના ખાતાનું છે. પહેલાં તાજું કરો.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 પર ઑડિયો</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 પર વિડિયો</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>%1 પર ફાઇલ</translation>
+    </message>
 </context>
 </TS>

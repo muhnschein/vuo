@@ -16,7 +16,8 @@
 //! keep text). No passthrough: unknown element renders as its text only.
 //!
 //! Small set `Skip`ped subtree-and-all (`<script>`, `<style>`, `<iframe>`,
-//! ...): their *text* isn't content.
+//! ...): their *text* isn't content. Players (`<video>`, `<audio>`,
+//! `<iframe>` of a known kind) leave a link to what they play.
 //!
 //! # Every loop bounded
 //!
@@ -33,7 +34,7 @@ use tendril::StrTendril;
 use url::Url;
 
 use crate::content::block::{
-    BlockKind, Document, MediaFetch, RenderBlock, Span, SpanStyle, TableCell, Truncation,
+    BlockKind, Document, MediaFetch, Medium, RenderBlock, Span, SpanStyle, TableCell, Truncation,
 };
 use crate::content::url::{MediaDecision, MediaPolicy, MediaUrl};
 
@@ -182,6 +183,7 @@ enum InlineTag {
     Superscript,
     Subscript,
     Anchor,
+    Quotation,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,9 +196,9 @@ enum VoidTag {
 fn classify(name: &str) -> Disposition {
     match name {
         "script" | "style" | "noscript" | "iframe" | "object" | "embed" | "applet" | "svg"
-        | "math" | "template" | "form" | "button" | "input" | "select" | "option" | "textarea"
-        | "canvas" | "map" | "area" | "audio" | "video" | "source" | "track" | "param" | "head"
-        | "meta" | "link" | "title" | "base" => Disposition::Skip,
+        | "annotation" | "annotation-xml" | "template" | "form" | "button" | "input" | "select"
+        | "option" | "textarea" | "canvas" | "map" | "area" | "audio" | "video" | "source"
+        | "track" | "param" | "head" | "meta" | "link" | "title" | "base" => Disposition::Skip,
 
         "p" => Disposition::Block(BlockTag::Paragraph),
         "h1" => Disposition::Block(BlockTag::Heading(1)),
@@ -228,6 +230,7 @@ fn classify(name: &str) -> Disposition {
         "sup" => Disposition::Inline(InlineTag::Superscript),
         "sub" => Disposition::Inline(InlineTag::Subscript),
         "a" => Disposition::Inline(InlineTag::Anchor),
+        "q" => Disposition::Inline(InlineTag::Quotation),
 
         "br" => Disposition::Void(VoidTag::Break),
         "hr" => Disposition::Void(VoidTag::Rule),
@@ -244,6 +247,8 @@ struct OpenElement {
     saved_style: Option<SpanStyle>,
     #[allow(clippy::option_option)]
     saved_link: Option<Option<MediaUrl>>,
+    children: usize,
+    closes_bracket: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -287,9 +292,59 @@ struct Builder {
     tables: Vec<TableBuild>,
     held_blocks: usize,
 
+    awaits_source: Option<Medium>,
+
+    formula: Option<Formula>,
+    echo: Option<Echo>,
+
     text_bytes: usize,
     peak_open: usize,
     text_committed: usize,
+}
+
+#[derive(Debug, Default)]
+struct Formula {
+    glyphs: Vec<char>,
+    maybe_pictures: Vec<char>,
+    after_function_name: Option<SpanStyle>,
+}
+
+impl Formula {
+    fn is_too_long(&self) -> bool {
+        self.glyphs.len().saturating_add(self.maybe_pictures.len()) > LONGEST_ECHO
+    }
+}
+
+#[derive(Debug)]
+struct Echo {
+    left: Vec<char>,
+    maybe_pictures: Vec<char>,
+    held: String,
+}
+
+const LONGEST_ECHO: usize = 1000;
+const FUNCTION_APPLICATION: char = '\u{2061}';
+
+fn is_bracket(c: char) -> bool {
+    matches!(
+        c,
+        '(' | ')' | '[' | ']' | '{' | '}' | '|' | '\u{2016}' | '\u{2223}' | '\u{2225}' | '\u{2308}'
+            ..='\u{230b}' | '\u{27e8}' | '\u{27e9}'
+    )
+}
+
+fn is_overlay(c: char) -> bool {
+    matches!(
+        c,
+        '\u{300}'..='\u{36f}'
+            | '\u{20d0}'..='\u{20ff}'
+            | '\u{239b}'..='\u{23b3}'
+            | '\u{e000}'..='\u{f8ff}'
+    )
+}
+
+fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{200b}'..='\u{200d}' | '\u{2060}'..='\u{2064}' | '\u{feff}')
 }
 
 #[derive(Debug)]
@@ -363,6 +418,9 @@ impl Builder {
             pre_language: None,
             tables: Vec::new(),
             held_blocks: 0,
+            awaits_source: None,
+            formula: None,
+            echo: None,
             text_bytes: 0,
             peak_open: 0,
             text_committed: 0,
@@ -370,6 +428,7 @@ impl Builder {
     }
 
     fn finish(mut self) -> Document {
+        self.end_echo();
         self.flush();
         while !self.tables.is_empty() {
             self.close_table();
@@ -541,6 +600,147 @@ impl Builder {
         }
     }
 
+    fn push_break(&mut self) {
+        if self.pre_depth > 0 {
+            self.pre_text.push('\n');
+        } else if !self.spans.is_empty() {
+            self.spans.push(Span {
+                text: "\n".to_owned(),
+                style: self.style,
+                link: self.link.clone(),
+            });
+        }
+    }
+
+    fn text_token(&mut self, text: &str) {
+        if self.skip_from.is_some() {
+            return;
+        }
+        if self.formula.is_some() {
+            self.formula_token(text);
+            return;
+        }
+        let rest = self.without_echo(text);
+        self.push_text(rest);
+    }
+
+    fn formula_token(&mut self, text: &str) {
+        let Some(formula) = self.formula.as_mut() else {
+            return;
+        };
+        let shown: String = text.chars().filter(|c| !is_invisible(*c)).collect();
+        let (parent, token) = match self.open.as_slice() {
+            [.., parent, token] => (parent.name.as_str(), token.name.as_str()),
+            _ => ("", ""),
+        };
+        let shown = match token {
+            "mtext" | "ms" => shown.as_str(),
+            _ => shown.trim(),
+        };
+        let stretches = token == "mo" && matches!(parent, "mover" | "munder" | "munderover");
+        for c in shown.chars() {
+            if c.is_whitespace() || is_overlay(c) || formula.is_too_long() {
+                continue;
+            }
+            if stretches || is_bracket(c) {
+                formula.maybe_pictures.push(c);
+            } else {
+                formula.glyphs.push(c);
+            }
+        }
+
+        let after_name = formula.after_function_name == Some(self.style);
+        if text.contains(FUNCTION_APPLICATION) {
+            formula.after_function_name = Some(self.style);
+        } else if after_name && !shown.is_empty() {
+            formula.after_function_name = None;
+        }
+        let is_name = token == "mi" && shown.chars().nth(1).is_some();
+        let on_the_line = !self.style.superscript && !self.style.subscript;
+        let runs_together = shown.starts_with(char::is_alphanumeric)
+            && self.spans.last().is_some_and(|before| {
+                before.text.ends_with(char::is_alphanumeric)
+                    && (after_name || is_name && (on_the_line || before.style == self.style))
+            });
+        if runs_together {
+            self.push_text(" ");
+        }
+        self.push_text(shown);
+    }
+
+    fn without_echo<'t>(&mut self, text: &'t str) -> &'t str {
+        let Some(echo) = self.echo.as_mut() else {
+            return text;
+        };
+        for (at, c) in text.char_indices() {
+            let no_sign = is_invisible(c) || is_overlay(c);
+            let in_formula = echo.left.iter().position(|&left| left == c);
+            let maybe_picture = echo.maybe_pictures.iter().position(|&sign| sign == c);
+            if let Some(known) = in_formula {
+                echo.left.swap_remove(known);
+            } else if let Some(known) = maybe_picture {
+                echo.maybe_pictures.swap_remove(known);
+            } else if echo.left.is_empty() && !no_sign {
+                self.echo = None;
+                return text.get(at..).unwrap_or_default();
+            } else if !no_sign && (echo.held.is_empty() || !c.is_whitespace()) {
+                self.end_echo();
+                return text.get(at..).unwrap_or_default();
+            }
+            echo.held.push(c);
+        }
+        ""
+    }
+
+    fn end_echo(&mut self) {
+        if let Some(echo) = self.echo.take() {
+            if !echo.left.is_empty() {
+                self.push_text(&echo.held);
+            }
+        }
+    }
+
+    fn formula_part(&mut self, name: &str) -> bool {
+        let Some(parent) = self.open.last_mut() else {
+            return false;
+        };
+        let nth = parent.children;
+        parent.children = parent.children.saturating_add(1);
+        match (parent.name.as_str(), nth) {
+            ("msup" | "mover", 1) | ("msubsup" | "munderover", 2) => {
+                self.style.superscript = true;
+            }
+            ("msub" | "munder" | "msubsup" | "munderover", 1) => self.style.subscript = true,
+            ("mfrac", 1) => self.push_text("/"),
+            ("mroot", 1) => {
+                self.push_text(")");
+                self.style.superscript = true;
+                self.push_text("1/");
+            }
+            ("mtr", 1..) => self.push_text(" "),
+            ("mtable", 1..) => self.push_break(),
+            _ => {}
+        }
+        let bracket = match name {
+            "msqrt" => {
+                self.push_text("\u{221a}");
+                true
+            }
+            "mroot" => {
+                self.push_text("(");
+                false
+            }
+            "mrow" => self.open.last().is_some_and(|parent| {
+                parent.name == "mfrac" || parent.name == "mroot" && parent.children == 2
+            }),
+            _ => false,
+        };
+        if bracket {
+            self.push_text("(");
+        }
+        bracket
+    }
+
     fn close_row(&mut self) {
         let max_rows = self.ctx.limits.max_table_rows;
         let Some(table) = self.tables.last_mut() else {
@@ -600,8 +800,14 @@ impl Builder {
         let name = tag.name.as_ref().to_ascii_lowercase();
         let disposition = classify(&name);
         let childless = is_void(&name) || tag.self_closing;
+        if !matches!(disposition, Disposition::Flatten) {
+            self.end_echo();
+        }
 
         if self.skip_from.is_some() {
+            if name == "source" {
+                self.source_tag(tag);
+            }
             if !childless && self.open.len() < self.ctx.limits.max_depth {
                 self.peak_open = self.peak_open.max(self.open.len().saturating_add(1));
                 self.open.push(OpenElement {
@@ -609,13 +815,18 @@ impl Builder {
                     disposition: Disposition::Skip,
                     saved_style: None,
                     saved_link: None,
+                    children: 0,
+                    closes_bracket: false,
                 });
             }
             return TokenSinkResult::Continue;
         }
 
         if matches!(disposition, Disposition::Skip) {
-            self.flush();
+            if self.formula.is_none() {
+                self.flush();
+            }
+            self.player_tag(&name, tag);
             if childless {
                 return TokenSinkResult::Continue;
             }
@@ -627,6 +838,8 @@ impl Builder {
                 disposition: Disposition::Skip,
                 saved_style: None,
                 saved_link: None,
+                children: 0,
+                closes_bracket: false,
             });
             return raw;
         }
@@ -643,6 +856,13 @@ impl Builder {
 
         let mut saved_style = None;
         let mut saved_link = None;
+        let mut closes_bracket = false;
+        if name == "math" && !childless {
+            self.formula = Some(Formula::default());
+        } else if self.formula.is_some() {
+            saved_style = Some(self.style);
+            closes_bracket = self.formula_part(if childless { "" } else { &name });
+        }
 
         match disposition {
             Disposition::Skip | Disposition::Void(_) => unreachable_disposition(),
@@ -661,6 +881,7 @@ impl Builder {
                         self.link =
                             non_empty_attr(tag, "href").and_then(|href| self.resolve(&href));
                     }
+                    InlineTag::Quotation => self.push_text("\u{201c}"),
                 }
             }
             Disposition::Block(block) => self.start_block(block, tag),
@@ -673,6 +894,8 @@ impl Builder {
                 disposition,
                 saved_style,
                 saved_link,
+                children: 0,
+                closes_bracket,
             });
         } else if let Some(style) = saved_style {
             self.style = style;
@@ -682,6 +905,50 @@ impl Builder {
         }
 
         TokenSinkResult::Continue
+    }
+
+    fn player_tag(&mut self, name: &str, tag: &Tag) {
+        let src = non_empty_attr(tag, "src").and_then(|src| self.resolve(&src));
+        self.awaits_source = None;
+        let (src, medium) = match (name, src) {
+            ("iframe", Some(src)) => {
+                let page = src.watch_page();
+                let Some(medium) = embedded_medium(&page) else {
+                    return;
+                };
+                (page, medium)
+            }
+            ("video", Some(src)) => (src, Medium::Video),
+            ("audio", Some(src)) => (src, Medium::Audio),
+            ("video", None) => {
+                self.awaits_source = Some(Medium::Video);
+                return;
+            }
+            ("audio", None) => {
+                self.awaits_source = Some(Medium::Audio);
+                return;
+            }
+            _ => return,
+        };
+        self.push_block(BlockKind::Media {
+            src,
+            medium,
+            size: 0,
+        });
+    }
+
+    fn source_tag(&mut self, tag: &Tag) {
+        let Some(medium) = self.awaits_source else {
+            return;
+        };
+        if let Some(src) = non_empty_attr(tag, "src").and_then(|src| self.resolve(&src)) {
+            self.awaits_source = None;
+            self.push_block(BlockKind::Media {
+                src,
+                medium,
+                size: 0,
+            });
+        }
     }
 
     fn start_block(&mut self, block: BlockTag, tag: &Tag) {
@@ -770,17 +1037,7 @@ impl Builder {
 
     fn void_element(&mut self, void: VoidTag, tag: &Tag) {
         match void {
-            VoidTag::Break => {
-                if self.pre_depth > 0 {
-                    self.pre_text.push('\n');
-                } else if !self.spans.is_empty() {
-                    self.spans.push(Span {
-                        text: "\n".to_owned(),
-                        style: self.style,
-                        link: self.link.clone(),
-                    });
-                }
-            }
+            VoidTag::Break => self.push_break(),
             VoidTag::Rule => {
                 self.flush();
                 self.push_block(BlockKind::Rule);
@@ -826,6 +1083,9 @@ impl Builder {
         let Some(index) = self.open.iter().rposition(|el| el.name == name) else {
             return;
         };
+        if !matches!(classify(&name), Disposition::Flatten) {
+            self.end_echo();
+        }
 
         while self.open.len() > index {
             let Some(element) = self.open.pop() else {
@@ -845,6 +1105,26 @@ impl Builder {
             return;
         }
 
+        if element.closes_bracket {
+            self.push_text(")");
+        }
+        if element.name == "math" {
+            self.echo = self
+                .formula
+                .take()
+                .filter(|formula| !formula.glyphs.is_empty() && !formula.is_too_long())
+                .map(|formula| Echo {
+                    left: formula.glyphs,
+                    maybe_pictures: formula.maybe_pictures,
+                    held: String::new(),
+                });
+        }
+        if matches!(
+            element.disposition,
+            Disposition::Inline(InlineTag::Quotation)
+        ) {
+            self.push_text("\u{201d}");
+        }
         if let Some(style) = element.saved_style {
             self.style = style;
         }
@@ -912,7 +1192,7 @@ impl TokenSink for Builder {
                 TagKind::StartTag => return self.start_tag(&tag),
                 TagKind::EndTag => self.end_tag(&tag),
             },
-            Token::CharacterTokens(text) => self.push_text(&text),
+            Token::CharacterTokens(text) => self.text_token(&text),
             Token::CommentToken(_)
             | Token::DoctypeToken(_)
             | Token::NullCharacterToken
@@ -951,6 +1231,34 @@ fn is_void(name: &str) -> bool {
             | "track"
             | "wbr"
     )
+}
+
+fn embedded_medium(page: &MediaUrl) -> Option<Medium> {
+    let site = page.site();
+    let mut segments = page.as_url().path_segments().into_iter().flatten();
+    let on = |hosts: &[&str]| {
+        hosts.iter().any(|host| {
+            site.strip_suffix(host)
+                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        })
+    };
+    if on(&["spotify.com", "soundcloud.com", "bandcamp.com"]) {
+        Some(Medium::Audio)
+    } else if on(&[
+        "youtube.com",
+        "youtube-nocookie.com",
+        "vimeo.com",
+        "dailymotion.com",
+        "twitch.tv",
+        "bilibili.com",
+        "framatube.org",
+        "vk.com",
+    ]) || segments.next() == Some("embed")
+    {
+        Some(Medium::Video)
+    } else {
+        None
+    }
 }
 
 fn intrinsic_size(tag: &Tag) -> Option<(u32, u32)> {
@@ -1498,6 +1806,314 @@ mod tests {
         );
         assert_eq!(text_of(&doc), "before after");
         assert_eq!(kinds(&doc), ["paragraph"]);
+    }
+
+    #[test]
+    fn a_formula_does_not_break_its_sentence_into_paragraphs() {
+        let doc = transform(
+            "<p>The mass <math><mi>m</mi></math> of a body</p>",
+            &lenient_ctx(),
+        );
+        assert_eq!(doc.blocks.len(), 1, "{:?}", doc.blocks);
+        assert_eq!(text_of(&doc), "The mass m of a body");
+    }
+
+    #[test]
+    fn a_formula_shows_its_structure_and_not_its_source() {
+        for (math, shown) in [
+            (
+                "<mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac>",
+                "(a+b)/2",
+            ),
+            ("<msqrt><mn>2</mn></msqrt><mi>r</mi>", "\u{221a}(2)r"),
+            ("<mroot><mi>x</mi><mn>3</mn></mroot>", "(x)1/3"),
+            (
+                "<mroot><mrow><mi>x</mi><mi>y</mi></mrow>\
+                 <mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></mroot>",
+                "(xy)1/(n+1)",
+            ),
+            (
+                "<mtable>\n <mtr>\n <mtd><mi>a</mi></mtd> <mtd><mi>b</mi></mtd></mtr>\
+                 <mtr><mtd><mi>c</mi></mtd></mtr></mtable>",
+                "a b\nc",
+            ),
+            ("<mi>x</mi><mtext> if </mtext><mi>y</mi>", "x if y"),
+            (
+                "<semantics><mrow><mi>\u{3b1}</mi></mrow>\
+                 <annotation encoding=\"application/x-tex\">\\alpha</annotation></semantics>",
+                "\u{3b1}",
+            ),
+        ] {
+            let doc = transform(
+                &format!("<p>So <math>{math}</math> holds.</p>"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), format!("So {shown} holds."));
+        }
+    }
+
+    #[test]
+    fn exponents_and_indices_of_a_formula_are_raised_and_lowered() {
+        let doc = transform(
+            "<math><msup><mi>a</mi><mn>1</mn></msup><msub><mi>b</mi><mn>2</mn></msub>\
+             <msubsup><mi>c</mi><mn>3</mn><mn>4</mn></msubsup></math>",
+            &lenient_ctx(),
+        );
+        let BlockKind::Paragraph { spans } = &doc.blocks[0].kind else {
+            panic!("{:?}", doc.blocks)
+        };
+        let drawn: Vec<(&str, bool, bool)> = spans
+            .iter()
+            .map(|s| (s.text.as_str(), s.style.superscript, s.style.subscript))
+            .collect();
+        assert_eq!(
+            drawn,
+            [
+                ("a", false, false),
+                ("1", true, false),
+                ("b", false, false),
+                ("2", false, true),
+                ("c", false, false),
+                ("3", false, true),
+                ("4", true, false),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_index_of_a_root_is_raised() {
+        let doc = transform(
+            "<math><mroot><mi>x</mi><mn>3</mn></mroot><mi>y</mi></math>",
+            &lenient_ctx(),
+        );
+        let BlockKind::Paragraph { spans } = &doc.blocks[0].kind else {
+            panic!("{:?}", doc.blocks)
+        };
+        let drawn: Vec<(&str, bool)> = spans
+            .iter()
+            .map(|s| (s.text.as_str(), s.style.superscript))
+            .collect();
+        assert_eq!(drawn, [("(x)", false), ("1/3", true), ("y", false)]);
+    }
+
+    #[test]
+    fn function_names_stand_apart_from_their_neighbours() {
+        const LOG: &str = "<mi>log</mi><mo>\u{2061}</mo>";
+        for (math, shown) in [
+            (format!("<mi>n</mi>{LOG}<mi>n</mi>"), "n log n"),
+            (
+                format!("{LOG}<mo>(</mo><mi>n</mi><mo>)</mo><mi>m</mi>"),
+                "log(n)m",
+            ),
+            (
+                format!("<msub><mrow>{LOG}</mrow><mn>2</mn></msub><mi>n</mi><mi>m</mi>"),
+                "log2 nm",
+            ),
+            (format!("<msub><mi>x</mi><mrow>{LOG}</mrow></msub>"), "xlog"),
+            (format!("<mn>1</mn><mo>+</mo>{LOG}<mi>n</mi>"), "1+log n"),
+            (
+                format!("<msup><mi>e</mi><mrow><mi>n</mi>{LOG}<mi>n</mi></mrow></msup>"),
+                "en log n",
+            ),
+            (
+                "<msup><mi>x</mi><mn>2</mn></msup><mi>max</mi>".to_owned(),
+                "x2 max",
+            ),
+        ] {
+            let doc = transform(&format!("<math>{math}</math>"), &lenient_ctx());
+            assert_eq!(text_of(&doc), shown, "{math}");
+        }
+    }
+
+    #[test]
+    fn a_formula_with_signs_drawn_as_pictures_in_its_second_copy_shows_once() {
+        const MATRIX: &str = "<mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd></mtr>\
+            <mtr><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd></mtr></mtable>\
+            <mo>)</mo></mrow>";
+        for (math, visual, shown) in [
+            (
+                "<mover><mi>x</mi><mo>\u{203e}</mo></mover>",
+                "x",
+                "x\u{203e}",
+            ),
+            ("<mover><mi>x</mi><mo>^</mo></mover>", "x^", "x^"),
+            (
+                "<munder><mi>x</mi><mo>\u{23df}</mo></munder><mi>y</mi>",
+                "x\u{200b}y",
+                "x\u{23df}y",
+            ),
+            (
+                "<munderover><mo>\u{2192}</mo><mi>a</mi><mi>b</mi></munderover>",
+                "ba",
+                "\u{2192}ab",
+            ),
+            (
+                "<mover><mi>v</mi><mo>\u{20d7}</mo></mover>",
+                "v",
+                "v\u{20d7}",
+            ),
+            (
+                "<mi>a</mi><mo>=\u{338}</mo><mi>b</mi>",
+                "a\u{e020}=b",
+                "a=\u{338}b",
+            ),
+            (MATRIX, "\u{200b}123\u{200b}\u{200b}", "(1\n2\n3)"),
+            (
+                MATRIX,
+                "\u{239d}\u{239c}\u{239b}\u{200b}123\u{200b}\u{23a0}\u{239f}\u{239e}\u{200b}",
+                "(1\n2\n3)",
+            ),
+            (
+                "<mo>(</mo><mfrac><mi>a</mi><mi>b</mi></mfrac><mo>)</mo>",
+                "(ba\u{200b})",
+                "(a/b)",
+            ),
+        ] {
+            let doc = transform(
+                &format!("<p>So <math>{math}</math>{visual} holds.</p>"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), format!("So {shown} holds."));
+        }
+    }
+
+    #[test]
+    fn a_formula_sent_twice_shows_once() {
+        let math = "<math><semantics><mrow><mi>a</mi><mo>=</mo>\
+                    <mfrac><mi>b</mi><mi>c</mi></mfrac></mrow>\
+                    <annotation>a=\\frac{b}{c}</annotation></semantics></math>";
+        for visual in [
+            "a=cb\u{200b}",
+            "<span aria-hidden=\"true\"><span>\u{200b}</span>a = <span>c</span><span>b</span></span>",
+        ] {
+            let doc = transform(&format!("<p>So {math}{visual} holds.</p>"), &lenient_ctx());
+            assert_eq!(
+                text_of(&doc).replace('\u{200b}', ""),
+                "So a=b/c holds.",
+                "{visual}"
+            );
+        }
+        let doc = transform("<math><mi>x</mi></math>x", &lenient_ctx());
+        assert_eq!(text_of(&doc), "x");
+        let doc = transform(
+            "<p>(<math><mo>(</mo><mi>x</mi><mo>)</mo></math>(x)) holds</p>",
+            &lenient_ctx(),
+        );
+        assert_eq!(text_of(&doc), "((x)) holds");
+    }
+
+    #[test]
+    fn a_formula_too_long_to_compare_keeps_its_second_copy() {
+        for sign in ["a", "("] {
+            let long = sign.repeat(LONGEST_ECHO * 2);
+            let doc = transform(
+                &format!("<math><mi>b</mi><mo>{long}</mo></math>b{long}"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), format!("b{long}b{long}"));
+        }
+    }
+
+    #[test]
+    fn text_that_only_begins_like_the_formula_before_it_stays_whole() {
+        for (after, shown) in [
+            ("ab is short", "abcab is short"),
+            ("ab<b>c</b>", "abcabc"),
+            ("abc)", "abc)"),
+            ("ab", "abcab"),
+            (" abc", "abc abc"),
+        ] {
+            let doc = transform(
+                &format!("<p><math><mi>abc</mi></math>{after}</p>"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), shown);
+        }
+        for (after, shown) in [("ab", "f(ab)ab"), (") c", "f(ab)) c")] {
+            let doc = transform(
+                &format!("<math><mi>f</mi><mo>(</mo><mi>ab</mi><mo>)</mo></math>{after}"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), shown);
+        }
+    }
+
+    #[test]
+    fn a_quotation_keeps_its_marks() {
+        let doc = transform("<p>He said <q>go now</q>.</p>", &lenient_ctx());
+        assert_eq!(text_of(&doc), "He said \u{201c}go now\u{201d}.");
+    }
+
+    fn media(html: &str) -> Vec<(String, Medium)> {
+        transform(html, &lenient_ctx())
+            .blocks
+            .into_iter()
+            .filter_map(|b| match b.kind {
+                BlockKind::Media { src, medium, .. } => Some((src.to_string(), medium)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn embedded_media_leaves_one_link_to_itself() {
+        for (html, src, medium) in [
+            (
+                r#"<iframe src="https://www.youtube-nocookie.com/embed/abc?rel=0"></iframe>"#,
+                "https://www.youtube.com/watch?v=abc",
+                Medium::Video,
+            ),
+            (
+                r#"<iframe src="https://open.spotify.com/embed/episode/1"></iframe>"#,
+                "https://open.spotify.com/embed/episode/1",
+                Medium::Audio,
+            ),
+            (
+                r#"<iframe src="https://invidious.example/embed/abc"></iframe>"#,
+                "https://invidious.example/embed/abc",
+                Medium::Video,
+            ),
+            (
+                r#"<video controls><source src="data:video/mp4,x"><source src="/a.webm">
+                   <source src="/a.mp4">No video support.</video>"#,
+                "https://blog.example/a.webm",
+                Medium::Video,
+            ),
+            (
+                r#"<audio src="https://s.example/a.mp3" controls><source src="/b.ogg"></audio>"#,
+                "https://s.example/a.mp3",
+                Medium::Audio,
+            ),
+            (
+                r#"<audio controls><source src="/b.ogg"></audio>"#,
+                "https://blog.example/b.ogg",
+                Medium::Audio,
+            ),
+        ] {
+            assert_eq!(media(html), [(src.to_owned(), medium)], "{html}");
+        }
+    }
+
+    #[test]
+    fn media_without_an_address_and_sources_outside_a_player_leave_nothing() {
+        for html in [
+            r#"<iframe src="javascript:alert(1)"></iframe>"#,
+            r#"<iframe src="https://notspotify.com/x"></iframe>"#,
+            "<iframe></iframe><video></video>",
+            r#"<video></video><picture><source src="https://s.example/a.webp"></picture>"#,
+            r#"<video></video><svg><source src="https://s.example/a.mp4"></svg>"#,
+        ] {
+            assert_eq!(media(html), [], "{html}");
+        }
+    }
+
+    #[test]
+    fn embedded_media_stands_between_the_texts_around_it() {
+        let doc = transform(
+            r#"<p>Watch this:</p><video src="https://s.example/a.mp4">No support.</video><p>Bye.</p>"#,
+            &lenient_ctx(),
+        );
+        assert_eq!(text_of(&doc), "Watch this:\nhttps://s.example/a.mp4\nBye.");
     }
 
     #[test]

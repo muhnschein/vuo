@@ -761,5 +761,17 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>这仍属于上一个账户。请先刷新。</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 上的音频</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 上的视频</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>%1 上的文件</translation>
+    </message>
 </context>
 </TS>

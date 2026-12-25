@@ -761,5 +761,17 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>Mục này vẫn thuộc tài khoản trước. Trước tiên hãy làm mới.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Âm thanh trên %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Video trên %1</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>Tệp trên %1</translation>
+    </message>
 </context>
 </TS>
