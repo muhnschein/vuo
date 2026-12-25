@@ -289,10 +289,22 @@ Page {
                     spacing: Theme.paddingSmall
 
                     BackgroundItem {
-                        visible: needsConsent
+                        id: placeholder
+
+                        readonly property bool failed: !needsConsent
+                                                       && picture.status === Image.Error
+
+                        visible: needsConsent || failed
                         width: parent.width
-                        height: needsConsent ? Theme.itemSizeLarge : 0
-                        onClicked: article.allowImagesFrom(index)
+                        height: Math.max(Theme.itemSizeLarge,
+                                         offer.implicitHeight + Theme.paddingMedium * 2)
+                        onClicked: {
+                            if (needsConsent) {
+                                article.allowImagesFrom(index)
+                            } else {
+                                picture.loadAgain()
+                            }
+                        }
 
                         Rectangle {
                             anchors.fill: parent
@@ -300,6 +312,7 @@ Page {
                             radius: Theme.paddingSmall
                         }
                         Label {
+                            id: offer
                             anchors.centerIn: parent
                             width: parent.width - Theme.paddingLarge * 2
                             horizontalAlignment: Text.AlignHCenter
@@ -307,10 +320,17 @@ Page {
                             textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryHighlightColor
-                            text: needsConsent
-                                  //% "Tap to load images from %1"
-                                  ? qsTrId("vuo-article-image-tap-to-load").arg(imageHost)
-                                  : ""
+                            text: {
+                                if (!needsConsent && !placeholder.failed) {
+                                    return ""
+                                }
+                                //% "Tap to load images from %1"
+                                var load = qsTrId("vuo-article-image-tap-to-load").arg(imageHost)
+                                return needsConsent
+                                        ? load
+                                        //% "The image could not be loaded."
+                                        : qsTrId("vuo-image-failed") + "\n" + load
+                            }
                         }
                     }
 
@@ -330,6 +350,13 @@ Page {
                         sourceSize.width: block.width
                         sourceSize.height: block.width * 4
                         source: needsConsent ? "" : imageSource
+
+                        function loadAgain() {
+                            picture.source = ""
+                            picture.source = Qt.binding(function() {
+                                return needsConsent ? "" : imageSource
+                            })
+                        }
 
                         MouseArea {
                             anchors.fill: parent
