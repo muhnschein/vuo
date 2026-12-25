@@ -226,6 +226,11 @@ pub enum Command {
         /// True to sync automatically only over Wi-Fi.
         enabled: bool,
     },
+    /// The app came to the front.
+    ///
+    /// Deadlines are `Instant`s, which stand still while phone sleeps: worker
+    /// works out next sync again from wall clock.
+    CameToFront,
     /// Stop the worker thread. Sent by `Worker`'s `Drop`.
     Shutdown,
 }
@@ -250,6 +255,7 @@ impl Command {
             Command::SetSyncInterval { .. } => "SetSyncInterval",
             Command::SetRetention { .. } => "SetRetention",
             Command::SetWifiOnly { .. } => "SetWifiOnly",
+            Command::CameToFront => "CameToFront",
             Command::Shutdown => "Shutdown",
         }
     }
@@ -258,6 +264,11 @@ impl Command {
 /// What the worker reports back.
 #[derive(Debug, Clone)]
 pub enum Event {
+    /// Next sync is worked out again; see [`Command::CameToFront`].
+    CameToFront {
+        /// Wait before next automatic sync; `None` = "Manual only".
+        next_sync_in: Option<std::time::Duration>,
+    },
     /// A sync pass has begun.
     SyncStarted,
     /// A sync pass, or an outbox flush, completed.
@@ -467,6 +478,7 @@ impl Worker {
                 let mut db: Option<Database> = None;
                 let mut client: Option<MinifluxClient> = None;
                 let mut last_sync = PathBuf::new();
+                let mut last_attempt: Option<i64> = None;
 
                 let mut interval: Option<i64> = None;
                 let mut next_sync: Option<std::time::Instant> = None;
@@ -584,6 +596,18 @@ impl Worker {
                             wifi_only = enabled;
                             continue;
                         }
+                        Command::CameToFront => {
+                            let last = read_sync_time(&last_sync).max(last_attempt);
+                            let due = next_sync_delay(interval, last, chrono_now())
+                                .and_then(|delay| std::time::Instant::now().checked_add(delay));
+                            next_sync = earliest(next_sync, due);
+                            on_event(Event::CameToFront {
+                                next_sync_in: next_sync.map(|at| {
+                                    at.saturating_duration_since(std::time::Instant::now())
+                                }),
+                            });
+                            continue;
+                        }
                         _ => {}
                     }
 
@@ -609,7 +633,8 @@ impl Worker {
                         | Command::Configure(_)
                         | Command::SetSyncInterval { .. }
                         | Command::SetRetention { .. }
-                        | Command::SetWifiOnly { .. } => {}
+                        | Command::SetWifiOnly { .. }
+                        | Command::CameToFront => {}
                         Command::Sync => {
                             flush_due = None;
                             on_event(Event::SyncStarted);
@@ -655,6 +680,7 @@ impl Worker {
                                     on_event(Event::SyncFailed { message });
                                 }
                             }
+                            last_attempt = Some(chrono_now());
                             next_sync = next_interval_after(interval, std::time::Instant::now());
                         }
                         Command::Subscribe { feed_url } => {

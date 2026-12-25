@@ -607,6 +607,7 @@ pub struct EntryModel {
     setReadMany: qt_method!(fn(&mut self, ids: QVariantList, read: bool)),
     setStarred: qt_method!(fn(&mut self, row: i32, starred: bool)),
     requestSync: qt_method!(fn(&mut self)),
+    cameToFront: qt_method!(fn(&self)),
     unreadTotal: qt_property!(i32; READ unread_total NOTIFY countChanged),
     syncing: qt_property!(bool; READ is_syncing NOTIFY syncingChanged),
     syncingChanged: qt_signal!(),
@@ -773,6 +774,12 @@ impl EntryModel {
         }
         self.seen_running = ctx.signal().is_running();
         self.syncingChanged();
+    }
+
+    fn cameToFront(&self) {
+        if let Some(ctx) = self.context() {
+            ctx.send(Command::CameToFront);
+        }
     }
 
     fn is_syncing(&self) -> bool {

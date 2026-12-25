@@ -308,6 +308,9 @@ fn fingerprint(account: &Account) -> u64 {
 fn log_event(event: &Event) {
     match event {
         Event::SyncFinished { unread, .. } => tracing::info!(unread, "sync finished"),
+        Event::CameToFront { next_sync_in } => {
+            tracing::info!(?next_sync_in, "the app came to the front");
+        }
         Event::AuthFailed => tracing::warn!("the server rejected the API key"),
         Event::SyncFailed { message } => tracing::warn!(error = %message, "sync failed"),
         other => tracing::debug!(?other, "sync event"),
