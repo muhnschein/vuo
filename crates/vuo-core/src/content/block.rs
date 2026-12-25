@@ -26,6 +26,7 @@
 //! emits only fixed closed tag set. Safety = property of that one tested,
 //! fuzzed function, not convention at every call site.
 
+use crate::content::lettering::letter;
 use crate::content::url::MediaUrl;
 
 /// Inline styling. Bitfield, not tree: `Span` never nests.
@@ -44,9 +45,9 @@ pub struct SpanStyle {
     pub code: bool,
     /// Struck through: `<s>`, `<del>`, `<strike>`.
     pub strike: bool,
-    /// `<sup>`; the UI may ignore it.
+    /// Raised: `<sup>`.
     pub superscript: bool,
-    /// `<sub>`; the UI may ignore it.
+    /// Lowered: `<sub>`.
     pub subscript: bool,
 }
 
@@ -79,8 +80,9 @@ impl Span {
     /// Render span sequence as Qt `StyledText`.
     ///
     /// *Only* place Vuo makes markup for rich-text context; why §9.3 holds. All
-    /// foreign text escaped; tag set closed (`b`, `i`, `s`, `sup`, `sub`, `br`,
-    /// `a href`); `href` is [`MediaUrl`], `http`/`https` by construction.
+    /// foreign text escaped; tag set closed (`b`, `i`, `br`, `a href`); `href`
+    /// is [`MediaUrl`], `http`/`https` by construction. Raised, lowered and
+    /// struck-out text has no tag there: drawn with characters.
     ///
     /// `href` not entity-escaped: `StyledText` decodes none there. Quotes
     /// percent-encoded here ([`url::Url`] keeps them in a host), `<` and `>`
@@ -99,13 +101,7 @@ impl Span {
                 out.push_str("\">");
                 open.push("a");
             }
-            for (on, tag) in [
-                (span.style.bold, "b"),
-                (span.style.italic, "i"),
-                (span.style.strike, "s"),
-                (span.style.superscript, "sup"),
-                (span.style.subscript, "sub"),
-            ] {
+            for (on, tag) in [(span.style.bold, "b"), (span.style.italic, "i")] {
                 if on {
                     out.push('<');
                     out.push_str(tag);
@@ -114,7 +110,7 @@ impl Span {
                 }
             }
 
-            for (i, line) in span.text.split('\n').enumerate() {
+            for (i, line) in letter(&span.text, span.style).split('\n').enumerate() {
                 if i > 0 {
                     out.push_str("<br>");
                 }
