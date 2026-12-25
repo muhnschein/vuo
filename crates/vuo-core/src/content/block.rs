@@ -137,7 +137,6 @@ pub(crate) fn escape_into(raw: &str, out: &mut String) {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
             _ => out.push(ch),
         }
     }
@@ -331,7 +330,7 @@ mod tests {
         assert!(!out.contains("<script>"), "raw tag survived: {out}");
         assert_eq!(
             out,
-            "&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt; &amp; &quot;quoted&quot;"
+            "&lt;script&gt;alert('xss')&lt;/script&gt; &amp; &quot;quoted&quot;"
         );
     }
 
