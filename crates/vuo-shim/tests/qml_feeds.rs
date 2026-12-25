@@ -70,8 +70,27 @@ const PROBE_QML: &str = r#"
             if (!row) { return 'no row' }
             var menu = row.menu.createObject(row)
             find(menu, function(n) { return n.text === action }).clicked()
+            root.menuGone = false
+            menu.Component.destruction.connect(function() {
+                root.menuGone = true
+                Qt.quit()
+            })
             menu.destroy()
             return 'ok'
+        }
+        property bool menuGone: false
+        Timer {
+            id: menuHang
+            interval: 30000
+            onTriggered: Qt.quit()
+        }
+        function awaitMenuGone() {
+            menuHang.restart()
+            return ''
+        }
+        function menuState() {
+            menuHang.stop()
+            return menuGone ? 'gone' : 'still there'
         }
         property var remorse: null
         function chooseUnsubscribe(name) {
@@ -243,6 +262,13 @@ fn call(engine: &mut QmlEngine, name: &str, args: &[&str]) -> String {
         .unwrap_or_default()
 }
 
+fn choose_unsubscribe(engine: &mut QmlEngine, name: &str) {
+    assert_eq!(call(engine, "chooseUnsubscribe", &[name]), "ok");
+    call(engine, "awaitMenuGone", &[]);
+    engine.exec();
+    assert_eq!(call(engine, "menuState", &[]), "gone");
+}
+
 const HANG: Duration = Duration::from_secs(30);
 
 fn poll_until(engine: &mut QmlEngine, method: &str, wanted: impl Fn(&str) -> bool) {
@@ -291,12 +317,27 @@ fn a_rename_that_moves_the_feed_leaves_its_neighbour_alone(engine: &mut QmlEngin
 const THREE_FEEDS: &str =
     "INSERT INTO feeds (id, title) VALUES (1, 'Alpha'), (2, 'Beta'), (3, 'Gamma');";
 
+fn unsubscribe_reaches_the_server_after_its_menu_is_gone(engine: &mut QmlEngine) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (server, requests) = miniflux(204, "");
+    mirror(&dir, server, THREE_FEEDS);
+    open_list(engine);
+    choose_unsubscribe(engine, "Beta");
+    call(engine, "remorseEnds", &[]);
+
+    assert_eq!(
+        requests.recv_timeout(HANG).expect("unsubscribe is sent"),
+        "delete /v1/feeds/2 "
+    );
+    poll_until(engine, "ids", |ids| ids == "1 3");
+}
+
 fn unsubscribe_removes_the_feed_it_was_chosen_for_after_the_list_reordered(engine: &mut QmlEngine) {
     let dir = tempfile::tempdir().expect("tempdir");
     let (server, requests) = miniflux(204, "");
     let paths = mirror(&dir, server, THREE_FEEDS);
     open_list(engine);
-    assert_eq!(call(engine, "chooseUnsubscribe", &["Alpha"]), "ok");
+    choose_unsubscribe(engine, "Alpha");
 
     change(&paths, "UPDATE feeds SET title = 'Zeta' WHERE id = 1");
     vuo_shim::context::current()
@@ -319,7 +360,7 @@ fn a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(engine: &mut QmlEng
     let (server, _requests) = miniflux(500, r#"{"error_message":"no such luck"}"#);
     mirror(&dir, server, THREE_FEEDS);
     open_list(engine);
-    assert_eq!(call(engine, "chooseUnsubscribe", &["Beta"]), "ok");
+    choose_unsubscribe(engine, "Beta");
     call(engine, "dim", &["Beta"]);
     call(engine, "setListStatus", &["0"]);
     call(engine, "remorseEnds", &[]);
@@ -344,7 +385,7 @@ fn a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(engine: &mut QmlEng
     assert_eq!(call(engine, "failure", &[]), "", "told once");
 
     call(engine, "dismissBanner", &[]);
-    assert_eq!(call(engine, "chooseUnsubscribe", &["Beta"]), "ok");
+    choose_unsubscribe(engine, "Beta");
     call(engine, "remorseEnds", &[]);
     poll_until(engine, "banner", |told| told.contains("no such luck"));
 }
@@ -372,6 +413,7 @@ fn the_app_hears_of_a_refusal_that_changed_no_article(engine: &mut QmlEngine) {
 fn feed_pages_act_on_the_feed_they_were_opened_for() {
     let mut engine = engine();
     a_rename_that_moves_the_feed_leaves_its_neighbour_alone(&mut engine);
+    unsubscribe_reaches_the_server_after_its_menu_is_gone(&mut engine);
     unsubscribe_removes_the_feed_it_was_chosen_for_after_the_list_reordered(&mut engine);
     a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(&mut engine);
     the_app_hears_of_a_refusal_that_changed_no_article(&mut engine);
