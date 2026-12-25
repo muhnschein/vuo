@@ -96,7 +96,7 @@ fn render(document: &vuo_core::content::Document) -> String {
                 }
                 s
             }
-            BlockKind::Media { src, medium } => format!("media[{medium:?}] {src}"),
+            BlockKind::Media { src, medium, .. } => format!("media[{medium:?}] {src}"),
             BlockKind::Rule => "rule".to_owned(),
             other => format!("unhandled: {other:?}"),
         };

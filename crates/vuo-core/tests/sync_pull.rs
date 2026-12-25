@@ -891,6 +891,24 @@ async fn an_opened_entry_takes_the_servers_corrected_text_once() {
 }
 
 #[tokio::test]
+async fn an_opened_entry_takes_an_attachment_added_later_as_a_change() {
+    let server = MockServer::start().await;
+    let mut db = held_entry(&server).await;
+    let mut episode = entry_json(1, 1, "unread", false);
+    episode["enclosures"] = serde_json::json!([{
+        "id": 5, "user_id": 1, "entry_id": 1, "url": "https://s.example/1.mp3",
+        "mime_type": "audio/mpeg", "size": 7, "media_progression": 0
+    }]);
+    serve_entry(&server, episode).await;
+    let client = client_for(&server);
+
+    assert!(pull::entry(&mut db, &client, EntryId(1)).await.unwrap());
+    let held = store::entry(db.conn(), EntryId(1)).unwrap().unwrap();
+    assert_eq!(held.enclosures.len(), 1);
+    assert!(!pull::entry(&mut db, &client, EntryId(1)).await.unwrap());
+}
+
+#[tokio::test]
 async fn an_opened_entry_keeps_a_scraped_body_and_a_mark_not_yet_sent() {
     let server = MockServer::start().await;
     let mut db = held_entry(&server).await;

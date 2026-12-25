@@ -398,7 +398,7 @@ Page {
                     id: mediaRow
                     width: block.width
                     height: Math.max(Theme.itemSizeSmall,
-                                     mediaLabel.implicitHeight + Theme.paddingMedium * 2)
+                                     mediaTexts.height + Theme.paddingMedium * 2)
                     onClicked: Qt.openUrlExternally(linkTarget)
 
                     Image {
@@ -407,25 +407,43 @@ Page {
                         anchors.verticalCenter: parent.verticalCenter
                         width: Theme.iconSizeMedium
                         height: width
-                        source: "image://theme/icon-m-file-"
-                                + (medium === "audio" ? "audio" : "video") + "?"
+                        source: "image://theme/icon-m-"
+                                + (medium === "audio" ? "file-audio"
+                                   : medium === "video" ? "file-video" : "attach") + "?"
                                 + (mediaRow.highlighted ? Theme.highlightColor
                                                         : Theme.primaryColor)
                     }
-                    Label {
-                        id: mediaLabel
+                    Column {
+                        id: mediaTexts
                         x: mediaIcon.x + mediaIcon.width + Theme.paddingMedium
                         width: parent.width - x - Theme.horizontalPageMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        wrapMode: Text.Wrap
-                        textFormat: Text.PlainText
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: mediaRow.highlighted ? Theme.highlightColor : Theme.primaryColor
-                        text: (medium === "audio"
-                               //% "Audio on %1"
-                               ? qsTrId("vuo-article-media-audio")
-                               //% "Video on %1"
-                               : qsTrId("vuo-article-media-video")).arg(linkSite)
+
+                        Label {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: mediaRow.highlighted ? Theme.highlightColor
+                                                        : Theme.primaryColor
+                            text: (medium === "audio"
+                                   //% "Audio on %1"
+                                   ? qsTrId("vuo-article-media-audio")
+                                   : medium === "video"
+                                   //% "Video on %1"
+                                   ? qsTrId("vuo-article-media-video")
+                                   //% "File on %1"
+                                   : qsTrId("vuo-article-media-file")).arg(linkSite)
+                        }
+                        Label {
+                            visible: linkSize > 0
+                            width: parent.width
+                            textFormat: Text.PlainText
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: mediaRow.highlighted ? Theme.secondaryHighlightColor
+                                                        : Theme.secondaryColor
+                            text: linkSize > 0 ? Format.formatFileSize(linkSize) : ""
+                        }
                     }
                 }
             }
