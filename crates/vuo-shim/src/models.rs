@@ -603,11 +603,13 @@ pub struct EntryModel {
     setScope: qt_method!(fn(&mut self, kind: i32, id: i64)),
     refresh: qt_method!(fn(&mut self)),
     entryIdAt: qt_method!(fn(&self, row: i32) -> i64),
+    allIds: qt_method!(fn(&self) -> QVariantList),
 
     setRead: qt_method!(fn(&mut self, row: i32, read: bool)),
     setReadMany: qt_method!(fn(&mut self, ids: QVariantList, read: bool)),
     setStarred: qt_method!(fn(&mut self, row: i32, starred: bool)),
     requestSync: qt_method!(fn(&mut self)),
+    total: qt_property!(i32; READ total NOTIFY countChanged),
     cameToFront: qt_method!(fn(&self)),
     unreadTotal: qt_property!(i32; READ unread_total NOTIFY countChanged),
     syncing: qt_property!(bool; READ is_syncing NOTIFY syncingChanged),
@@ -625,6 +627,9 @@ pub struct EntryModel {
     /// Page shows fixed translated line, offers Settings; `syncError` empty
     /// then: server phrasing for bad key not actionable.
     pub syncErrorIsAuth: qt_property!(bool; NOTIFY syncStateChanged),
+    /// Moves with every failure and every end of one: page and cover tell a
+    /// second failure in the same words from the first.
+    pub syncErrorSerial: qt_property!(i32; NOTIFY syncStateChanged),
     syncStateChanged: qt_signal!(),
     pollSync: qt_method!(fn(&mut self) -> bool),
     markAllRead: qt_method!(fn(&mut self)),
@@ -728,9 +733,17 @@ impl EntryModel {
             .flatten()
             .is_some();
         if applied {
-            for id in &ids {
-                self.mark_row(*id, Some(!read), None);
+            let ids: HashSet<i64> = ids.into_iter().map(EntryId::get).collect();
+            for index in 0..self.rows.len() {
+                if self
+                    .rows
+                    .get(index)
+                    .is_some_and(|row| ids.contains(&row.id))
+                {
+                    self.mark_row_at(index, Some(!read), None);
+                }
             }
+            self.countChanged();
             self.announce_local_change(&ctx);
             ctx.send(Command::FlushOutbox);
         }
@@ -753,8 +766,7 @@ impl EntryModel {
     }
 
     fn announce_local_change(&mut self, ctx: &AppContext) {
-        ctx.signal().bump();
-        self.seen_generation = ctx.signal().generation();
+        ctx.signal().bump_seen(&mut self.seen_generation);
     }
 
     fn requestSync(&mut self) {
@@ -765,20 +777,19 @@ impl EntryModel {
     }
 
     fn request_sync_with(&mut self, ctx: vuo_core::Result<std::rc::Rc<AppContext>>) {
-        if !self.syncError.to_string().is_empty() || self.syncErrorIsAuth {
-            self.syncError = QString::from(String::new());
-            self.syncErrorIsAuth = false;
-            self.syncStateChanged();
-        }
         let ctx = match ctx {
             Ok(ctx) => ctx,
             Err(e) => {
                 tracing::warn!(error = %e, "no usable account to refresh");
+                self.syncErrorIsAuth = false;
                 self.syncError = QString::from(e.to_string());
+                self.syncErrorSerial = self.syncErrorSerial.wrapping_sub(1);
                 self.syncStateChanged();
                 return;
             }
         };
+        ctx.signal().clear_failure();
+        self.read_last_sync(ctx.signal());
         ctx.signal().mark_refreshed();
         self.reload_fresh();
         self.announce_local_change(&ctx);
@@ -811,7 +822,7 @@ impl EntryModel {
             self.syncingChanged();
         }
 
-        self.drain_notice(ctx.signal());
+        self.read_last_sync(ctx.signal());
 
         let generation = ctx.signal().generation();
         if generation == self.seen_generation {
@@ -822,16 +833,57 @@ impl EntryModel {
         true
     }
 
-    /// Take sync failure off signal, if waiting.
-    ///
-    /// Anything not owned stays for page that owns it.
-    pub fn drain_notice(&mut self, signal: &crate::context::SyncSignal) {
-        let owned = |notice: &Notice| matches!(notice, Notice::SyncFailed { .. });
-        if let Some(Notice::SyncFailed { auth, message }) = signal.take_notice(owned) {
-            self.syncErrorIsAuth = auth;
-            self.syncError = QString::from(message);
-            self.syncStateChanged();
-        }
+    fn read_last_sync(&mut self, signal: &crate::context::SyncSignal) {
+        let Some(last) = signal.last_sync_after(self.syncErrorSerial) else {
+            return;
+        };
+        let (auth, message) = last
+            .failure
+            .map_or_else(Default::default, |failure| (failure.auth, failure.message));
+        self.syncErrorIsAuth = auth;
+        self.syncError = QString::from(message);
+        self.syncErrorSerial = last.serial;
+        self.syncStateChanged();
+    }
+
+    fn total(&self) -> i32 {
+        let total = match self.scope.and_then(Scope::to_filter) {
+            Some(filter) => self
+                .context()
+                .and_then(|ctx| ctx.read(|db| store::count_entries(db.conn(), filter).unwrap_or(0)))
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(0)
+                .saturating_add(self.finished_ids().count()),
+            None => self.matches.title.saturating_add(self.matches.text),
+        };
+        i32::try_from(total).unwrap_or(i32::MAX)
+    }
+
+    fn finished_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.rows
+            .iter()
+            .filter(|row| match self.scope {
+                Some(Scope::Unread) => !row.unread,
+                Some(Scope::Starred) => !row.starred,
+                _ => false,
+            })
+            .map(|row| row.id)
+    }
+
+    fn allIds(&self) -> QVariantList {
+        let Some(filter) = self.scope.and_then(Scope::to_filter) else {
+            return QVariantList::default();
+        };
+        self.context()
+            .and_then(|ctx| {
+                ctx.read(|db| store::entry_ids_matching(db.conn(), filter).unwrap_or_default())
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .map(EntryId::get)
+            .chain(self.finished_ids())
+            .map(QVariant::from)
+            .collect()
     }
 
     fn unread_total(&self) -> i32 {
@@ -1036,7 +1088,8 @@ impl EntryModel {
     /// stays, drawn in new state, until reader asks for fresh list; else it
     /// vanishes on next poll and rows below jump under thumb. Rows LEAVE only
     /// on manual refresh (`requestSync`), scope change, or "mark all as read"
-    /// (via `reload_fresh`). Rows still ARRIVE here (sync landing while open
+    /// (via `reload_fresh`), and off Unread and All when reader hides their
+    /// feed. Rows still ARRIVE here (sync landing while open
     /// shows new articles); kept row mirror lost (server deleted) goes.
     ///
     /// Rows that stay keep their order → only rows that left removed, only
@@ -1100,12 +1153,20 @@ impl EntryModel {
                     store::list_entries(db.conn(), filter, window, 0).unwrap_or_default();
                 full_window = i64::try_from(entries.len()).unwrap_or(i64::MAX) >= window;
                 let listed: HashSet<i64> = entries.iter().map(|e| e.id.get()).collect();
+                let hidden = match filter {
+                    store::EntryFilter::Unread | store::EntryFilter::All => {
+                        store::hidden_feeds(db.conn()).unwrap_or_default()
+                    }
+                    _ => Vec::new(),
+                };
                 for id in shown {
                     if listed.contains(&id) {
                         continue;
                     }
                     if let Ok(Some(entry)) = store::entry_list_row(db.conn(), EntryId(id)) {
-                        entries.push(entry);
+                        if !hidden.contains(&entry.feed_id) {
+                            entries.push(entry);
+                        }
                     }
                 }
                 entries
@@ -1246,6 +1307,13 @@ impl EntryModel {
         let Some(index) = self.rows.iter().position(|r| r.id == id.get()) else {
             return;
         };
+        self.mark_row_at(index, unread, starred);
+        if unread.is_some() {
+            self.countChanged();
+        }
+    }
+
+    fn mark_row_at(&mut self, index: usize, unread: Option<bool>, starred: Option<bool>) {
         if let Some(row) = self.rows.get_mut(index) {
             if let Some(u) = unread {
                 row.unread = u;
@@ -1257,9 +1325,6 @@ impl EntryModel {
         let Ok(i) = i32::try_from(index) else { return };
         let model_index = QAbstractListModel::row_index(self, i);
         QAbstractListModel::data_changed(self, model_index, model_index);
-        if unread.is_some() {
-            self.countChanged();
-        }
     }
 
     /// The rows as they stand, in display order.
@@ -1494,6 +1559,7 @@ impl FeedModel {
             .is_some();
         if done {
             self.reload();
+            ctx.signal().bump_seen(&mut self.seen_generation);
             ctx.send(Command::FlushOutbox);
         }
     }
@@ -1883,6 +1949,15 @@ mod tests {
         );
         assert!(!model.syncErrorIsAuth);
         assert!(!model.is_syncing(), "nothing is under way");
+
+        let first = model.syncErrorSerial;
+        model.request_sync_with(crate::context::refresh(&paths));
+        assert_ne!(model.syncErrorSerial, first, "refused again, told again");
+
+        let (_dir, ctx, _) = attached();
+        model.attach(ctx);
+        model.pollSync();
+        assert_eq!(model.syncError.to_string(), "", "the account works now");
     }
 
     #[test]
@@ -1904,25 +1979,73 @@ mod tests {
         assert!(!model.seen_running, "and it reports it");
     }
 
-    #[test]
-    fn a_notice_for_another_page_is_put_back() {
-        let signal = SyncSignal::default();
-        let mut model = EntryModel::default();
+    fn failed(message: &str) -> Notice {
+        Notice::SyncFailed {
+            auth: false,
+            message: message.to_owned(),
+        }
+    }
 
-        signal.post(Notice::ConnectionTested {
+    #[test]
+    fn every_list_hears_how_the_last_sync_ended() {
+        let (_dir, ctx, mut unread) = attached();
+        let mut all = EntryModel::default();
+        all.attach(std::rc::Rc::clone(&ctx));
+
+        ctx.signal().post(failed("no route"));
+        for model in [&mut unread, &mut all] {
+            model.pollSync();
+            assert_eq!(model.syncError.to_string(), "no route");
+        }
+        let first = unread.syncErrorSerial;
+
+        ctx.signal().post(failed("no route"));
+        unread.pollSync();
+        assert_ne!(
+            unread.syncErrorSerial, first,
+            "the same words again are another failure"
+        );
+
+        ctx.signal().clear_failure();
+        for model in [&mut unread, &mut all] {
+            model.pollSync();
+            assert_eq!(model.syncError.to_string(), "", "a sync that worked");
+        }
+    }
+
+    #[test]
+    fn a_refresh_from_any_list_clears_the_failure_the_page_shows() {
+        let (_dir, ctx, mut unread) = attached();
+        let mut all = EntryModel::default();
+        all.attach(std::rc::Rc::clone(&ctx));
+        ctx.signal().post(Notice::SyncFailed {
+            auth: true,
+            message: String::new(),
+        });
+        unread.pollSync();
+        assert!(unread.syncErrorIsAuth);
+
+        all.requestSync();
+        unread.pollSync();
+        assert!(!unread.syncErrorIsAuth);
+    }
+
+    #[test]
+    fn another_pages_notice_and_a_failed_sync_do_not_push_each_other_out() {
+        let signal = SyncSignal::default();
+        let tested = Notice::ConnectionTested {
+            test: 1,
             ok: true,
             message: "alice".to_owned(),
-        });
-        model.drain_notice(&signal);
-        assert_eq!(
-            model.syncError.to_string(),
-            "",
-            "the settings screen's answer is not this page's to consume"
-        );
-        assert!(
-            signal.take_notice(|_| true).is_some(),
-            "and it must still be there for the page that owns it"
-        );
+            old_version: None,
+        };
+        signal.post(tested.clone());
+        signal.post(failed("no route"));
+
+        let mut model = EntryModel::default();
+        model.read_last_sync(&signal);
+        assert_eq!(model.syncError.to_string(), "no route");
+        assert_eq!(signal.take_notice(|_| true), Some(tested));
     }
 }
 
@@ -2452,6 +2575,61 @@ mod row_decoration_tests {
     }
 
     #[test]
+    fn hiding_a_feed_takes_its_articles_off_unread_and_all_only() {
+        let (_dir, ctx) = seeded();
+        ctx.write(|db| {
+            db.with_tx(|tx| {
+                tx.execute("INSERT INTO feeds (id, title) VALUES (2, 'Stays')", [])?;
+                Ok(())
+            })
+        })
+        .expect("the mirror")
+        .expect("a second feed");
+        let mut other = unread_entry(5);
+        other.feed_id = FeedId(2);
+        put(&ctx, &other);
+
+        let mut unread = EntryModel::default();
+        let mut all = EntryModel::default();
+        let mut starred = EntryModel::default();
+        ctx.write(|db| worker::apply_local_starred(db, EntryId(7), true))
+            .expect("the mirror")
+            .expect("star");
+        for (model, kind) in [(&mut unread, 0), (&mut all, 2), (&mut starred, 1)] {
+            model.attach(std::rc::Rc::clone(&ctx));
+            model.setScope(kind, 0);
+        }
+        unread.setRead(1, true);
+        starred.setStarred(0, false);
+        assert_eq!(ids(&unread), vec![7, 5]);
+        assert_eq!(ids(&all), vec![7, 5]);
+
+        let hide = vuo_core::api::client::FeedPatch {
+            hide_globally: Some(true),
+            ..Default::default()
+        };
+        ctx.write(|db| db.with_tx(|tx| worker::apply_feed_patch(tx, 1, &hide)))
+            .expect("the mirror")
+            .expect("hide");
+        ctx.signal().bump();
+        for model in [&mut unread, &mut all, &mut starred] {
+            assert!(model.pollSync());
+        }
+
+        assert_eq!(
+            ids(&unread),
+            vec![5],
+            "the hidden feed goes, a read article of another stays"
+        );
+        assert_eq!(ids(&all), vec![5]);
+        assert_eq!(
+            ids(&starred),
+            vec![7],
+            "Favourites shows hidden feeds, and keeps the star just taken off"
+        );
+    }
+
+    #[test]
     fn a_manual_refresh_on_one_tab_starts_every_tab_over() {
         let (_dir, ctx) = seeded();
         put(&ctx, &unread_entry(5));
@@ -2475,6 +2653,44 @@ mod row_decoration_tests {
             vec![7],
             "a refresh is asked of the app, not of a tab"
         );
+    }
+
+    #[test]
+    fn marking_a_feed_read_reaches_the_other_lists() {
+        let (_dir, ctx) = seeded();
+        let mut unread = EntryModel::default();
+        unread.attach(std::rc::Rc::clone(&ctx));
+        unread.setScope(0, 0);
+        unread.pollSync();
+        let mut feeds = FeedModel::default();
+        feeds.attach(std::rc::Rc::clone(&ctx));
+        feeds.pollSync();
+
+        feeds.markFeedRead(0);
+        assert_eq!(feeds.rows().first().expect("the seeded feed").unread, 0);
+        assert!(!feeds.pollSync(), "the feed list shows it already");
+
+        assert!(unread.pollSync(), "the Unread tab hears of it at once");
+        assert!(!unread.rows().first().expect("the seeded entry").unread);
+    }
+
+    #[test]
+    fn a_tap_right_after_a_sync_still_lets_its_articles_in() {
+        let (_dir, ctx) = seeded();
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(0, 0);
+        model.pollSync();
+        put(&ctx, &unread_entry(9));
+        ctx.signal().bump();
+
+        model.setStarred(0, true);
+
+        assert!(model.pollSync(), "the sync is still news to this list");
+        assert_eq!(ids(&model), vec![9, 7]);
+
+        model.setStarred(0, true);
+        assert!(!model.pollSync(), "its own tap alone is not");
     }
 
     #[test]

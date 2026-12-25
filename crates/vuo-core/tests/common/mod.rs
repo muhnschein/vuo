@@ -31,8 +31,8 @@ pub fn client_for(server: &MockServer) -> MinifluxClient {
     MinifluxClient::new(transport)
 }
 
-/// Answer `GET /v1/version`, asked before any entry-state write: Vuo refuses
-/// those below 2.3.2 (`ServerVersion::supports_entry_state_writes`), so every
+/// Answer `GET /v1/version`, asked before first starred write: Vuo refuses
+/// those below 2.3.2 (`ServerVersion::supports_starred_writes`), so every
 /// test mounting write endpoint says what server is.
 pub async fn mount_version(server: &MockServer, version: &str) {
     Mock::given(method("GET"))

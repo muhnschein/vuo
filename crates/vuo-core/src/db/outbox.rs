@@ -19,9 +19,9 @@
 //!
 //! `starred` half is **2.3.2+**: older servers know only `status`, answer 400,
 //! which replay's discard rule reads as "malformed forever". Client refuses
-//! entry-state writes below floor before sending: intent stays queued and visible.
+//! stars below floor before sending: intent stays queued and visible.
 //! See `api::client::update_entries`,
-//! `ServerVersion::supports_entry_state_writes`.
+//! `ServerVersion::supports_starred_writes`.
 //!
 //! Three properties, exactly §5's:
 //!
