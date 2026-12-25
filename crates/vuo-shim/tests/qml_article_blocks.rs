@@ -91,6 +91,16 @@ const PROBE_QML: &str = r#"
             }
             return 'no text'
         }
+        function textFormat(row) {
+            var all = walk(delegateAt(row), [])
+            for (var i = 0; i < all.length; i++) {
+                if (('' + all[i].text).indexOf(" words") >= 0) {
+                    return all[i].textFormat === Text.StyledText ? 'styled'
+                         : all[i].textFormat === Text.PlainText ? 'plain' : 'other'
+                }
+            }
+            return 'no text'
+        }
         // "items|texts|images|height": everything one block built.
         function block(row) {
             var d = delegateAt(row)
@@ -183,4 +193,6 @@ fn every_block_builds_its_own_kind_only() {
         item, continued,
         "text that continues an item lines up with it"
     );
+    assert_eq!(call!("textFormat", 3), "plain", "code is shown verbatim");
+    assert_eq!(call!("textFormat", 4), "styled", "a table shows its links");
 }

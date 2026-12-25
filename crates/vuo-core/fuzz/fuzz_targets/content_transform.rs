@@ -59,6 +59,9 @@ fuzz_target!(|data: &[u8]| {
             assert_no_foreign_tags(&styled);
             let _ = vuo_core::content::Span::render_plain_text(spans);
         }
+        if let vuo_core::content::BlockKind::Table { rows } = &block.kind {
+            assert_no_foreign_tags(&vuo_core::content::Span::render_styled_table(rows));
+        }
     }
 });
 
