@@ -678,6 +678,18 @@
         <source>Open in browser</source>
         <translation>Отвори в браузъра</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Абонаментът не можа да бъде прекратен: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Неуспешно запазване: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Емисията не можа да бъде добавена: %1</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>Аудио от %1</translation>

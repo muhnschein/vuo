@@ -678,6 +678,18 @@
         <source>Open in browser</source>
         <translation>Avaa selaimessa</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Tilauksen lopettaminen epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Tallennus epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Syötteen lisääminen epäonnistui: %1</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>Ääni sivustolla %1</translation>

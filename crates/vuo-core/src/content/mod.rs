@@ -5,6 +5,7 @@
 
 pub mod attachments;
 pub mod block;
+mod lettering;
 pub mod transform;
 pub mod url;
 
