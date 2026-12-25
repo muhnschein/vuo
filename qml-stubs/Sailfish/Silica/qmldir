@@ -15,6 +15,7 @@ Orientation 1.0 Orientation.qml
 TruncationMode 1.0 TruncationMode.qml
 BusyIndicatorSize 1.0 BusyIndicatorSize.qml
 PageStatus 1.0 PageStatus.qml
+Palette 1.0 Palette.qml
 Cover 1.0 Cover.qml
 PageStackAction 1.0 PageStackAction.qml
 

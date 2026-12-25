@@ -748,3 +748,27 @@ fn every_role_the_delegates_use_is_exposed_by_a_model() {
          unused and belongs in ROLES_QML_DOES_NOT_USE with a reason."
     );
 }
+
+#[test]
+fn every_kind_of_article_text_opens_its_links() {
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../qml/pages/ArticlePage.qml");
+    let source = std::fs::read_to_string(&page).expect("the article page");
+    let texts: Vec<&str> = source
+        .split("Component {")
+        .filter(|part| part.contains("Text.StyledText"))
+        .collect();
+    assert!(!texts.is_empty(), "no article text found");
+    let deaf: Vec<&str> = texts
+        .into_iter()
+        .filter(|part| {
+            !part.contains("onLinkActivated: Qt.openUrlExternally(link)")
+                || !part.contains("linkColor: Theme.highlightColor")
+        })
+        .filter_map(|part| part.lines().map(str::trim).find(|l| l.starts_with("id:")))
+        .collect();
+    assert_eq!(
+        deaf,
+        Vec::<&str>::new(),
+        "blocks whose links do nothing or are dark blue on dark"
+    );
+}
