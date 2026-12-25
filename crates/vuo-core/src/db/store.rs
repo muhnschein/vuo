@@ -565,6 +565,21 @@ pub fn entry_list_row(conn: &rusqlite::Connection, id: EntryId) -> Result<Option
     Ok(row)
 }
 
+/// Feeds `Unread` and `All` leave out: hidden globally, or in a category that
+/// is; see [`EntryFilter`].
+///
+/// # Errors
+///
+/// [`Error::Db`](crate::error::Error::Db) if query fails.
+pub fn hidden_feeds(conn: &rusqlite::Connection) -> Result<Vec<FeedId>> {
+    let mut stmt = conn.prepare(
+        "SELECT id FROM feeds WHERE hide_globally = 1 \
+         OR category_id IN (SELECT id FROM categories WHERE hide_globally = 1)",
+    )?;
+    let rows = stmt.query_map([], |r| r.get::<_, i64>(0).map(FeedId))?;
+    rows.collect::<rusqlite::Result<_>>().map_err(Into::into)
+}
+
 /// One article search matched: where, which. All search keeps for unshown
 /// result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -864,6 +879,31 @@ pub fn entry_ids_matching(
     Ok(out)
 }
 
+/// How many entries match `filter`: the number above a list that loads page by
+/// page.
+///
+/// # Errors
+///
+/// [`Error::Db`](crate::error::Error::Db) if query fails.
+pub fn count_entries(conn: &rusqlite::Connection, filter: EntryFilter) -> Result<i64> {
+    const STARRED: &str = "SELECT COUNT(*) FROM entries WHERE starred = 1";
+    const ALL: &str = "SELECT COUNT(*) FROM entries \
+        WHERE feed_id NOT IN (SELECT id FROM feeds WHERE hide_globally = 1 \
+        OR category_id IN (SELECT id FROM categories WHERE hide_globally = 1))";
+    const BY_FEED: &str = "SELECT COUNT(*) FROM entries WHERE feed_id = ?1";
+    const BY_CATEGORY: &str = "SELECT COUNT(*) FROM entries \
+        WHERE feed_id IN (SELECT id FROM feeds WHERE category_id = ?1)";
+
+    let count = match filter {
+        EntryFilter::Unread => return unread_count(conn),
+        EntryFilter::Starred => conn.query_row(STARRED, [], |r| r.get(0))?,
+        EntryFilter::All => conn.query_row(ALL, [], |r| r.get(0))?,
+        EntryFilter::Feed(id) => conn.query_row(BY_FEED, [id], |r| r.get(0))?,
+        EntryFilter::Category(id) => conn.query_row(BY_CATEGORY, [id], |r| r.get(0))?,
+    };
+    Ok(count)
+}
+
 fn row_to_list_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<EntryListRow> {
     Ok(EntryListRow {
         id: EntryId(r.get(0)?),
@@ -933,6 +973,26 @@ pub fn entry(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<Entry>> 
         )
         .optional()?;
     Ok(row)
+}
+
+/// Whether entry is read or unread, pending local change applied; `None` if
+/// mirror lacks it.
+///
+/// # Errors
+///
+/// [`Error::Db`](crate::error::Error::Db) if query fails.
+pub fn entry_status(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<EntryStatus>> {
+    let read = conn
+        .prepare_cached("SELECT status = 'read' FROM entries WHERE id = ?1")?
+        .query_row([id.get()], |r| r.get::<_, bool>(0))
+        .optional()?;
+    Ok(read.map(|read| {
+        if read {
+            EntryStatus::Read
+        } else {
+            EntryStatus::Unread
+        }
+    }))
 }
 
 /// Unread tab count: cover number and new-articles notification total. Hidden
@@ -1548,6 +1608,13 @@ mod tests {
             got
         };
 
+        let mut hidden = hidden_feeds(db.conn()).expect("hidden");
+        hidden.sort_unstable();
+        assert_eq!(
+            hidden,
+            vec![FeedId(11), FeedId(20)],
+            "by its own switch, and by its category's"
+        );
         assert_eq!(list(EntryFilter::Unread), vec![7, 1]);
         assert_eq!(list(EntryFilter::All), vec![7, 2, 1]);
         assert_eq!(
@@ -1555,6 +1622,19 @@ mod tests {
             vec![1, 7],
             "mark all as read on Unread must not reach what Unread does not show"
         );
+        for filter in [
+            EntryFilter::Unread,
+            EntryFilter::Starred,
+            EntryFilter::All,
+            EntryFilter::Feed(11),
+            EntryFilter::Category(2),
+        ] {
+            assert_eq!(
+                count_entries(db.conn(), filter).expect("count"),
+                i64::try_from(list(filter).len()).expect("small"),
+                "the number above a list is the list's: {filter:?}"
+            );
+        }
         assert_eq!(matching(EntryFilter::All), vec![1, 2, 7]);
         assert_eq!(
             unread_count(db.conn()).expect("count"),
