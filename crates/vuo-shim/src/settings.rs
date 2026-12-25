@@ -645,7 +645,7 @@ mod tests {
         );
 
         let mut s = Settings {
-            serverUrl: QString::from("10.77.0.1:8083"),
+            serverUrl: QString::from("ftp://10.77.0.1/"),
             apiKey: QString::from("k"),
             ..Settings::default()
         };
@@ -653,9 +653,28 @@ mod tests {
         let (ok, message) = s.local_notice.clone().expect("a reason");
         assert!(!ok);
         assert!(
-            message.contains("scheme"),
-            "the message must name what is missing: {message}"
+            message.contains("https://"),
+            "the message must show what an address looks like: {message}"
         );
+    }
+
+    #[test]
+    fn an_address_without_a_scheme_is_reached_over_https() {
+        for (typed, meant) in [
+            ("vuo-test.invalid", "https://vuo-test.invalid/"),
+            ("vuo-test.invalid:8080", "https://vuo-test.invalid:8080/"),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let mut s = Settings {
+                serverUrl: QString::from(typed),
+                apiKey: QString::from("k"),
+                ..Settings::default()
+            };
+            s.save_to(&temp_paths(&dir));
+            let ctx = crate::context::current()
+                .unwrap_or_else(|| panic!("{typed}: accepted, yet the app has no context"));
+            assert_eq!(ctx.instance().as_str(), meant, "{typed}");
+        }
     }
 
     #[test]

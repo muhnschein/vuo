@@ -325,14 +325,8 @@ fn log_event(event: &Event) {
     }
 }
 
-const NOT_A_URL: &str =
-    "the server address is not a URL. It needs a scheme, as in https://miniflux.example.com/";
-
 fn build_from(paths: &AppPaths, account: Account) -> vuo_core::Result<Rc<AppContext>> {
-    let server = url::Url::parse(&account.server_url).map_err(|e| {
-        tracing::warn!(error = %e, "the stored server address does not parse");
-        vuo_core::Error::Config(NOT_A_URL.to_owned())
-    })?;
+    let server = vuo_core::api::server_address(&account.server_url)?;
     let config = crate::worker::transport_config_for(paths, &account)?;
     tracing::info!("opening the mirror");
     let db = Database::open(&paths.database)?;
@@ -388,7 +382,7 @@ fn build_from(paths: &AppPaths, account: Account) -> vuo_core::Result<Rc<AppCont
 /// # Errors
 ///
 /// - [`vuo_core::Error::Config`] if account file can't be read or parsed
-///   (ordinary before first save), stored server address not URL, configured
+///   (ordinary before first save), stored server address unusable, configured
 ///   custom CA unreadable, or worker thread not running / stopped before taking
 ///   account.
 /// - [`vuo_core::Error::Db`] or [`vuo_core::Error::Migration`] if mirror can't
@@ -418,18 +412,13 @@ pub(crate) fn context_for_test(db: Database, instance: url::Url) -> Rc<AppContex
 
 /// [`refresh`] against standard locations.
 ///
-/// `None` when no data directory or no usable account yet: ordinary before
-/// Settings visited, not faults.
-#[must_use]
-pub fn refresh_current() -> Option<Rc<AppContext>> {
-    let paths = AppPaths::resolve()?;
-    match refresh(&paths) {
-        Ok(ctx) => Some(ctx),
-        Err(e) => {
-            tracing::info!(error = %e, "no usable account yet");
-            None
-        }
-    }
+/// # Errors
+///
+/// As [`refresh`], and [`vuo_core::Error::Config`] when no data directory.
+pub fn refresh_current() -> vuo_core::Result<Rc<AppContext>> {
+    let paths = AppPaths::resolve()
+        .ok_or_else(|| vuo_core::Error::Config("no data directory".to_owned()))?;
+    refresh(&paths)
 }
 
 /// Counter worker bumps whenever it changes mirror.
@@ -704,12 +693,12 @@ mod tests {
     #[test]
     fn refresh_reports_an_address_that_is_not_a_url_rather_than_swallowing_it() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let paths = account_at(&dir, "10.77.0.1:8083");
+        let paths = account_at(&dir, "ftp://10.77.0.1/");
 
-        let e = refresh(&paths).expect_err("that is not a URL");
+        let e = refresh(&paths).expect_err("no Miniflux answers there");
         assert!(
-            e.to_string().contains("scheme"),
-            "the message has to name what is missing: {e}"
+            e.to_string().contains("https://"),
+            "the message has to show what an address looks like: {e}"
         );
         assert!(current().is_none(), "and nothing half-built is installed");
     }

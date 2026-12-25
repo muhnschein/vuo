@@ -1348,7 +1348,8 @@ pub fn transport_config_for(
     account: &Account,
 ) -> vuo_core::Result<TransportConfig> {
     let mut config = TransportConfig::default();
-    let uses_tls = url::Url::parse(&account.server_url).is_ok_and(|u| u.scheme() == "https");
+    let uses_tls =
+        vuo_core::api::server_address(&account.server_url).is_ok_and(|url| url.scheme() == "https");
     if account.use_custom_ca && uses_tls {
         let pem = std::fs::read(&paths.ca_certificate).map_err(|e| {
             vuo_core::Error::Config(format!(
@@ -1548,6 +1549,21 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             ..account
         };
         transport_config_for(&paths, &https).unwrap_err();
+    }
+
+    #[test]
+    fn an_address_without_a_scheme_still_gets_the_custom_ca() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = AppPaths::under(dir.path());
+        std::fs::write(&paths.ca_certificate, TEST_CA_PEM).expect("write");
+        let account = Account {
+            server_url: "h.example".into(),
+            token: "t".into(),
+            use_custom_ca: true,
+            ..Account::default()
+        };
+        let config = transport_config_for(&paths, &account).expect("config");
+        assert!(config.extra_ca_pem.is_some(), "the address means https");
     }
 
     #[test]

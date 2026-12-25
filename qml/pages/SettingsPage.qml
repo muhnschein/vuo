@@ -262,7 +262,7 @@ Page {
                 id: caSwitch
                 //% "Use a custom CA certificate"
                 text: qsTrId("vuo-settings-ca")
-                enabled: serverField.text.indexOf("https:") === 0
+                enabled: !/^\s*http:/i.test(serverField.text)
                 description: enabled
                     //% "Copy the certificate to ~/.local/share/harbour-vuo/harbour-vuo/ca.pem."
                     ? qsTrId("vuo-settings-ca-description")

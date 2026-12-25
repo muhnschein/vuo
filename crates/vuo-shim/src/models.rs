@@ -757,14 +757,27 @@ impl EntryModel {
     }
 
     fn requestSync(&mut self) {
-        let Some(ctx) = self.context().or_else(crate::context::refresh_current) else {
-            return;
-        };
+        let ctx = self
+            .context()
+            .map_or_else(crate::context::refresh_current, Ok);
+        self.request_sync_with(ctx);
+    }
+
+    fn request_sync_with(&mut self, ctx: vuo_core::Result<std::rc::Rc<AppContext>>) {
         if !self.syncError.to_string().is_empty() || self.syncErrorIsAuth {
             self.syncError = QString::from(String::new());
             self.syncErrorIsAuth = false;
             self.syncStateChanged();
         }
+        let ctx = match ctx {
+            Ok(ctx) => ctx,
+            Err(e) => {
+                tracing::warn!(error = %e, "no usable account to refresh");
+                self.syncError = QString::from(e.to_string());
+                self.syncStateChanged();
+                return;
+            }
+        };
         ctx.signal().mark_refreshed();
         self.reload_fresh();
         self.announce_local_change(&ctx);
@@ -1793,6 +1806,32 @@ mod tests {
         assert!(!model.pollSync());
         assert!(model.syncErrorIsAuth);
         assert_eq!(model.syncError.to_string(), "");
+    }
+
+    #[test]
+    fn a_refresh_that_no_account_can_serve_says_why() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = worker::AppPaths::under(dir.path());
+        worker::save_account(
+            &paths.account,
+            &worker::Account {
+                server_url: "ftp://h.example/".to_owned(),
+                token: "k".to_owned(),
+                ..worker::Account::default()
+            },
+        )
+        .expect("account");
+        let mut model = EntryModel::default();
+
+        model.request_sync_with(crate::context::refresh(&paths));
+
+        assert!(
+            model.syncError.to_string().contains("server address"),
+            "the list must name the reason: {:?}",
+            model.syncError.to_string()
+        );
+        assert!(!model.syncErrorIsAuth);
+        assert!(!model.is_syncing(), "nothing is under way");
     }
 
     #[test]
