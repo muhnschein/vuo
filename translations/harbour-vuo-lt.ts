@@ -699,5 +699,13 @@
         <source>Could not add the feed: %1</source>
         <translation>Nepavyko pridėti srauto: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Pasirinkite srautą</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Adresu %1 srauto rasti nepavyko</translation>
+    </message>
 </context>
 </TS>

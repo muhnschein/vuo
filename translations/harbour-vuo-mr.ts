@@ -690,5 +690,13 @@
         <source>Could not add the feed: %1</source>
         <translation>फीड जोडता आले नाही: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>फीड निवडा</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 वर कोणताही फीड सापडला नाही</translation>
+    </message>
 </context>
 </TS>
