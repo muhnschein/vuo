@@ -1086,7 +1086,8 @@ impl EntryModel {
     /// stays, drawn in new state, until reader asks for fresh list; else it
     /// vanishes on next poll and rows below jump under thumb. Rows LEAVE only
     /// on manual refresh (`requestSync`), scope change, or "mark all as read"
-    /// (via `reload_fresh`). Rows still ARRIVE here (sync landing while open
+    /// (via `reload_fresh`), and off Unread and All when reader hides their
+    /// feed. Rows still ARRIVE here (sync landing while open
     /// shows new articles); kept row mirror lost (server deleted) goes.
     ///
     /// Rows that stay keep their order → only rows that left removed, only
@@ -1150,12 +1151,20 @@ impl EntryModel {
                     store::list_entries(db.conn(), filter, window, 0).unwrap_or_default();
                 full_window = i64::try_from(entries.len()).unwrap_or(i64::MAX) >= window;
                 let listed: HashSet<i64> = entries.iter().map(|e| e.id.get()).collect();
+                let hidden = match filter {
+                    store::EntryFilter::Unread | store::EntryFilter::All => {
+                        store::hidden_feeds(db.conn()).unwrap_or_default()
+                    }
+                    _ => Vec::new(),
+                };
                 for id in shown {
                     if listed.contains(&id) {
                         continue;
                     }
                     if let Ok(Some(entry)) = store::entry_list_row(db.conn(), EntryId(id)) {
-                        entries.push(entry);
+                        if !hidden.contains(&entry.feed_id) {
+                            entries.push(entry);
+                        }
                     }
                 }
                 entries
@@ -2502,6 +2511,61 @@ mod row_decoration_tests {
             ids(&model),
             vec![7],
             "a row that is not in the mirror cannot be kept on a list of it"
+        );
+    }
+
+    #[test]
+    fn hiding_a_feed_takes_its_articles_off_unread_and_all_only() {
+        let (_dir, ctx) = seeded();
+        ctx.write(|db| {
+            db.with_tx(|tx| {
+                tx.execute("INSERT INTO feeds (id, title) VALUES (2, 'Stays')", [])?;
+                Ok(())
+            })
+        })
+        .expect("the mirror")
+        .expect("a second feed");
+        let mut other = unread_entry(5);
+        other.feed_id = FeedId(2);
+        put(&ctx, &other);
+
+        let mut unread = EntryModel::default();
+        let mut all = EntryModel::default();
+        let mut starred = EntryModel::default();
+        ctx.write(|db| worker::apply_local_starred(db, EntryId(7), true))
+            .expect("the mirror")
+            .expect("star");
+        for (model, kind) in [(&mut unread, 0), (&mut all, 2), (&mut starred, 1)] {
+            model.attach(std::rc::Rc::clone(&ctx));
+            model.setScope(kind, 0);
+        }
+        unread.setRead(1, true);
+        starred.setStarred(0, false);
+        assert_eq!(ids(&unread), vec![7, 5]);
+        assert_eq!(ids(&all), vec![7, 5]);
+
+        let hide = vuo_core::api::client::FeedPatch {
+            hide_globally: Some(true),
+            ..Default::default()
+        };
+        ctx.write(|db| db.with_tx(|tx| worker::apply_feed_patch(tx, 1, &hide)))
+            .expect("the mirror")
+            .expect("hide");
+        ctx.signal().bump();
+        for model in [&mut unread, &mut all, &mut starred] {
+            assert!(model.pollSync());
+        }
+
+        assert_eq!(
+            ids(&unread),
+            vec![5],
+            "the hidden feed goes, a read article of another stays"
+        );
+        assert_eq!(ids(&all), vec![5]);
+        assert_eq!(
+            ids(&starred),
+            vec![7],
+            "Favourites shows hidden feeds, and keeps the star just taken off"
         );
     }
 
