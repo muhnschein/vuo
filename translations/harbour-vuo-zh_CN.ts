@@ -669,5 +669,17 @@
         <source>Open in browser</source>
         <translation>在浏览器中打开</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>无法取消订阅：%1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>无法保存：%1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>无法添加订阅源：%1</translation>
+    </message>
 </context>
 </TS>
