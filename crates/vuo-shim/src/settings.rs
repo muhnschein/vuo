@@ -801,6 +801,7 @@ mod tests {
             test: 1,
             ok: true,
             message: "alice".to_owned(),
+            old_version: None,
         });
         assert!(!s.poll_notice_from(&signal), "an answer nobody waits for");
     }
