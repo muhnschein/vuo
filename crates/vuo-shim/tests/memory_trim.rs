@@ -1,12 +1,4 @@
-//! `memory::release_free_memory` hands a freed peak back to the OS.
-//!
-//! Own test binary, one test: resident size is per PROCESS. Beside other tests
-//! in same process, their allocations land between two readings and move the
-//! number this measures.
-//!
-//! glibc only (call is glibc's).
-
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![cfg(target_env = "gnu")]
 
 use vuo_shim::memory::release_free_memory;

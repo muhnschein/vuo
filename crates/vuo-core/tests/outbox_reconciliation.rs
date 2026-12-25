@@ -1,15 +1,5 @@
-//! Outbox reconciliation, tested deterministically, not incidentally.
-//!
-//! §8.3 names four properties, each tested here:
-//!
-//! - replay idempotent;
-//! - process killed mid-flight resumes without losing or double-applying;
-//! - offline burst of marks reconciles correctly on reconnect;
-//! - server-side change to locally mutated entry resolves by stated rule.
-//!
-//! Rule: **local intent wins per field**. Why per field: `db::store`.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

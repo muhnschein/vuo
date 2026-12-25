@@ -1,12 +1,4 @@
-//! Search list hands its query back when it goes.
-//!
-//! App-level search model outlives search page; query left in it rescans
-//! mirror on every later generation bump. Closed search list must leave it
-//! empty; other lists sharing a model must not touch its query.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};
 

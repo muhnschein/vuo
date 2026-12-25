@@ -1,10 +1,5 @@
-//! "Test connection" on settings page and in setup: what result says.
-//!
-//! Signal fired by hand on page's own `Settings`; no worker, no server.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

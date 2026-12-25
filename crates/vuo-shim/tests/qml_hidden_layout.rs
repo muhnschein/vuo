@@ -1,13 +1,5 @@
-//! Lists keep their layout while hidden.
-//!
-//! Page stack hides page under the top one; app in background hides them all. Height
-//! bound to an item's own `visible` reads effective visibility: header collapses while
-//! hidden, list clamps to new top, header grows back above reader on return. Probe hides
-//! list's parent and reads back every height reader would see move.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

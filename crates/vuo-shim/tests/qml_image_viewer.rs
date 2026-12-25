@@ -1,13 +1,5 @@
-//! Image viewer: where zoom leaves image.
-//!
-//! Load test instantiates page with defaults; can't see zoom geometry. Zoom not
-//! keeping tapped spot under finger = "jolt" (image jumps on double tap). Loads
-//! page at phone size, gives image shape, zooms, reads back what's under same
-//! screen point.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

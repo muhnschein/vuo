@@ -1,7 +1,4 @@
-//! Failed secure connection = [`TransportKind::Tls`], not "could not reach the
-//! server": reader checks certificate or address, not network.
-
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpListener;

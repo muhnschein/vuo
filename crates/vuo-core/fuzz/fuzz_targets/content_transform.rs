@@ -1,14 +1,3 @@
-//! Fuzz HTML → render-block transform.
-//!
-//! §8.3: fuzz both parsers, seeded from snapshot corpus. They eat
-//! attacker-influenced bytes (§9) and are pure functions: cheap to fuzz.
-//!
-//! Property (§9.5): malformed input = handled error, not crash. `transform` is
-//! infallible, so any panic, abort, stack overflow is a bug.
-//!
-//! Assertions after call find caps that silently fail to hold, not just
-//! crashes.
-
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

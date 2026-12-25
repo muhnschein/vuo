@@ -1,6 +1,5 @@
-//! Finding the feeds of a site: `POST /v1/discover`, against a mock server.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

@@ -1,14 +1,5 @@
-//! List rows: long-press menu built on long press, not with each row.
-//!
-//! Entry list and feed list hand Silica `ListItem.menu` a Component. Inline
-//! `ContextMenu` = menu plus items built, bound, hidden on every row a fling
-//! brings in. Here each list's own delegate drives a fake row: row holds no
-//! menu item; Component, built as Silica builds it (parent = list item),
-//! shows row's own actions.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

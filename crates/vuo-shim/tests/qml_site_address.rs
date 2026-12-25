@@ -1,8 +1,4 @@
-//! Website page: "Open in browser" means the page on screen.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};
 

@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+import contextlib
+import io
+import os
+import subprocess
+import tempfile
 import unittest
 
 import no_comments as nc
@@ -47,6 +52,14 @@ class Rust(unittest.TestCase):
             "/// Attr.\n#[derive(Debug)]\npub struct B;\n//! Inner.\n"
         )
         self.assertEqual(found("a.rs", text), ["/// Private.", "/// Private fn.", "/// Crate."])
+
+    def test_inner_doc_in_test_and_fuzz_crates_found(self):
+        text = "//! why\nfn f() {}\n"
+        self.assertEqual(found("crates/c/tests/t.rs", text), ["//! why"])
+        self.assertEqual(found("crates/c/tests/common/mod.rs", text), ["//! why"])
+        self.assertEqual(found("crates/c/fuzz/fuzz_targets/t.rs", text), ["//! why"])
+        self.assertEqual(found("crates/c/src/tests.rs", text), [])
+        self.assertEqual(found("crates/c/examples/e.rs", text), [])
 
     def test_api_doc_kept_above_plain_comment_and_attribute(self):
         text = "/// Doc.\n// why\n#[derive(Debug)]\npub struct A;\n"
@@ -130,6 +143,10 @@ class Hash(unittest.TestCase):
     def test_escaped_quote_in_hash_string(self):
         self.assertEqual(found("a.toml", 'a = "x\\" # no" # yes\n'), ["# yes"])
 
+    def test_comment_inside_multiline_shell_string_found(self):
+        text = 'bash -c "\n    a\n    # why\n    b # tail\n"\necho "#!/bin/sh\n#!/bin/sh"\n'
+        self.assertEqual(found("a.sh", text), ["# why"])
+
     def test_shell_escaped_quote(self):
         self.assertEqual(found("a.sh", "echo \\' # x\n"), ["# x"])
 
@@ -157,6 +174,12 @@ class Hash(unittest.TestCase):
     def test_containerfile_and_supp(self):
         self.assertEqual(found("rpm/Containerfile", "# why\nRUN a\n"), ["# why"])
         self.assertEqual(found("scripts/lsan.supp", "# why\nleak:x\n"), ["# why"])
+
+    def test_formats_without_a_common_extension(self):
+        self.assertEqual(found("qml-stubs/A/qmldir", "# why\nmodule A\n"), ["# why"])
+        self.assertEqual(found("rpm/sdk-images", "# why\n1.0.0.0 sha256:a\n"), ["# why"])
+        self.assertEqual(found("crates/c/fuzz/a.dict", '# why\n"a"\n'), ["# why"])
+        self.assertEqual(found("crates/c/main.dynlist", "/* why */\n{ main; };\n"), ["/* why */"])
 
     def test_full_line_formats(self):
         self.assertEqual(found("x.spec", "Name: a\n# note\nURL: b#c\n"), [NOTE])
@@ -218,6 +241,38 @@ class Scope(unittest.TestCase):
         self.assertIsNone(nc.language("a.json"))
         self.assertIsNone(nc.language("t/seeds/a.html"))
         self.assertIsNone(nc.language("Cargo.lock"))
+
+    def test_unknown_kind_reported(self):
+        self.assertTrue(nc.unknown_kind("tools/x.newkind"))
+        self.assertTrue(nc.unknown_kind("tools/noextension"))
+        self.assertFalse(nc.unknown_kind("tools/x.sh"))
+        self.assertFalse(nc.unknown_kind("a.json"))
+        self.assertFalse(nc.unknown_kind("LICENSE"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "x.newkind")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("a\n")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(nc.report(path), 1)
+        self.assertIn("x.newkind: unknown kind of file", out.getvalue())
+
+    def test_every_tracked_file_has_a_known_kind(self):
+        files = subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True).stdout.decode()
+        paths = [p for p in files.split("\0") if p and nc.checked(p)]
+        self.assertEqual(set(nc.tracked()), set(paths))
+        self.assertEqual([p for p in paths if nc.unknown_kind(p)], [])
+
+    def test_data_files_neither_reported_nor_rewritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = os.path.join(tmp, "x.png")
+            with open(data, "wb") as f:
+                f.write(b"\x89PNG\xff# x\n")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(nc.report(data), 0)
+            nc.fix(data)
+            with open(data, "rb") as f:
+                self.assertEqual(f.read(), b"\x89PNG\xff# x\n")
+        self.assertEqual(out.getvalue(), "")
 
 
 if __name__ == "__main__":

@@ -1,16 +1,5 @@
-//! Snapshot tests for HTML → block transform.
-//!
-//! §8.3: *`insta` over a corpus of real article HTML — malformed markup, deep
-//! nesting, tables, `<pre>`, figures. Cheap to write, and the failures are
-//! legible diffs rather than a rendering bug reported months later.*
-//!
-//! `tests/corpus/` hand-written: shapes that paragraph names plus hostile
-//! sample. Stand-in for real feed samples, not replacement: article renders
-//! wrongly → add it as corpus file, watch snapshot capture bug, fix transform.
-//!
-//! Review diff with `cargo insta review`.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

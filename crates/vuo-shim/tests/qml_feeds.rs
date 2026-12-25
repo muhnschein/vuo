@@ -1,12 +1,5 @@
-//! Feed list and feed settings act on the feed they were opened for, and tell when the
-//! server refuses.
-//!
-//! Driven through the feed list's own row menu, on a real `FeedModel` and worker, against
-//! a local HTTP server.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

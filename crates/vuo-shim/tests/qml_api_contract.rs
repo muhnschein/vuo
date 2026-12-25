@@ -1,23 +1,5 @@
-//! Every member QML calls must exist on a Rust `QObject`.
-//!
-//! # Why
-//!
-//! QML load test compiles every page: catches unknown *types* and undeclared
-//! *properties*, not calls to missing methods. QML resolves method calls at
-//! **runtime**: `model.setRedd(index, true)` compiles fine, fails on device at
-//! first tap. Unimplemented methods otherwise pass every check in the build.
-//!
-//! # How
-//!
-//! `qmetaobject` emits names verbatim: Rust source *is* QML API. Scans
-//! `qt_property!`/`qt_method!`/`qt_signal!` declarations for usable names,
-//! scans QML for members accessed on a Vuo model, reports anything undeclared.
-//!
-//! Checks union of members across all Vuo types, not per type: QML passes
-//! models via `property var`, receiver type not always recoverable. Union still
-//! catches every typo and unimplemented method (failure mode that matters).
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
