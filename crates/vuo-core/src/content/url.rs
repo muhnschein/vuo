@@ -59,6 +59,57 @@ impl MediaUrl {
         self.0.as_str()
     }
 
+    /// Host, without leading `www.`: what a reader calls the site.
+    #[must_use]
+    pub fn site(&self) -> &str {
+        let host = self.0.host_str().unwrap_or_default();
+        host.strip_prefix("www.").unwrap_or(host)
+    }
+
+    /// Page a person would open for this player address: `YouTube` and `Vimeo`
+    /// embed addresses become their watch pages, Embedly's name theirs, others
+    /// stay.
+    #[must_use]
+    pub fn watch_page(&self) -> Self {
+        let segments: Vec<&str> = self
+            .0
+            .path_segments()
+            .map(Iterator::collect)
+            .unwrap_or_default();
+        let query = |wanted: &str| {
+            self.0
+                .query_pairs()
+                .find(|(name, _)| name == wanted)
+                .map(|(_, value)| value.into_owned())
+        };
+        let page = match (self.site(), segments.as_slice()) {
+            ("youtube.com" | "youtube-nocookie.com", ["embed", "videoseries"]) => query("list")
+                .and_then(|list| {
+                    Url::parse_with_params("https://www.youtube.com/playlist", [("list", list)])
+                        .ok()
+                }),
+            ("youtube.com" | "youtube-nocookie.com", ["embed", "live_stream"]) => query("channel")
+                .and_then(|channel| {
+                    Url::parse("https://www.youtube.com/channel/")
+                        .and_then(|channels| channels.join(&format!("./{channel}/live")))
+                        .ok()
+                }),
+            ("youtube.com" | "youtube-nocookie.com", ["embed", id]) if !id.is_empty() => {
+                Url::parse_with_params("https://www.youtube.com/watch", [("v", id)]).ok()
+            }
+            ("player.vimeo.com", ["video", id]) if !id.is_empty() => {
+                let key = query("h").map(|key| format!("/{key}")).unwrap_or_default();
+                Url::parse("https://vimeo.com/")
+                    .and_then(|vimeo| vimeo.join(&format!("{id}{key}")))
+                    .ok()
+            }
+            ("cdn.embedly.com", _) => query("url").and_then(|url| Url::parse(&url).ok()),
+            _ => None,
+        };
+        page.and_then(Self::from_url)
+            .unwrap_or_else(|| self.clone())
+    }
+
     /// The underlying parsed URL.
     #[must_use]
     pub fn as_url(&self) -> &Url {
@@ -217,6 +268,59 @@ impl MediaPolicy {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_player_address_becomes_the_page_a_person_would_open() {
+        for (player, page) in [
+            (
+                "https://www.youtube.com/embed/abc?rel=0",
+                "https://www.youtube.com/watch?v=abc",
+            ),
+            (
+                "https://www.youtube-nocookie.com/embed/abc",
+                "https://www.youtube.com/watch?v=abc",
+            ),
+            (
+                "https://www.youtube.com/embed/videoseries?list=PL1",
+                "https://www.youtube.com/playlist?list=PL1",
+            ),
+            (
+                "https://www.youtube-nocookie.com/embed/live_stream?channel=UC1",
+                "https://www.youtube.com/channel/UC1/live",
+            ),
+            (
+                "https://player.vimeo.com/video/1?dnt=1",
+                "https://vimeo.com/1",
+            ),
+            (
+                "https://player.vimeo.com/video/1?h=k2&dnt=1",
+                "https://vimeo.com/1/k2",
+            ),
+            (
+                "https://cdn.embedly.com/widgets/media.html?src=x&url=https%3A%2F%2Fvimeo.com%2F1",
+                "https://vimeo.com/1",
+            ),
+            (
+                "https://cdn.embedly.com/widgets/media.html?url=javascript%3Aalert(1)",
+                "https://cdn.embedly.com/widgets/media.html?url=javascript%3Aalert(1)",
+            ),
+            (
+                "https://www.youtube.com/embed/videoseries",
+                "https://www.youtube.com/embed/videoseries",
+            ),
+            (
+                "https://w.soundcloud.com/player/?url=x",
+                "https://w.soundcloud.com/player/?url=x",
+            ),
+            (
+                "https://evil.example/embed/abc",
+                "https://evil.example/embed/abc",
+            ),
+        ] {
+            let page_url = MediaUrl::parse(player).unwrap().watch_page();
+            assert_eq!(page_url.as_str(), page, "{player}");
+        }
+    }
 
     #[test]
     fn rejects_dangerous_schemes() {

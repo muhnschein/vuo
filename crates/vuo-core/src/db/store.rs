@@ -15,7 +15,8 @@ use rusqlite::{OptionalExtension as _, Transaction};
 use crate::db::outbox::{self, DesiredValue, OutboxField};
 use crate::error::Result;
 use crate::model::{
-    Category, CategoryId, Entry, EntryId, EntryStatus, Feed, FeedId, Icon, IconId, ImageFormat,
+    Category, CategoryId, Enclosure, Entry, EntryId, EntryStatus, Feed, FeedId, Icon, IconId,
+    ImageFormat,
 };
 use crate::search::MatchKind;
 
@@ -99,6 +100,8 @@ pub fn categories(tx: &rusqlite::Connection) -> Result<Vec<Category>> {
 
 /// Insert or update server feed, stamped with sync `generation` that saw it.
 ///
+/// Another `icon_id` than before starts icon failure count over.
+///
 /// Category feed names but mirror lacks: placeholder with empty title, so FK
 /// can't abort sync.
 ///
@@ -123,6 +126,8 @@ pub fn upsert_feed(tx: &Transaction<'_>, f: &Feed, generation: i64) -> Result<()
              title = excluded.title,
              site_url = excluded.site_url,
              feed_url = excluded.feed_url,
+             icon_failures = CASE WHEN icon_id IS excluded.icon_id
+                                  THEN icon_failures ELSE 0 END,
              icon_id = excluded.icon_id,
              checked_at = excluded.checked_at,
              parsing_error_message = excluded.parsing_error_message,
@@ -952,12 +957,11 @@ fn row_to_entry(r: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
 
 /// One entry by id, body included; `None` if mirror lacks it.
 ///
-/// `enclosures` always empty (not read). Stored URLs failing URL policy →
-/// `None`; unreadable tags → none.
+/// Stored URLs failing URL policy → `None`; unreadable tags → none.
 ///
 /// # Errors
 ///
-/// [`Error::Db`](crate::error::Error::Db) if query fails.
+/// [`Error::Db`](crate::error::Error::Db) if a query fails.
 pub fn entry(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<Entry>> {
     let row = conn
         .query_row(
@@ -968,7 +972,29 @@ pub fn entry(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<Entry>> 
             row_to_entry,
         )
         .optional()?;
-    Ok(row)
+    let Some(mut entry) = row else {
+        return Ok(None);
+    };
+    entry.enclosures = enclosures(conn, id)?;
+    Ok(Some(entry))
+}
+
+fn enclosures(conn: &rusqlite::Connection, entry_id: EntryId) -> Result<Vec<Enclosure>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, url, mime_type, size FROM enclosures WHERE entry_id = ?1 ORDER BY id",
+    )?;
+    let rows = stmt.query_map([entry_id.get()], |r| {
+        Ok(Enclosure {
+            id: r.get(0)?,
+            entry_id,
+            url: r
+                .get::<_, Option<String>>(1)?
+                .and_then(|s| crate::content::MediaUrl::parse(&s)),
+            mime_type: r.get(2)?,
+            size: r.get(3)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Whether entry is read or unread, pending local change applied; `None` if
@@ -1096,7 +1122,8 @@ pub fn upsert_icon(tx: &Transaction<'_>, icon: &Icon) -> Result<()> {
     Ok(())
 }
 
-/// Record feed icon couldn't be fetched or decoded.
+/// Record feed icon missing or broken. Server out of reach isn't icon's
+/// failure: caller doesn't record it.
 ///
 /// # Errors
 ///
@@ -1109,7 +1136,7 @@ pub fn record_icon_failure(tx: &Transaction<'_>, feed_id: FeedId) -> Result<()> 
     Ok(())
 }
 
-/// Clear feed icon failure count, e.g. server reports new icon.
+/// Clear feed icon failure count once icon is stored.
 ///
 /// # Errors
 ///
@@ -1205,6 +1232,9 @@ pub fn icon(conn: &rusqlite::Connection, id: IconId) -> Result<Option<Icon>> {
     Ok(row)
 }
 
+/// Icon missing or broken this often isn't asked for again.
+pub const ICON_ATTEMPTS: i64 = 6;
+
 /// Feed ids whose icon isn't downloaded yet.
 ///
 /// §11 thundering herd on first sync: icons fetched lazily from this list, few
@@ -1220,12 +1250,14 @@ pub fn feeds_missing_icons(
     let mut stmt = conn.prepare(
         "SELECT f.id, f.icon_id FROM feeds f
          WHERE f.icon_id IS NOT NULL
-           AND f.icon_failures < 3
+           AND f.icon_failures < ?2
            AND NOT EXISTS (SELECT 1 FROM icons i WHERE i.id = f.icon_id)
          ORDER BY f.icon_failures ASC, f.id ASC
          LIMIT ?1",
     )?;
-    let rows = stmt.query_map([limit], |r| Ok((FeedId(r.get(0)?), IconId(r.get(1)?))))?;
+    let rows = stmt.query_map([limit, ICON_ATTEMPTS], |r| {
+        Ok((FeedId(r.get(0)?), IconId(r.get(1)?)))
+    })?;
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
@@ -1249,6 +1281,18 @@ pub struct SyncState {
     /// `None` = never asked, or by build predating column: version of unknown
     /// age, next pass re-checks.
     pub server_version_checked_at: Option<i64>,
+    /// Where an unfinished pull goes on; `None` once pull completed.
+    pub unfinished_pull: Option<UnfinishedPull>,
+}
+
+/// How far a pull got that hasn't completed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnfinishedPull {
+    /// Last entry id stored.
+    pub reached: EntryId,
+    /// Server time of pull's first page, Unix seconds: next cursor comes from
+    /// here, so changes made between attempts aren't missed.
+    pub started_at: i64,
 }
 
 /// Read sync bookkeeping.
@@ -1260,7 +1304,8 @@ pub struct SyncState {
 pub fn sync_state(conn: &rusqlite::Connection) -> Result<SyncState> {
     Ok(conn.query_row(
         "SELECT cursor_changed_after, sync_generation, last_full_reconcile_at, server_era,
-                server_version, server_version_checked_at
+                server_version, server_version_checked_at,
+                pull_reached_entry_id, pull_started_at
          FROM sync_state WHERE id = 1",
         [],
         |r| {
@@ -1271,6 +1316,12 @@ pub fn sync_state(conn: &rusqlite::Connection) -> Result<SyncState> {
                 server_era: r.get(3)?,
                 server_version: r.get(4)?,
                 server_version_checked_at: r.get(5)?,
+                unfinished_pull: r.get::<_, Option<i64>>(6)?.zip(r.get(7)?).map(
+                    |(reached, started_at)| UnfinishedPull {
+                        reached: EntryId(reached),
+                        started_at,
+                    },
+                ),
             })
         },
     )?)
@@ -1285,7 +1336,7 @@ pub fn set_sync_state(tx: &Transaction<'_>, state: &SyncState) -> Result<()> {
     tx.execute(
         "UPDATE sync_state SET cursor_changed_after = ?1, sync_generation = ?2,
              last_full_reconcile_at = ?3, server_era = ?4, server_version = ?5,
-             server_version_checked_at = ?6
+             server_version_checked_at = ?6, pull_reached_entry_id = ?7, pull_started_at = ?8
          WHERE id = 1",
         rusqlite::params![
             state.cursor_changed_after,
@@ -1294,9 +1345,32 @@ pub fn set_sync_state(tx: &Transaction<'_>, state: &SyncState) -> Result<()> {
             state.server_era,
             state.server_version,
             state.server_version_checked_at,
+            state.unfinished_pull.map(|pull| pull.reached.get()),
+            state.unfinished_pull.map(|pull| pull.started_at),
         ],
     )?;
     Ok(())
+}
+
+/// Empty mirror of everything one server account owns, unsent intents included.
+/// Keeps media consent (reader's, not account's) and sync generation.
+///
+/// # Errors
+///
+/// [`Error::Db`](crate::error::Error::Db) if any delete fails.
+pub fn clear_account(tx: &Transaction<'_>) -> Result<()> {
+    tx.execute_batch(
+        "DELETE FROM outbox;
+         DELETE FROM entries;
+         DELETE FROM feeds;
+         DELETE FROM categories;
+         DELETE FROM icons;",
+    )?;
+    let state = SyncState {
+        sync_generation: sync_state(tx)?.sync_generation,
+        ..SyncState::default()
+    };
+    set_sync_state(tx, &state)
 }
 
 /// Record reader agreed to load un-proxied media from `origin` (§9.3) at `now`.
@@ -1341,7 +1415,7 @@ mod tests {
     use super::*;
     use crate::db::outbox;
     use crate::db::Database;
-    use crate::model::{Category, Enclosure, EntryStatus};
+    use crate::model::{Category, EntryStatus};
     use std::sync::atomic::AtomicBool;
 
     fn ts(secs: i64) -> Option<time::UtcDateTime> {
@@ -2241,6 +2315,31 @@ mod tests {
             "the previous set must be replaced, not added to"
         );
     }
+
+    #[test]
+    fn an_opened_article_brings_its_own_enclosures() {
+        let mut db = populated();
+        let attached = |entry: i64, id: i64| Enclosure {
+            id,
+            entry_id: EntryId(entry),
+            url: crate::content::MediaUrl::parse(&format!("https://s.example/{id}.mp3")),
+            mime_type: "audio/mpeg".to_owned(),
+            size: 3_000_000_000,
+        };
+        let mut with_two = entry_at(1, 10, EntryStatus::Unread, false, 100);
+        with_two.enclosures = vec![attached(1, 8), attached(1, 9)];
+        let mut other = entry_at(2, 10, EntryStatus::Unread, false, 100);
+        other.enclosures = vec![attached(2, 7)];
+        db.with_tx(|tx| {
+            upsert_entry(tx, &with_two, 2, Arrival::Quiet)?;
+            upsert_entry(tx, &other, 2, Arrival::Quiet)
+        })
+        .expect("stored");
+
+        let opened = entry(db.conn(), EntryId(1)).expect("read").expect("entry");
+        assert_eq!(opened.enclosures, with_two.enclosures);
+    }
+
     #[test]
     fn arrivals_are_the_unread_ones_newest_first_with_a_few_titles() {
         let mut db = Database::open_in_memory().expect("mirror");

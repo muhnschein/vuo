@@ -23,9 +23,10 @@
 //! response's `Date` header, persists it minus [`CURSOR_SKEW_SECS`]: covers
 //! skew and transactions whose `now()` predates commit visibility.
 //!
-//! **Cursor persisted only after whole pass commits.** Crash mid-pass replays
-//! from old cursor: safe (idempotent upserts), only choice that can't lose
-//! entry.
+//! **Cursor persisted only after whole pass commits.** Crash mid-pass goes on
+//! from old cursor, after last id stored with its page
+//! ([`store::UnfinishedPull`]). Next cursor then comes from FIRST attempt's
+//! clock: pages it fetched may have changed since, and next pass sees them.
 //!
 //! # What cursor can't see
 //!
@@ -36,12 +37,13 @@
 //!    [`reconcile`].
 //! 2. **Content edits.** Feed refresh rewriting title or body does *not* bump
 //!    `changed_at`: pull never re-fetches edited body for held entry. Vuo
-//!    refreshes content on user open; cursor doesn't pretend to cover it.
+//!    refreshes content on user open ([`entry`]); cursor doesn't pretend to
+//!    cover it.
 
 use crate::api::{convert, EntriesQuery, MinifluxClient};
 use crate::db::{store, Database};
 use crate::error::Result;
-use crate::model::{Entry, EntryId};
+use crate::model::{Category, Entry, EntryId, Feed};
 
 /// Seconds subtracted from server's clock when persisting cursor.
 ///
@@ -75,10 +77,24 @@ pub struct PullOutcome {
     pub next_cursor: Option<i64>,
 }
 
+/// What [`taxonomy`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaxonomyOutcome {
+    /// Whether anything reader can see changed. Feed's check time and error
+    /// count don't count: move on every server refresh, shown nowhere.
+    pub changed: bool,
+    /// Whether mirror held another account and was emptied first.
+    pub started_over: bool,
+}
+
 /// Pull categories and feeds. Cheap; needed before entries so entry's feed
 /// exists when UI joins against it.
 ///
 /// Per-item conversion failures drop item, not errors.
+///
+/// Mirror filled from another account ([`is_another_account`]) is emptied first,
+/// incl. sync state and unsent intents: ids mean other articles here. Mirror
+/// without feeds only loses its cursor: nothing held, nothing to resume from.
 ///
 /// # Errors
 ///
@@ -90,9 +106,14 @@ pub struct PullOutcome {
 /// [`Error::Http`]: crate::error::Error::Http
 /// [`Error::Protocol`]: crate::error::Error::Protocol
 /// [`Error::Db`]: crate::error::Error::Db
-pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i64) -> Result<()> {
+pub async fn taxonomy(
+    db: &mut Database,
+    client: &MinifluxClient,
+    generation: i64,
+) -> Result<TaxonomyOutcome> {
     let categories = client.categories().await?;
     let feeds = client.feeds().await?;
+    let before = visible_taxonomy(db)?;
 
     let categories: Vec<_> = categories
         .into_iter()
@@ -102,8 +123,22 @@ pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i6
         .into_iter()
         .filter_map(|f| convert::feed(f).ok())
         .collect();
+    let started_over = is_another_account(&before.1, &feeds);
+    if started_over {
+        tracing::warn!("the mirror holds another account's articles; starting over");
+    }
 
     db.with_tx(|tx| {
+        if started_over {
+            store::clear_account(tx)?;
+        } else if before.1.is_empty() {
+            let state = store::SyncState {
+                cursor_changed_after: None,
+                unfinished_pull: None,
+                ..store::sync_state(tx)?
+            };
+            store::set_sync_state(tx, &state)?;
+        }
         for c in &categories {
             store::upsert_category(tx, c, generation)?;
         }
@@ -121,7 +156,10 @@ pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i6
             local = local.len(),
             "the server listed no feeds at all; refusing to treat that as a mass unsubscribe"
         );
-        return Ok(());
+        return Ok(TaxonomyOutcome {
+            changed: visible_taxonomy(db)? != before,
+            started_over,
+        });
     }
 
     let gone: Vec<_> = local
@@ -137,7 +175,67 @@ pub async fn taxonomy(db: &mut Database, client: &MinifluxClient, generation: i6
             Ok(())
         })?;
     }
-    Ok(())
+    Ok(TaxonomyOutcome {
+        changed: visible_taxonomy(db)? != before,
+        started_over,
+    })
+}
+
+/// Whether `mirrored` feeds belong to another account than `listed` ones.
+///
+/// Feed ids never reused on one server: shared id = same feed, unless server is
+/// another. Majority decides, not single match: feeds moved by OPML land on
+/// scattered ids, a few on their old one. Address or title enough, so editing
+/// either in Miniflux doesn't look like a move.
+///
+/// Either side empty: nothing to tell by, `false`.
+#[must_use]
+pub fn is_another_account(mirrored: &[Feed], listed: &[Feed]) -> bool {
+    if mirrored.is_empty() || listed.is_empty() {
+        return false;
+    }
+    let listed: std::collections::HashMap<_, _> = listed.iter().map(|f| (f.id, f)).collect();
+    let shared: Vec<_> = mirrored
+        .iter()
+        .filter_map(|feed| listed.get(&feed.id).map(|listed| (feed, *listed)))
+        .collect();
+    let same = shared
+        .iter()
+        .filter(|(a, b)| (a.feed_url.is_some() && a.feed_url == b.feed_url) || a.title == b.title)
+        .count();
+    shared.is_empty() || same.saturating_mul(2) < shared.len()
+}
+
+/// Whether server `client` talks to is the one mirror was filled from. Asks for
+/// feed list only, writes nothing.
+///
+/// # Errors
+///
+/// - [`Error::Transport`], [`Error::Http`] or [`Error::Protocol`] when request
+///   fails.
+/// - [`Error::Db`] when mirror read fails.
+///
+/// [`Error::Transport`]: crate::error::Error::Transport
+/// [`Error::Http`]: crate::error::Error::Http
+/// [`Error::Protocol`]: crate::error::Error::Protocol
+/// [`Error::Db`]: crate::error::Error::Db
+pub async fn serves_the_mirrored_account(db: &Database, client: &MinifluxClient) -> Result<bool> {
+    let listed: Vec<_> = client
+        .feeds()
+        .await?
+        .into_iter()
+        .filter_map(|f| convert::feed(f).ok())
+        .collect();
+    Ok(!is_another_account(&store::feeds(db.conn())?, &listed))
+}
+
+fn visible_taxonomy(db: &Database) -> Result<(Vec<Category>, Vec<Feed>)> {
+    let mut feeds = store::feeds(db.conn())?;
+    for feed in &mut feeds {
+        feed.checked_at = None;
+        feed.parsing_error_count = 0;
+    }
+    Ok((store::categories(db.conn())?, feeds))
 }
 
 /// Whether entry this pass writes would be NEWS if new to mirror.
@@ -177,8 +275,8 @@ pub fn arrival_for(entry: &Entry, cursor: Option<i64>) -> store::Arrival {
 ///   request fails.
 /// - [`Error::Db`] when writing page to mirror fails.
 ///
-/// Pages written before failure stay; no cursor returned, next pass re-reads
-/// window.
+/// Pages written before failure stay; no cursor returned, next pass goes on
+/// after them.
 ///
 /// [`Error::Transport`]: crate::error::Error::Transport
 /// [`Error::Http`]: crate::error::Error::Http
@@ -211,8 +309,9 @@ pub async fn entries_with_page_cap(
     max_pages: usize,
 ) -> Result<PullOutcome> {
     let mut outcome = PullOutcome::default();
-    let mut after: Option<EntryId> = None;
-    let mut server_now: Option<i64> = None;
+    let unfinished = store::sync_state(db.conn())?.unfinished_pull;
+    let mut after = unfinished.map(|pull| pull.reached);
+    let mut started_at = unfinished.map(|pull| pull.started_at);
     let mut incomplete = false;
 
     loop {
@@ -231,9 +330,8 @@ pub async fn entries_with_page_cap(
         let (page, date) = client.entries(&query).await?;
         outcome.pages = outcome.pages.saturating_add(1);
 
-        if server_now.is_none() {
-            server_now = date.map(time::UtcDateTime::unix_timestamp);
-        }
+        let started = *started_at
+            .get_or_insert_with(|| date.unwrap_or_else(time::UtcDateTime::now).unix_timestamp());
 
         let count = page.entries.len();
         let last_id = page.entries.last().map(|e| EntryId(e.id));
@@ -253,6 +351,16 @@ pub async fn entries_with_page_cap(
             for id in &decoded.removed {
                 store::delete_entry(tx, *id)?;
             }
+            if let Some(reached) = last_id {
+                let state = store::SyncState {
+                    unfinished_pull: Some(store::UnfinishedPull {
+                        reached,
+                        started_at: started,
+                    }),
+                    ..store::sync_state(tx)?
+                };
+                store::set_sync_state(tx, &state)?;
+            }
             Ok(())
         })?;
 
@@ -271,18 +379,40 @@ pub async fn entries_with_page_cap(
     outcome.next_cursor = if incomplete {
         None
     } else {
-        server_now
-            .map(|now| now.saturating_sub(CURSOR_SKEW_SECS))
-            .or_else(|| {
-                Some(
-                    time::UtcDateTime::now()
-                        .unix_timestamp()
-                        .saturating_sub(CURSOR_SKEW_SECS),
-                )
-            })
+        started_at.map(|at| at.saturating_sub(CURSOR_SKEW_SECS))
     };
 
     Ok(outcome)
+}
+
+/// Fetch one held entry anew. True when mirror changed.
+///
+/// Covers content edits and re-signed media proxy URLs, both invisible to
+/// [`entries`]. Entry mirror no longer holds stays gone. Pending intents and
+/// scraped body win, as in [`store::upsert_entry`].
+///
+/// # Errors
+///
+/// - [`Error::Transport`], [`Error::Http`] or [`Error::Protocol`] when request
+///   fails.
+/// - [`Error::Item`] when entry fails validation.
+/// - [`Error::Db`] when mirror read/write fails.
+///
+/// [`Error::Transport`]: crate::error::Error::Transport
+/// [`Error::Http`]: crate::error::Error::Http
+/// [`Error::Protocol`]: crate::error::Error::Protocol
+/// [`Error::Item`]: crate::error::Error::Item
+/// [`Error::Db`]: crate::error::Error::Db
+pub async fn entry(db: &mut Database, client: &MinifluxClient, id: EntryId) -> Result<bool> {
+    let fresh = convert::entry(client.entry(id).await?)?;
+    let generation = store::sync_state(db.conn())?.sync_generation;
+    db.with_tx(|tx| {
+        let Some(held) = store::entry(tx, fresh.id)? else {
+            return Ok(false);
+        };
+        store::upsert_entry(tx, &fresh, generation, store::Arrival::Quiet)?;
+        Ok(store::entry(tx, fresh.id)?.as_ref() != Some(&held))
+    })
 }
 
 /// Cheap per-feed divergence check.
@@ -450,6 +580,70 @@ mod tests {
             (30..=300).contains(&CURSOR_SKEW_SECS),
             "a cursor skew of {CURSOR_SKEW_SECS}s is outside the range that trades \
              re-reading against missing a concurrent mutation"
+        );
+    }
+
+    fn account(feeds: &[(i64, &str, &str)]) -> Vec<Feed> {
+        feeds
+            .iter()
+            .map(|(id, name, title)| {
+                convert::feed(crate::api::wire::Feed {
+                    id: *id,
+                    title: (*title).to_owned(),
+                    feed_url: format!("https://{name}.example/feed.xml"),
+                    ..Default::default()
+                })
+                .unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_account_is_told_by_what_its_shared_feed_ids_name() {
+        let mirrored = account(&[(1, "a", "A"), (2, "b", "B"), (3, "c", "C")]);
+        for (what, listed, another) in [
+            (
+                "same",
+                &[(1, "a", "A"), (2, "b", "B"), (3, "c", "C")][..],
+                false,
+            ),
+            (
+                "two unsubscribed, one new",
+                &[(3, "c", "C"), (9, "z", "Z")],
+                false,
+            ),
+            ("addresses edited", &[(1, "x", "A"), (2, "y", "B")], false),
+            ("titles edited", &[(1, "a", "X"), (2, "b", "Y")], false),
+            (
+                "half unrecognisable",
+                &[(1, "a", "A"), (2, "y", "Y")],
+                false,
+            ),
+            ("other ids", &[(11, "a", "A"), (12, "b", "B")], true),
+            ("other feeds", &[(1, "x", "X"), (2, "y", "Y")], true),
+            (
+                "moved by OPML, one id met again",
+                &[(1, "a", "A"), (2, "c", "C"), (3, "b", "B")],
+                true,
+            ),
+            ("nothing listed", &[], false),
+        ] {
+            assert_eq!(
+                is_another_account(&mirrored, &account(listed)),
+                another,
+                "{what}"
+            );
+        }
+        assert!(!is_another_account(&[], &mirrored));
+
+        let mut unreadable = [account(&[(1, "a", "A")]), account(&[(1, "x", "X")])];
+        for feed in unreadable.iter_mut().flatten() {
+            feed.feed_url = None;
+        }
+        let [mirrored, listed] = &unreadable;
+        assert!(
+            is_another_account(mirrored, listed),
+            "two addresses Vuo can't read aren't the same address"
         );
     }
 

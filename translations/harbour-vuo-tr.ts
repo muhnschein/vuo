@@ -669,6 +669,14 @@
         <source>Open in browser</source>
         <translation>Tarayıcıda aç</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Sunucu API anahtarını reddetti.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>İstek, Miniflux&apos;a ulaşmadan reddedildi. Sunucunuzun önündeki vekil sunucuyu denetleyin.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Abonelikten çıkılamadı: %1</translation>
@@ -688,6 +696,82 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>%1 adresinde akış bulunamadı</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo, favorileri yalnızca Miniflux 2.3.2 veya sonraki bir sürüme gönderebilir. Bu sunucuda Miniflux %1 çalışıyor.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo, favorileri yalnızca Miniflux 2.3.2 veya sonraki bir sürüme gönderebilir. Bu sunucuda Miniflux %1 çalışıyor.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Sunucuya ulaşılamadı.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Sunucu zamanında yanıt vermedi.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Sunucuyla bağlantı kesildi.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Sunucu https kullanmıyor ya da sertifikası doğrulanamadı. Kendi CA sertifikanızı ayarlardan ekleyebilirsiniz.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Sunucu %1 adresine yönlendiriyor. O adresi kullanın.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Sunucu başka bir sayfaya yönlendiriyor. Sunucu adresini denetleyin.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Sunucu %1 hatasıyla yanıt verdi.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Sunucunun yanıtı: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Sunucunun yanıtı okunamadı. Sunucu adresini denetleyin.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Sunucu adresi şöyle görünmelidir: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Kendi CA sertifikanız eksik ya da bozuk.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Önce sunucu adresini ve API anahtarını girin.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Bu telefonda saklanan makaleler okunamadı ya da değiştirilemedi: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Bu hâlâ önceki hesaba ait. Önce yenileyin.</translation>
+    </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 adresinde ses</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 adresinde video</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>%1 adresinde dosya</translation>
     </message>
 </context>
 </TS>

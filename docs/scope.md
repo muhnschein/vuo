@@ -443,9 +443,11 @@ discover the answer after copying a page.
   **Resolved 2026-10-05**: `PUT /v1/entries` with `{entry_ids, status?, starred?}`
   is an absolute set and idempotent under replay -- but `starred` is a 2.3.2
   addition. Below that the endpoint knows only `status`, a starred-only body
-  400s, and the toggle routes (`/star`, `/bookmark`) are true toggles. Vuo
-  therefore requires 2.3.2+ for entry-state writes and refuses (queueing the
-  intent, never dropping it) on older servers. Held by
+  400s, and the toggle routes (`/star`, `/bookmark`) are true toggles. So
+  older servers get read and unread marks (absolute set there too: handler
+  source of 2.2.14, 2.3.0, 2.3.1), stars never leave the queue: Vuo refuses
+  before sending, so the 400 can't drop them. "Test connection" names the
+  version. Held by
   `api::client::update_entries` and the `live_miniflux` contract tests.
 - **Async runtime under Qt 5.6.** Whisperfish's approach to driving async
   Rust from Qt's event loop has evolved; establish what the current

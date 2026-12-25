@@ -22,6 +22,10 @@ The goal is not to built a feed reader, but to build an Sailfish OS UI for
 an existing (excellent) feed-reading server. Fetching, parsing, sanitisation, 
 deduplication, full-text extraction, and scheduling all stay on the server. 
 
+Miniflux 2.3.2 or later is recommended. With an older version, favourites
+set in Vuo wait on the phone until the server is updated, and articles deleted
+on the server stay in Vuo.
+
 ## Architecture
 
 | Crate | Qt dependency | What it is |

@@ -44,9 +44,11 @@ fuzz_target!(|data: &[u8]| {
         if let vuo_core::content::BlockKind::ListItem { indent, .. } = &block.kind {
             assert!(*indent <= limits.max_list_indent, "list indent cap breached");
         }
-        if let vuo_core::content::BlockKind::Image { src, .. } = &block.kind {
+        if let vuo_core::content::BlockKind::Image { src, .. }
+        | vuo_core::content::BlockKind::Media { src, .. } = &block.kind
+        {
             let scheme = src.as_url().scheme();
-            assert!(scheme == "http" || scheme == "https", "a {scheme}: image survived");
+            assert!(scheme == "http" || scheme == "https", "a {scheme}: address survived");
         }
     }
 

@@ -121,6 +121,26 @@ const PROBE_QML: &str = r#"
             }
             return total <= 540 ? 'fits' : 'too wide: ' + total
         }
+        function feedPillInNarrowRow(landscape, feedName) {
+            var was = Theme.itemSizeSmall
+            Theme.itemSizeSmall = 10
+            headingSlot.width = 100
+            host.isLandscape = landscape
+            host.isPortrait = !landscape
+            loader.item.searchInFeed(feedName.length > 0 ? 9 : 0, feedName)
+            var pill = findAll(loader.item, 'feedPill', [])[0]
+            var label = findAll(pill, 'pillLabel', [])[0]
+            var strip = findAll(loader.item, 'filterPills', [])[0]
+            var out = label.text + '|' + (label.implicitWidth <= 10 ? 'too short to tell'
+                    : label.width >= label.implicitWidth ? 'whole' : 'cut to ' + label.width)
+                    + '|' + (strip.contentWidth > strip.width ? 'scrolls' : 'fits')
+            Theme.itemSizeSmall = was
+            headingSlot.width = 540
+            host.isLandscape = false
+            host.isPortrait = true
+            loader.item.searchInFeed(0, '')
+            return out
+        }
         function hint() { return findAll(loader.item, 'placeholder', [])[0].hintText }
         function drop(windowHeight, ownHeight, headerBottom, headingHeight) {
             return '' + loader.item.placeholderDrop(windowHeight, ownHeight, headerBottom,
@@ -391,6 +411,23 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         "0",
         "a new feed label brings the strip back to its first pill"
     );
+    for landscape in [false, true] {
+        assert_eq!(
+            call!(engine, "feedPillInNarrowRow", landscape, QString::from("")),
+            "Feed|whole|scrolls",
+            "no feed chosen: the pill's own word is never cut, landscape: {landscape}"
+        );
+        assert_eq!(
+            call!(
+                engine,
+                "feedPillInNarrowRow",
+                landscape,
+                QString::from("Harbour Times")
+            ),
+            "Harbour Times|cut to 10|scrolls",
+            "a chosen feed's name still gives way to the other pills, landscape: {landscape}"
+        );
+    }
     assert_eq!(call!(engine, "menus"), "false|false");
     assert_eq!(
         call!(engine, "hold", QString::from("datePill")),

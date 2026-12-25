@@ -279,12 +279,14 @@ SilicaListView {
 
                         FilterPill {
                             objectName: "feedPill"
-                            maxLabelWidth: Math.max(
-                                               Theme.itemSizeSmall,
-                                               filters.stripRoom - 2 * Theme.horizontalPageMargin
-                                               - unreadPill.width - favouritePill.width
-                                               - datePill.width - 3 * pills.spacing
-                                               - 2 * Theme.paddingLarge)
+                            maxLabelWidth: listView.searchFeedId === 0
+                                           ? Infinity
+                                           : Math.max(
+                                                 Theme.itemSizeSmall,
+                                                 filters.stripRoom - 2 * Theme.horizontalPageMargin
+                                                 - unreadPill.width - favouritePill.width
+                                                 - datePill.width - 3 * pills.spacing
+                                                 - 2 * Theme.paddingLarge)
                             text: listView.searchFeedId !== 0 ? listView.offeredFeedName
                                                               //% "Feed"
                                                               : qsTrId("vuo-search-pill-feed")

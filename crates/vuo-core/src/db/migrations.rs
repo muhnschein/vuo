@@ -212,6 +212,14 @@ ALTER TABLE entries ADD COLUMN arrived INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX entries_arrived_idx ON entries(published_at DESC) WHERE arrived = 1;
 ",
     },
+    Migration {
+        version: 7,
+        name: "remember how far an unfinished pull got",
+        sql: "
+ALTER TABLE sync_state ADD COLUMN pull_reached_entry_id INTEGER;
+ALTER TABLE sync_state ADD COLUMN pull_started_at INTEGER;
+",
+    },
 ];
 
 /// Schema version this build expects.
