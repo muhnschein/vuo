@@ -1,14 +1,5 @@
-//! Entry list as search page draws it.
-//!
-//! Load test instantiates list without model: no delegate, no section header built. Gives
-//! it model shaped like searching `EntryModel` (roles and counts as Rust hands over), reads
-//! back what reader sees: groups, marked title and feed name, excerpt, found feeds, no
-//! pulley. Same list NOT searching draws none of it: feed title is foreign, plain outside
-//! search.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

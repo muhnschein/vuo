@@ -1,15 +1,5 @@
-//! Two connections, one mirror.
-//!
-//! UI thread and worker share SQLite file: user action racing background sync is
-//! normal case. §5: mirror = UI's single source of truth; lost write = lost *user
-//! action* (mark or star user watched vanish).
-//!
-//! Pins `with_tx` = `BEGIN IMMEDIATE`. Under `BEGIN DEFERRED` in WAL, read-then-write
-//! ("mark feed read" reads unread ids, then queues) snapshots at read, fails
-//! `SQLITE_BUSY_SNAPSHOT` if timer commits between. `busy_timeout` can't rescue
-//! (needs rollback and retry): user's action lost.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

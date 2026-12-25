@@ -1,21 +1,5 @@
-//! Schema migration tests.
-//!
-//! §8.3: *the SQLite mirror is the source of truth, so an upgrade that drops a
-//! pending outbox loses user actions. Test each migration against a fixture
-//! database from the previous version.*
-//!
-//! # Adding a test with a migration
-//!
-//! 1. Commit real database file produced by previous release under
-//!    `tests/fixtures/` (real file, not built by current code: test what
-//!    shipped).
-//! 2. Add case to [`fixtures_upgrade_without_data_loss`].
-//!
-//! Most important property: migration never drops outbox. Rest of mirror
-//! re-fetchable. Pending user actions exist *only* on device; losing them
-//! silently undoes marks and stars user believes made.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

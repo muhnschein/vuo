@@ -1,9 +1,4 @@
-//! Article text as Qt draws it: what markup from Rust turns into in a real
-//! `Text`.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};
 use vuo_core::content::{transform, BlockKind, Span, TransformContext};

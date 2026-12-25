@@ -1,9 +1,5 @@
-//! Number above a list counts the list, not the rows loaded of it.
-//!
-//! Real list over real model and mirror. Run under `QT_QPA_PLATFORM=offscreen`;
-//! `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

@@ -1,21 +1,5 @@
-//! Search field keeps keyboard while results change under it.
-//!
-//! `ListView` makes current item the focused one inside it, and gives itself
-//! current item when rows arrive and it has none; search field is in same
-//! view's header, so new results would take focus (keyboard closes on typing
-//! pause).
-//!
-//! Model RESET does same, hence search model never resets
-//! (`models::Publish::Search`, tested there). New results reach view as here:
-//! rows out, rows in.
-//!
-//! Focus real only in window: unlike other QML tests, shows list in
-//! `QQuickView` (offscreen). View root registers with JS library engine's root
-//! (reached by `invoke_method`) forwards to.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

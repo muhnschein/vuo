@@ -1,16 +1,5 @@
-//! Cover: what it says, how.
-//!
-//! QML load test instantiates file with defaults; can't see cover behaviour as count
-//! and sync move.
-//!
-//! Count = NEGATIVE SPACE in texture: lines flow around digits; every count has own
-//! mask in `qml/art/cover/`; cover's one job is naming right one. Nothing unread = no
-//! number: `none.png`, pattern alone, no outline. `qml_loads.rs` checks masks QML names
-//! literally; cover's name is computed, so set and naming checked here.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

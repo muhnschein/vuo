@@ -1,14 +1,5 @@
-//! Article body: each block builds its own kind only.
-//!
-//! Load test instantiates page with defaults: model empty, no block ever built.
-//! Here article's own delegate drives a fake block list, one row per kind, and
-//! each row's items are read back: right text in right item, nothing of other
-//! kinds built. Built-and-hidden kinds cost every block six layouts: long
-//! article opened late on phone.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

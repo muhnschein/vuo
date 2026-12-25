@@ -1,22 +1,5 @@
-//! `sync::sync()` (orchestrator) driven end to end.
-//!
-//! # Why
-//!
-//! Pieces covered elsewhere (`replay::flush`, `pull::entries` have own
-//! binaries); composition covered here. Mutations this catches, invisible to
-//! other binaries:
-//!
-//!   - dropping `store::set_sync_state(tx, &next)`, so the cursor never
-//!     advances (every sync is a full re-pull, on a phone, forever) and
-//!     `sync_generation` never increments -- which is what the deletion sweep
-//!     keys off;
-//!   - `if false && !options.skip_replay`, so the user's queued marks and stars
-//!     never leave the device at all.
-//!
-//! Both silent: no error, no log, only "starring doesn't work" months later.
-//! Asserts PERSISTED STATE and SEQUENCE of pass: only place either shows.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

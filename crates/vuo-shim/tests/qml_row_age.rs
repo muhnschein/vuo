@@ -1,11 +1,5 @@
-//! Row says how old its article is now, not when row was made.
-//!
-//! Stubbed `Format` answers what the probe's clock says, without telling QML it moved:
-//! as Silica's does.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
