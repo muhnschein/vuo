@@ -62,9 +62,7 @@ ApplicationWindow {
         changed = allEntries.pollSync() || changed
         changed = browseEntries.pollSync() || changed
         changed = searchEntries.pollSync() || changed
-        if (changed) {
-            feeds.pollSync()
-        }
+        feeds.pollSync()
         return changed
     }
 
@@ -79,11 +77,9 @@ ApplicationWindow {
         repeat: true
         running: app._watching || accountSettings.coverPollMs > 0
         onTriggered: {
+            app._watchingCoverRefresh = entries.syncing
             if (app.pollModels()) {
                 app.announceArrivals()
-            }
-            if (app._watchingCoverRefresh && !entries.syncing) {
-                app._watchingCoverRefresh = false
             }
         }
     }
@@ -100,9 +96,11 @@ ApplicationWindow {
     on_ActiveChanged: {
         accountSettings.reload()
         if (app._active) {
+            entries.cameToFront()
             app.pollModels()
         }
         app.announceArrivals()
+        app._watchingCoverRefresh = !app._active
     }
 
     Component.onCompleted: {
@@ -151,6 +149,7 @@ ApplicationWindow {
             syncing: entries.syncing
             syncError: entries.syncError
             syncErrorIsAuth: entries.syncErrorIsAuth
+            syncErrorSerial: entries.syncErrorSerial
             onRefresh: {
                 entries.requestSync()
                 app._watchingCoverRefresh = true

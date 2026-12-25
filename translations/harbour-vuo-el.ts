@@ -678,5 +678,41 @@
         <source>Open in browser</source>
         <translation>Άνοιγμα στο πρόγραμμα περιήγησης</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Ο διακομιστής απέρριψε το κλειδί API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Το αίτημα απορρίφθηκε πριν φτάσει στο Miniflux. Ελέγξτε τον διακομιστή μεσολάβησης μπροστά από τον διακομιστή σας.</translation>
+    </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Δεν ήταν δυνατή η κατάργηση της εγγραφής: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Δεν ήταν δυνατή η αποθήκευση: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Δεν ήταν δυνατή η προσθήκη της ροής: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Επιλογή ροής</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Δεν βρέθηκε ροή στη διεύθυνση %1</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Το Vuo μπορεί να στέλνει αγαπημένα μόνο στο Miniflux 2.3.2 ή νεότερο. Αυτός ο διακομιστής εκτελεί το Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Το Vuo μπορεί να στέλνει αγαπημένα μόνο στο Miniflux 2.3.2 ή νεότερο. Αυτός ο διακομιστής εκτελεί το Miniflux %1.</translation>
+    </message>
 </context>
 </TS>

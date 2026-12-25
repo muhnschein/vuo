@@ -296,36 +296,44 @@ pub fn current() -> Option<Rc<AppContext>> {
     CURRENT.with(|c| c.try_borrow().ok().and_then(|slot| slot.clone()))
 }
 
-fn fingerprint(account: &Account) -> u64 {
+fn fingerprint(paths: &AppPaths, account: &Account) -> u64 {
     use std::hash::{Hash as _, Hasher as _};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     account.server_url.hash(&mut hasher);
     account.token.hash(&mut hasher);
     account.use_custom_ca.hash(&mut hasher);
+    if account.use_custom_ca {
+        std::fs::read(&paths.ca_certificate).ok().hash(&mut hasher);
+    }
     hasher.finish()
 }
 
 fn log_event(event: &Event) {
     match event {
         Event::SyncFinished { unread, .. } => tracing::info!(unread, "sync finished"),
+        Event::CameToFront {
+            next_sync_in,
+            flush_in,
+        } => {
+            tracing::info!(?next_sync_in, ?flush_in, "the app came to the front");
+        }
+        Event::AutomaticWorkRefused { work, retry_in, .. } => tracing::info!(
+            ?work,
+            ?retry_in,
+            "the network does not allow automatic work; it stays due"
+        ),
         Event::AuthFailed => tracing::warn!("the server rejected the API key"),
         Event::SyncFailed { message } => tracing::warn!(error = %message, "sync failed"),
         other => tracing::debug!(?other, "sync event"),
     }
 }
 
-const NOT_A_URL: &str =
-    "the server address is not a URL. It needs a scheme, as in https://miniflux.example.com/";
-
 fn build_from(paths: &AppPaths, account: Account) -> vuo_core::Result<Rc<AppContext>> {
-    let server = url::Url::parse(&account.server_url).map_err(|e| {
-        tracing::warn!(error = %e, "the stored server address does not parse");
-        vuo_core::Error::Config(NOT_A_URL.to_owned())
-    })?;
+    let server = vuo_core::api::server_address(&account.server_url)?;
     let config = crate::worker::transport_config_for(paths, &account)?;
     tracing::info!("opening the mirror");
     let db = Database::open(&paths.database)?;
-    let fingerprint = fingerprint(&account);
+    let fingerprint = fingerprint(paths, &account);
     let sync_interval = crate::settings::sync_interval_minutes_for(account.sync_interval_index);
     let retention = crate::settings::retention_seconds_for(account.retention_index);
 
@@ -369,22 +377,23 @@ fn build_from(paths: &AppPaths, account: Account) -> vuo_core::Result<Rc<AppCont
 /// run with no worker: "Test connection" and pulley Refresh silently do nothing
 /// until restart.
 ///
-/// Rebuilds when stored server or key changed (worker captures both at spawn);
-/// else testing connection after editing address reports on *previous* account.
+/// Rebuilds when stored server, key or custom CA certificate changed (worker
+/// captures them at spawn); else testing connection after editing address
+/// reports on *previous* account.
 ///
-/// Idempotent, cheap when unchanged: one file read and hash.
+/// Idempotent, cheap when unchanged: account and certificate read and hashed.
 ///
 /// # Errors
 ///
 /// - [`vuo_core::Error::Config`] if account file can't be read or parsed
-///   (ordinary before first save), stored server address not URL, configured
+///   (ordinary before first save), stored server address unusable, configured
 ///   custom CA unreadable, or worker thread not running / stopped before taking
 ///   account.
 /// - [`vuo_core::Error::Db`] or [`vuo_core::Error::Migration`] if mirror can't
 ///   open, as for [`Database::open`].
 pub fn refresh(paths: &AppPaths) -> vuo_core::Result<Rc<AppContext>> {
     let account = crate::worker::load_account(&paths.account)?;
-    let wanted = fingerprint(&account);
+    let wanted = fingerprint(paths, &account);
 
     if let Some(existing) = current() {
         if existing.fingerprint() == wanted {
@@ -407,18 +416,13 @@ pub(crate) fn context_for_test(db: Database, instance: url::Url) -> Rc<AppContex
 
 /// [`refresh`] against standard locations.
 ///
-/// `None` when no data directory or no usable account yet: ordinary before
-/// Settings visited, not faults.
-#[must_use]
-pub fn refresh_current() -> Option<Rc<AppContext>> {
-    let paths = AppPaths::resolve()?;
-    match refresh(&paths) {
-        Ok(ctx) => Some(ctx),
-        Err(e) => {
-            tracing::info!(error = %e, "no usable account yet");
-            None
-        }
-    }
+/// # Errors
+///
+/// As [`refresh`], and [`vuo_core::Error::Config`] when no data directory.
+pub fn refresh_current() -> vuo_core::Result<Rc<AppContext>> {
+    let paths = AppPaths::resolve()
+        .ok_or_else(|| vuo_core::Error::Config("no data directory".to_owned()))?;
+    refresh(&paths)
 }
 
 /// Counter worker bumps whenever it changes mirror.
@@ -432,8 +436,34 @@ pub struct SyncSignal {
     generation: std::sync::atomic::AtomicU64,
     running: std::sync::atomic::AtomicBool,
     refresh_epoch: std::sync::atomic::AtomicU64,
-    notice: std::sync::Mutex<Option<Notice>>,
+    tests: std::sync::atomic::AtomicU64,
+    notices: std::sync::Mutex<std::collections::VecDeque<Notice>>,
+    last_sync: std::sync::Mutex<SyncOutcome>,
     fetch_outcome: std::sync::Mutex<Option<FetchOutcome>>,
+    open_entry: std::sync::atomic::AtomicI64,
+    entry_refreshed: std::sync::Mutex<Option<(i64, bool)>>,
+}
+
+/// How the last sync ended, as every list and the cover show it.
+///
+/// State, not one-shot like [`Notice`]: read by several lists, true until next
+/// sync ends or user asks for one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SyncOutcome {
+    /// Moves with every change: same failure twice = two failures.
+    pub serial: i32,
+    /// What went wrong; `None` after a sync that worked, or while the user
+    /// waits for the one they asked for.
+    pub failure: Option<SyncFailure>,
+}
+
+/// See [`Notice::SyncFailed`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncFailure {
+    /// Whether the server rejected the API key.
+    pub auth: bool,
+    /// What went wrong; empty when `auth` is set. Foreign: plain text.
+    pub message: String,
 }
 
 /// How a server-side scrape ended, and for which entry.
@@ -453,14 +483,34 @@ pub struct FetchOutcome {
 pub enum Notice {
     /// `GET /v1/me` answered. `message` is the username, or the error.
     ConnectionTested {
+        /// Which test this answers; see [`SyncSignal::next_test`].
+        test: u64,
         /// Whether the server accepted the credentials.
         ok: bool,
         /// The username, or the error text.
         message: String,
+        /// Server's version when too old to take favourites.
+        old_version: Option<String>,
     },
-    /// Subscribe or unsubscribe finished. `message` = server's error text on
-    /// failure: foreign, plain text.
-    SubscriptionChanged {
+    /// Server looked for feeds at an address and found none, or several to
+    /// choose from.
+    FeedsFound {
+        /// The address asked about.
+        address: String,
+        /// What it found there. Foreign text.
+        feeds: Vec<vuo_core::model::FoundFeed>,
+    },
+    /// Subscribe finished. `message` = server's error text on failure: foreign,
+    /// plain text.
+    Subscribed {
+        /// Whether the server took the feed.
+        ok: bool,
+        /// The server's error text on failure; empty on success.
+        message: String,
+    },
+    /// Unsubscribe finished. `message` = server's error text on failure:
+    /// foreign, plain text.
+    Unsubscribed {
         /// Whether the server accepted the change.
         ok: bool,
         /// The server's error text on failure; empty on success.
@@ -469,6 +519,8 @@ pub enum Notice {
     /// Feed settings saved, or not. `message` = server's error text: foreign,
     /// plain text.
     FeedUpdated {
+        /// The feed whose settings were sent.
+        feed_id: i64,
         /// Whether the server accepted the change.
         ok: bool,
         /// The server's error text on failure; empty on success.
@@ -477,8 +529,7 @@ pub enum Notice {
     /// Refresh failed. `message` foreign; plain text.
     ///
     /// `auth` separates "server rejected key" from rest: different asks of user
-    /// (fix key vs retry later). Bool, not variant: variant duplicates
-    /// take-and-re-post plumbing on every page draining slot, for one bit.
+    /// (fix key vs retry later).
     ///
     /// On `auth` message EMPTY: server's text for rejected key not actionable;
     /// page supplies fixed translated line.
@@ -491,20 +542,76 @@ pub enum Notice {
 }
 
 impl SyncSignal {
-    /// Called from the worker thread when the mirror changed.
-    pub fn bump(&self) {
+    /// The mirror changed. Called from the worker thread, and from the Qt
+    /// thread for local changes. Returns the generation this made.
+    pub fn bump(&self) -> u64 {
         self.generation
-            .fetch_add(1, std::sync::atomic::Ordering::Release);
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            .wrapping_add(1)
     }
 
-    /// Leave result for UI. Called from worker thread.
+    /// [`bump`](Self::bump) by a model that already shows its own change:
+    /// moves `seen` along, unless another change it hasn't read came first.
+    pub fn bump_seen(&self, seen: &mut u64) {
+        let generation = self.bump();
+        if seen.wrapping_add(1) == generation {
+            *seen = generation;
+        }
+    }
+
+    /// Leave result for UI. Called from worker thread. A failed sync goes to
+    /// [`last_sync_after`](Self::last_sync_after), the rest to
+    /// [`take_notice`](Self::take_notice).
+    ///
+    /// Every subscription or feed change keeps its own notice until taken.
+    /// Connection test: only latest counts, replaces its predecessor.
     ///
     /// Poisoned lock ignored, not unwrapped: §9.5 forbids panic unwinding into
     /// Qt frames; dropped notice costs status line, not data.
     pub fn post(&self, notice: Notice) {
-        if let Ok(mut slot) = self.notice.lock() {
-            *slot = Some(notice);
+        if let Notice::SyncFailed { auth, message } = notice {
+            self.set_failure(Some(SyncFailure { auth, message }));
+        } else if let Ok(mut held) = self.notices.lock() {
+            let tested = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+            if tested(&notice) {
+                held.retain(|other| !tested(other));
+            }
+            held.push_back(notice);
         }
+    }
+
+    /// Last sync's failure no longer holds: a sync worked, or user asked for
+    /// another.
+    pub fn clear_failure(&self) {
+        self.set_failure(None);
+    }
+
+    fn set_failure(&self, failure: Option<SyncFailure>) {
+        if let Ok(mut last) = self.last_sync.lock() {
+            if failure.is_some() || last.failure.is_some() {
+                last.serial = last.serial.wrapping_add(1);
+                last.failure = failure;
+            }
+        }
+    }
+
+    /// How the last sync ended, if that changed since `seen` (a
+    /// [`SyncOutcome::serial`]).
+    #[must_use]
+    pub fn last_sync_after(&self, seen: i32) -> Option<SyncOutcome> {
+        let last = self.last_sync.lock().ok()?;
+        (last.serial != seen).then(|| last.clone())
+    }
+
+    /// Number for a new connection test, never 0.
+    ///
+    /// Counted here, not per page: two pages test connections, and an answer
+    /// may outlive the page that asked.
+    #[must_use]
+    pub fn next_test(&self) -> u64 {
+        self.tests
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            .wrapping_add(1)
     }
 
     /// Leave a scrape result for the open article. Called from the worker.
@@ -528,10 +635,58 @@ impl SyncSignal {
         }
     }
 
-    /// Take the pending notice, if any. Called from the Qt thread.
+    /// Entry whose article is on screen; 0 = none.
     #[must_use]
-    pub fn take_notice(&self) -> Option<Notice> {
-        self.notice.lock().ok().and_then(|mut slot| slot.take())
+    pub fn open_entry(&self) -> i64 {
+        self.open_entry.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Record that article opened; answer left from an earlier opening is
+    /// dropped. Called from Qt thread.
+    pub fn set_open_entry(&self, entry_id: i64) {
+        if let Ok(mut slot) = self.entry_refreshed.lock() {
+            *slot = None;
+        }
+        self.open_entry
+            .store(entry_id, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Record that article closed. No-op when another opened since: old page
+    /// goes only after its successor is up.
+    pub fn close_entry(&self, entry_id: i64) {
+        self.open_entry
+            .compare_exchange(
+                entry_id,
+                0,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .ok();
+    }
+
+    /// Say that [`Command::RefreshEntry`] is done and whether mirror changed.
+    /// Called from worker thread.
+    pub fn post_entry_refreshed(&self, entry_id: i64, changed: bool) {
+        if let Ok(mut slot) = self.entry_refreshed.lock() {
+            *slot = Some((entry_id, changed));
+        }
+    }
+
+    /// Take that answer IF about `entry_id`: `Some(changed)`.
+    #[must_use]
+    pub fn take_entry_refreshed(&self, entry_id: i64) -> Option<bool> {
+        let mut slot = self.entry_refreshed.lock().ok()?;
+        slot.take_if(|(id, _)| *id == entry_id)
+            .map(|(_, changed)| changed)
+    }
+
+    /// Take oldest pending notice caller owns; the rest stay for their pages.
+    /// Called from the Qt thread.
+    #[must_use]
+    pub fn take_notice(&self, owned: impl Fn(&Notice) -> bool) -> Option<Notice> {
+        let mut held = self.notices.lock().ok()?;
+        let at = held.iter().position(owned)?;
+        held.remove(at)
     }
 
     /// Raise or lower sync spinner. Raised on Qt thread for user-initiated
@@ -570,6 +725,62 @@ impl SyncSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_an_article_does_not_close_the_one_opened_after_it() {
+        let signal = SyncSignal::default();
+        signal.set_open_entry(7);
+        signal.set_open_entry(8);
+        signal.close_entry(7);
+        assert_eq!(signal.open_entry(), 8);
+        signal.close_entry(8);
+        assert_eq!(signal.open_entry(), 0);
+    }
+
+    #[test]
+    fn an_answer_nobody_took_is_not_given_to_the_next_opening() {
+        let signal = SyncSignal::default();
+        signal.set_open_entry(7);
+        signal.post_entry_refreshed(7, true);
+        signal.close_entry(7);
+        signal.set_open_entry(7);
+        assert_eq!(signal.take_entry_refreshed(7), None);
+    }
+
+    #[test]
+    fn a_refreshed_article_is_reported_once_and_to_its_own_page_only() {
+        let signal = SyncSignal::default();
+        signal.post_entry_refreshed(7, true);
+        assert_eq!(signal.take_entry_refreshed(8), None);
+        assert_eq!(signal.take_entry_refreshed(7), Some(true));
+        assert_eq!(signal.take_entry_refreshed(7), None);
+    }
+
+    #[test]
+    fn a_notice_waits_for_its_page_whatever_else_is_posted() {
+        let refused = |message: &str| Notice::Unsubscribed {
+            ok: false,
+            message: message.to_owned(),
+        };
+        let tested = |message: &str| Notice::ConnectionTested {
+            test: 1,
+            ok: false,
+            message: message.to_owned(),
+            old_version: None,
+        };
+        let signal = SyncSignal::default();
+        signal.post(refused("first"));
+        signal.post(tested("old"));
+        signal.post(refused("second"));
+        signal.post(tested("new"));
+
+        let test = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+        assert_eq!(signal.take_notice(test), Some(tested("new")));
+        assert_eq!(signal.take_notice(test), None, "only the latest counts");
+        assert_eq!(signal.take_notice(|_| true), Some(refused("first")));
+        assert_eq!(signal.take_notice(|_| true), Some(refused("second")));
+        assert_eq!(signal.take_notice(|_| true), None);
+    }
 
     #[test]
     fn there_is_no_context_before_startup() {
@@ -632,7 +843,7 @@ mod tests {
         let ctx = refresh(&paths).expect("a stored account must yield a context");
         assert_eq!(ctx.instance().as_str(), "http://127.0.0.1:9/");
         assert!(
-            ctx.send(Command::TestConnection),
+            ctx.send(Command::TestConnection { test: 1 }),
             "the worker must be alive"
         );
 
@@ -646,14 +857,48 @@ mod tests {
     #[test]
     fn refresh_reports_an_address_that_is_not_a_url_rather_than_swallowing_it() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let paths = account_at(&dir, "10.77.0.1:8083");
+        let paths = account_at(&dir, "ftp://10.77.0.1/");
 
-        let e = refresh(&paths).expect_err("that is not a URL");
+        let e = refresh(&paths).expect_err("no Miniflux answers there");
         assert!(
-            e.to_string().contains("scheme"),
-            "the message has to name what is missing: {e}"
+            e.to_string().contains("https://"),
+            "the message has to show what an address looks like: {e}"
         );
         assert!(current().is_none(), "and nothing half-built is installed");
+    }
+
+    #[test]
+    fn a_replaced_ca_certificate_takes_effect_without_a_restart() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = AppPaths::under(dir.path());
+        let mut account = Account {
+            server_url: "https://vuo-test.invalid/".to_owned(),
+            token: "k".to_owned(),
+            use_custom_ca: true,
+            ..Account::default()
+        };
+        crate::worker::save_account(&paths.account, &account).expect("account");
+        std::fs::write(&paths.ca_certificate, "expired").expect("certificate");
+        let before = refresh(&paths).expect("a context");
+        let unchanged = refresh(&paths).expect("a context");
+        assert!(Rc::ptr_eq(&before, &unchanged), "nothing changed");
+
+        std::fs::write(&paths.ca_certificate, "renewed").expect("certificate");
+        let after = refresh(&paths).expect("a context");
+        assert!(
+            !Rc::ptr_eq(&before, &after),
+            "the worker still holds the old certificate"
+        );
+
+        account.use_custom_ca = false;
+        crate::worker::save_account(&paths.account, &account).expect("account");
+        let without = refresh(&paths).expect("a context");
+        std::fs::write(&paths.ca_certificate, "unused").expect("certificate");
+        let still_without = refresh(&paths).expect("a context");
+        assert!(
+            Rc::ptr_eq(&without, &still_without),
+            "a certificate nobody uses must not restart the worker"
+        );
     }
 
     #[test]
@@ -672,7 +917,7 @@ mod tests {
             "but the same worker thread, handed the new account"
         );
         assert!(
-            second.send(Command::TestConnection),
+            second.send(Command::TestConnection { test: 1 }),
             "and it is still listening"
         );
     }

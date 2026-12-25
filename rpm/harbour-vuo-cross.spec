@@ -21,6 +21,7 @@ BuildArch:  aarch64
 
 Requires:   sailfishsilica-qt5 >= 0.10.9
 Requires:   sailfish-components-webview-qt5
+Requires:   libc.so.6(GLIBC_2.34)(64bit)
 
 AutoReqProv: no
 
