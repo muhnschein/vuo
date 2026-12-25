@@ -308,6 +308,17 @@ fn fingerprint(account: &Account) -> u64 {
 fn log_event(event: &Event) {
     match event {
         Event::SyncFinished { unread, .. } => tracing::info!(unread, "sync finished"),
+        Event::CameToFront {
+            next_sync_in,
+            flush_in,
+        } => {
+            tracing::info!(?next_sync_in, ?flush_in, "the app came to the front");
+        }
+        Event::AutomaticWorkRefused { work, retry_in, .. } => tracing::info!(
+            ?work,
+            ?retry_in,
+            "the network does not allow automatic work; it stays due"
+        ),
         Event::AuthFailed => tracing::warn!("the server rejected the API key"),
         Event::SyncFailed { message } => tracing::warn!(error = %message, "sync failed"),
         other => tracing::debug!(?other, "sync event"),
@@ -432,7 +443,7 @@ pub struct SyncSignal {
     generation: std::sync::atomic::AtomicU64,
     running: std::sync::atomic::AtomicBool,
     refresh_epoch: std::sync::atomic::AtomicU64,
-    notice: std::sync::Mutex<Option<Notice>>,
+    notices: std::sync::Mutex<std::collections::VecDeque<Notice>>,
     fetch_outcome: std::sync::Mutex<Option<FetchOutcome>>,
 }
 
@@ -458,9 +469,17 @@ pub enum Notice {
         /// The username, or the error text.
         message: String,
     },
-    /// Subscribe or unsubscribe finished. `message` = server's error text on
-    /// failure: foreign, plain text.
-    SubscriptionChanged {
+    /// Subscribe finished. `message` = server's error text on failure: foreign,
+    /// plain text.
+    Subscribed {
+        /// Whether the server took the feed.
+        ok: bool,
+        /// The server's error text on failure; empty on success.
+        message: String,
+    },
+    /// Unsubscribe finished. `message` = server's error text on failure:
+    /// foreign, plain text.
+    Unsubscribed {
         /// Whether the server accepted the change.
         ok: bool,
         /// The server's error text on failure; empty on success.
@@ -469,6 +488,8 @@ pub enum Notice {
     /// Feed settings saved, or not. `message` = server's error text: foreign,
     /// plain text.
     FeedUpdated {
+        /// The feed whose settings were sent.
+        feed_id: i64,
         /// Whether the server accepted the change.
         ok: bool,
         /// The server's error text on failure; empty on success.
@@ -477,8 +498,7 @@ pub enum Notice {
     /// Refresh failed. `message` foreign; plain text.
     ///
     /// `auth` separates "server rejected key" from rest: different asks of user
-    /// (fix key vs retry later). Bool, not variant: variant duplicates
-    /// take-and-re-post plumbing on every page draining slot, for one bit.
+    /// (fix key vs retry later).
     ///
     /// On `auth` message EMPTY: server's text for rejected key not actionable;
     /// page supplies fixed translated line.
@@ -499,11 +519,22 @@ impl SyncSignal {
 
     /// Leave result for UI. Called from worker thread.
     ///
+    /// Every subscription or feed change keeps its own notice until taken.
+    /// Connection test and failed sync: only latest counts, replaces its
+    /// predecessor.
+    ///
     /// Poisoned lock ignored, not unwrapped: §9.5 forbids panic unwinding into
     /// Qt frames; dropped notice costs status line, not data.
     pub fn post(&self, notice: Notice) {
-        if let Ok(mut slot) = self.notice.lock() {
-            *slot = Some(notice);
+        if let Ok(mut held) = self.notices.lock() {
+            if matches!(
+                notice,
+                Notice::ConnectionTested { .. } | Notice::SyncFailed { .. }
+            ) {
+                let kind = std::mem::discriminant(&notice);
+                held.retain(|other| std::mem::discriminant(other) != kind);
+            }
+            held.push_back(notice);
         }
     }
 
@@ -528,10 +559,13 @@ impl SyncSignal {
         }
     }
 
-    /// Take the pending notice, if any. Called from the Qt thread.
+    /// Take oldest pending notice caller owns; the rest stay for their pages.
+    /// Called from the Qt thread.
     #[must_use]
-    pub fn take_notice(&self) -> Option<Notice> {
-        self.notice.lock().ok().and_then(|mut slot| slot.take())
+    pub fn take_notice(&self, owned: impl Fn(&Notice) -> bool) -> Option<Notice> {
+        let mut held = self.notices.lock().ok()?;
+        let at = held.iter().position(owned)?;
+        held.remove(at)
     }
 
     /// Raise or lower sync spinner. Raised on Qt thread for user-initiated
@@ -570,6 +604,30 @@ impl SyncSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notice_waits_for_its_page_whatever_else_is_posted() {
+        let refused = |message: &str| Notice::Unsubscribed {
+            ok: false,
+            message: message.to_owned(),
+        };
+        let failed = |message: &str| Notice::SyncFailed {
+            auth: false,
+            message: message.to_owned(),
+        };
+        let signal = SyncSignal::default();
+        signal.post(refused("first"));
+        signal.post(failed("old"));
+        signal.post(refused("second"));
+        signal.post(failed("new"));
+
+        let sync = |notice: &Notice| matches!(notice, Notice::SyncFailed { .. });
+        assert_eq!(signal.take_notice(sync), Some(failed("new")));
+        assert_eq!(signal.take_notice(sync), None, "only the latest counts");
+        assert_eq!(signal.take_notice(|_| true), Some(refused("first")));
+        assert_eq!(signal.take_notice(|_| true), Some(refused("second")));
+        assert_eq!(signal.take_notice(|_| true), None);
+    }
 
     #[test]
     fn there_is_no_context_before_startup() {
