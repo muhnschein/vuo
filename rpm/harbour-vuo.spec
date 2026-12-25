@@ -14,7 +14,7 @@
 
 Name:       harbour-vuo
 Summary:    Miniflux feed reader for SailfishOS
-Version:    1.1.2
+Version:    1.2.0
 Release:    1
 License:    GPL-3.0-or-later
 Group:      Applications/Internet
@@ -158,6 +158,38 @@ install -Dm 644 LICENSE %{buildroot}%{_datadir}/harbour-vuo/LICENSE
 %{_datadir}/icons/hicolor/*/apps/harbour-vuo.png
 
 %changelog
+* Fri Dec 25 2026 Vuo contributors <noreply@example.invalid> - 1.2.0-1
+- Search runs in the background and no longer freezes the app. Results can be
+  filtered by feed, unread, favourite and date.
+- Add a feed by its site's address, as in Miniflux's web page.
+- Articles show their attached files and pictures. Embedded videos and audio
+  leave a link that opens them in the browser.
+- Read marks now reach Miniflux older than 2.3.2. Favourites still need 2.3.2
+  or later, and "Test connection" says so.
+- A server address typed without http:// or https:// means https://. A server
+  without TLS needs http:// in front.
+- An interrupted first sync goes on where it stopped. This updates Vuo's
+  database: older versions can't open it afterwards, so going back to 1.1
+  means clearing Vuo's data, and marks not yet sent are lost.
+- Switching to another account no longer mixes both. The old account's marks
+  that were never sent are dropped.
+- On Sailfish OS 5.0 the package refuses to install, instead of closing at
+  start. 5.2.0.15 or later stays the supported minimum.
+- Lists keep their place after reading an article, a sync, or the app being
+  hidden. Article ages and counts are right again.
+- Article text: apostrophes, line breaks, numbered and nested lists, tables,
+  exponents, footnote marks, struck-out text, links, emoji and formulas show
+  as they should. An image that fails to load can be retried.
+- Refreshing no longer hangs after a network change or sleep, gives up after
+  one try when the server can't be reached, and stops at once when Vuo is
+  closed. An overdue sync starts when Vuo is opened.
+- Errors name the real cause, such as a certificate problem, a wrong API key or
+  a server that moved to https, in the phone's language.
+- Renaming, unsubscribing, marking a feed as read and feed settings work
+  reliably. Settings survive closing Vuo, and a new custom certificate works
+  without a restart.
+- New sentences are machine-translated in every catalog.
+
 * Fri Nov 06 2026 Vuo contributors <noreply@example.invalid> - 1.1.2-1
 - Packaging fix for Harbour store intake. Nothing changes in use.
 
