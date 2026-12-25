@@ -131,7 +131,7 @@
     </message>
     <message id="vuo-search-empty-filtered-hint">
         <source>Remove a filter to search more articles.</source>
-        <translation>Entferne einen Filter, um mehr Artikel zu durchsuchen.</translation>
+        <translation>Entfernen Sie einen Filter, um mehr Artikel zu durchsuchen.</translation>
     </message>
     <message id="vuo-search-empty-hint">
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
