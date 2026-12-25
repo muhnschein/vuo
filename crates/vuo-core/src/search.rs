@@ -479,6 +479,8 @@ mod tests {
         );
         let q = SearchQuery::parse("&").unwrap();
         assert_eq!(q.highlight("AT&T"), "AT<b>&amp;</b>T");
+        let q = SearchQuery::parse("know").unwrap();
+        assert_eq!(q.highlight("I don't know"), "I don't <b>know</b>");
     }
 
     #[test]

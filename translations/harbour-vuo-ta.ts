@@ -678,5 +678,17 @@
         <source>Open in browser</source>
         <translation>உலாவியில் திற</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>சந்தாவை நீக்க முடியவில்லை: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>சேமிக்க முடியவில்லை: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>ஊட்டத்தைச் சேர்க்க முடியவில்லை: %1</translation>
+    </message>
 </context>
 </TS>

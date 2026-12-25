@@ -678,5 +678,17 @@
         <source>Open in browser</source>
         <translation>Άνοιγμα στο πρόγραμμα περιήγησης</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Δεν ήταν δυνατή η κατάργηση της εγγραφής: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Δεν ήταν δυνατή η αποθήκευση: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Δεν ήταν δυνατή η προσθήκη της ροής: %1</translation>
+    </message>
 </context>
 </TS>
