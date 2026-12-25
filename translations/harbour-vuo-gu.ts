@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>બ્રાઉઝરમાં ખોલો</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>સર્વરે API કી નકારી.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>વિનંતી Miniflux સુધી પહોંચે તે પહેલાં જ નકારવામાં આવી. તમારા સર્વરની આગળનું પ્રોક્સી તપાસો.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>સબ્સ્ક્રિપ્શન રદ કરી શકાયું નહીં: %1</translation>
@@ -705,6 +713,58 @@
     <message id="vuo-setup-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo ફક્ત Miniflux 2.3.2 અથવા તે પછીના સંસ્કરણ પર પ્રિય લેખ મોકલી શકે છે. આ સર્વર પર Miniflux %1 ચાલે છે.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>સર્વર સુધી પહોંચી શકાયું નહીં.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>સર્વરે સમયસર જવાબ આપ્યો નહીં.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>સર્વર સાથેનું જોડાણ તૂટી ગયું.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>સર્વર https વાપરતું નથી, અથવા તેનું પ્રમાણપત્ર ચકાસી શકાયું નહીં. તમારું પોતાનું CA પ્રમાણપત્ર સેટિંગ્સમાં ઉમેરી શકાય છે.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>સર્વર %1 પર મોકલે છે. તે સરનામું વાપરો.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>સર્વર બીજા પાના પર મોકલે છે. સર્વરનું સરનામું તપાસો.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>સર્વરે ભૂલ %1 સાથે જવાબ આપ્યો.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>સર્વરનો જવાબ: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>સર્વરનો જવાબ વાંચી શકાયો નહીં. સર્વરનું સરનામું તપાસો.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>સર્વરનું સરનામું આવું હોવું જોઈએ: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>તમારું પોતાનું CA પ્રમાણપત્ર નથી અથવા બગડેલું છે.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>પહેલાં સર્વરનું સરનામું અને API કી દાખલ કરો.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>આ ફોનમાં સાચવેલા લેખો વાંચી કે બદલી શકાયા નહીં: %1</translation>
     </message>
 </context>
 </TS>

@@ -438,7 +438,32 @@ pub struct SyncSignal {
     refresh_epoch: std::sync::atomic::AtomicU64,
     tests: std::sync::atomic::AtomicU64,
     notices: std::sync::Mutex<std::collections::VecDeque<Notice>>,
+    last_sync: std::sync::Mutex<SyncOutcome>,
     fetch_outcome: std::sync::Mutex<Option<FetchOutcome>>,
+    open_entry: std::sync::atomic::AtomicI64,
+    entry_refreshed: std::sync::Mutex<Option<(i64, bool)>>,
+}
+
+/// How the last sync ended, as every list and the cover show it.
+///
+/// State, not one-shot like [`Notice`]: read by several lists, true until next
+/// sync ends or user asks for one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SyncOutcome {
+    /// Moves with every change: same failure twice = two failures.
+    pub serial: i32,
+    /// What went wrong; `None` after a sync that worked, or while the user
+    /// waits for the one they asked for.
+    pub failure: Option<SyncFailure>,
+}
+
+/// See [`Notice::SyncFailed`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncFailure {
+    /// Whether the server rejected the API key.
+    pub auth: bool,
+    /// What went wrong; empty when `auth` is set. Foreign: plain text.
+    pub message: String,
 }
 
 /// How a server-side scrape ended, and for which entry.
@@ -517,31 +542,65 @@ pub enum Notice {
 }
 
 impl SyncSignal {
-    /// Called from the worker thread when the mirror changed.
-    pub fn bump(&self) {
+    /// The mirror changed. Called from the worker thread, and from the Qt
+    /// thread for local changes. Returns the generation this made.
+    pub fn bump(&self) -> u64 {
         self.generation
-            .fetch_add(1, std::sync::atomic::Ordering::Release);
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            .wrapping_add(1)
     }
 
-    /// Leave result for UI. Called from worker thread.
+    /// [`bump`](Self::bump) by a model that already shows its own change:
+    /// moves `seen` along, unless another change it hasn't read came first.
+    pub fn bump_seen(&self, seen: &mut u64) {
+        let generation = self.bump();
+        if seen.wrapping_add(1) == generation {
+            *seen = generation;
+        }
+    }
+
+    /// Leave result for UI. Called from worker thread. A failed sync goes to
+    /// [`last_sync_after`](Self::last_sync_after), the rest to
+    /// [`take_notice`](Self::take_notice).
     ///
     /// Every subscription or feed change keeps its own notice until taken.
-    /// Connection test and failed sync: only latest counts, replaces its
-    /// predecessor.
+    /// Connection test: only latest counts, replaces its predecessor.
     ///
     /// Poisoned lock ignored, not unwrapped: §9.5 forbids panic unwinding into
     /// Qt frames; dropped notice costs status line, not data.
     pub fn post(&self, notice: Notice) {
-        if let Ok(mut held) = self.notices.lock() {
-            if matches!(
-                notice,
-                Notice::ConnectionTested { .. } | Notice::SyncFailed { .. }
-            ) {
-                let kind = std::mem::discriminant(&notice);
-                held.retain(|other| std::mem::discriminant(other) != kind);
+        if let Notice::SyncFailed { auth, message } = notice {
+            self.set_failure(Some(SyncFailure { auth, message }));
+        } else if let Ok(mut held) = self.notices.lock() {
+            let tested = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+            if tested(&notice) {
+                held.retain(|other| !tested(other));
             }
             held.push_back(notice);
         }
+    }
+
+    /// Last sync's failure no longer holds: a sync worked, or user asked for
+    /// another.
+    pub fn clear_failure(&self) {
+        self.set_failure(None);
+    }
+
+    fn set_failure(&self, failure: Option<SyncFailure>) {
+        if let Ok(mut last) = self.last_sync.lock() {
+            if failure.is_some() || last.failure.is_some() {
+                last.serial = last.serial.wrapping_add(1);
+                last.failure = failure;
+            }
+        }
+    }
+
+    /// How the last sync ended, if that changed since `seen` (a
+    /// [`SyncOutcome::serial`]).
+    #[must_use]
+    pub fn last_sync_after(&self, seen: i32) -> Option<SyncOutcome> {
+        let last = self.last_sync.lock().ok()?;
+        (last.serial != seen).then(|| last.clone())
     }
 
     /// Number for a new connection test, never 0.
@@ -574,6 +633,51 @@ impl SyncSignal {
         } else {
             None
         }
+    }
+
+    /// Entry whose article is on screen; 0 = none.
+    #[must_use]
+    pub fn open_entry(&self) -> i64 {
+        self.open_entry.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Record that article opened; answer left from an earlier opening is
+    /// dropped. Called from Qt thread.
+    pub fn set_open_entry(&self, entry_id: i64) {
+        if let Ok(mut slot) = self.entry_refreshed.lock() {
+            *slot = None;
+        }
+        self.open_entry
+            .store(entry_id, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Record that article closed. No-op when another opened since: old page
+    /// goes only after its successor is up.
+    pub fn close_entry(&self, entry_id: i64) {
+        self.open_entry
+            .compare_exchange(
+                entry_id,
+                0,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .ok();
+    }
+
+    /// Say that [`Command::RefreshEntry`] is done and whether mirror changed.
+    /// Called from worker thread.
+    pub fn post_entry_refreshed(&self, entry_id: i64, changed: bool) {
+        if let Ok(mut slot) = self.entry_refreshed.lock() {
+            *slot = Some((entry_id, changed));
+        }
+    }
+
+    /// Take that answer IF about `entry_id`: `Some(changed)`.
+    #[must_use]
+    pub fn take_entry_refreshed(&self, entry_id: i64) -> Option<bool> {
+        let mut slot = self.entry_refreshed.lock().ok()?;
+        slot.take_if(|(id, _)| *id == entry_id)
+            .map(|(_, changed)| changed)
     }
 
     /// Take oldest pending notice caller owns; the rest stay for their pages.
@@ -623,24 +727,56 @@ mod tests {
     use super::*;
 
     #[test]
+    fn closing_an_article_does_not_close_the_one_opened_after_it() {
+        let signal = SyncSignal::default();
+        signal.set_open_entry(7);
+        signal.set_open_entry(8);
+        signal.close_entry(7);
+        assert_eq!(signal.open_entry(), 8);
+        signal.close_entry(8);
+        assert_eq!(signal.open_entry(), 0);
+    }
+
+    #[test]
+    fn an_answer_nobody_took_is_not_given_to_the_next_opening() {
+        let signal = SyncSignal::default();
+        signal.set_open_entry(7);
+        signal.post_entry_refreshed(7, true);
+        signal.close_entry(7);
+        signal.set_open_entry(7);
+        assert_eq!(signal.take_entry_refreshed(7), None);
+    }
+
+    #[test]
+    fn a_refreshed_article_is_reported_once_and_to_its_own_page_only() {
+        let signal = SyncSignal::default();
+        signal.post_entry_refreshed(7, true);
+        assert_eq!(signal.take_entry_refreshed(8), None);
+        assert_eq!(signal.take_entry_refreshed(7), Some(true));
+        assert_eq!(signal.take_entry_refreshed(7), None);
+    }
+
+    #[test]
     fn a_notice_waits_for_its_page_whatever_else_is_posted() {
         let refused = |message: &str| Notice::Unsubscribed {
             ok: false,
             message: message.to_owned(),
         };
-        let failed = |message: &str| Notice::SyncFailed {
-            auth: false,
+        let tested = |message: &str| Notice::ConnectionTested {
+            test: 1,
+            ok: false,
             message: message.to_owned(),
+            old_version: None,
         };
         let signal = SyncSignal::default();
         signal.post(refused("first"));
-        signal.post(failed("old"));
+        signal.post(tested("old"));
         signal.post(refused("second"));
-        signal.post(failed("new"));
+        signal.post(tested("new"));
 
-        let sync = |notice: &Notice| matches!(notice, Notice::SyncFailed { .. });
-        assert_eq!(signal.take_notice(sync), Some(failed("new")));
-        assert_eq!(signal.take_notice(sync), None, "only the latest counts");
+        let test = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+        assert_eq!(signal.take_notice(test), Some(tested("new")));
+        assert_eq!(signal.take_notice(test), None, "only the latest counts");
         assert_eq!(signal.take_notice(|_| true), Some(refused("first")));
         assert_eq!(signal.take_notice(|_| true), Some(refused("second")));
         assert_eq!(signal.take_notice(|_| true), None);

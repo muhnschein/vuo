@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>உலாவியில் திற</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>சேவையகம் API சாவியை நிராகரித்தது.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>கோரிக்கை Miniflux ஐ அடையும் முன்பே நிராகரிக்கப்பட்டது. உங்கள் சேவையகத்தின் முன் உள்ள பதிலாளைச் சரிபார்க்கவும்.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>சந்தாவை நீக்க முடியவில்லை: %1</translation>
@@ -705,6 +713,58 @@
     <message id="vuo-setup-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Miniflux 2.3.2 அல்லது அதற்குப் பிந்தைய பதிப்பிற்கு மட்டுமே Vuo பிடித்தவற்றை அனுப்ப முடியும். இந்தச் சேவையகத்தில் Miniflux %1 இயங்குகிறது.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>சேவையகத்தை அணுக முடியவில்லை.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>சேவையகம் உரிய நேரத்தில் பதிலளிக்கவில்லை.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>சேவையகத்துடனான இணைப்பு துண்டிக்கப்பட்டது.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>சேவையகம் https ஐப் பயன்படுத்தவில்லை, அல்லது அதன் சான்றிதழைச் சரிபார்க்க முடியவில்லை. உங்கள் சொந்த CA சான்றிதழை அமைப்புகளில் சேர்க்கலாம்.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>சேவையகம் %1 க்குத் திருப்பிவிடுகிறது. அந்த முகவரியைப் பயன்படுத்தவும்.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>சேவையகம் வேறொரு பக்கத்திற்குத் திருப்பிவிடுகிறது. சேவையக முகவரியைச் சரிபார்க்கவும்.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>சேவையகம் %1 என்ற பிழையுடன் பதிலளித்தது.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>சேவையகத்தின் பதில்: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>சேவையகத்தின் பதிலைப் படிக்க முடியவில்லை. சேவையக முகவரியைச் சரிபார்க்கவும்.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>சேவையக முகவரி இவ்வாறு இருக்க வேண்டும்: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>உங்கள் சொந்த CA சான்றிதழ் இல்லை அல்லது சேதமடைந்துள்ளது.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>முதலில் சேவையக முகவரியையும் API சாவியையும் உள்ளிடவும்.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>இந்தத் தொலைபேசியில் சேமிக்கப்பட்ட கட்டுரைகளைப் படிக்கவோ மாற்றவோ முடியவில்லை: %1</translation>
     </message>
 </context>
 </TS>

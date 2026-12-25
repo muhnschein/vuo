@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 ///
 /// # Errors
 ///
-/// [`Error::Config`] when not an `http`/`https` address with a host.
+/// [`Error::Address`] when not an `http`/`https` address with a host.
 pub fn server_address(typed: &str) -> Result<Url> {
     let typed = typed.trim();
     let parsed = if typed.contains("://") {
@@ -24,7 +24,7 @@ pub fn server_address(typed: &str) -> Result<Url> {
         .ok()
         .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
         .ok_or_else(|| {
-            Error::Config(
+            Error::Address(
                 "the server address is not a web address like https://miniflux.example.com/"
                     .to_owned(),
             )
@@ -81,7 +81,7 @@ mod tests {
     fn an_address_no_miniflux_can_have_is_refused() {
         for typed in ["", "https://", "ftp://h.example/", "my server", "file:///x"] {
             assert!(
-                matches!(server_address(typed), Err(Error::Config(_))),
+                matches!(server_address(typed), Err(Error::Address(_))),
                 "{typed:?} was accepted"
             );
         }

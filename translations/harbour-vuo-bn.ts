@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>ব্রাউজারে খুলুন</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>সার্ভার API কী প্রত্যাখ্যান করেছে।</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>অনুরোধটি Miniflux-এ পৌঁছানোর আগেই প্রত্যাখ্যাত হয়েছে। আপনার সার্ভারের সামনের প্রক্সিটি পরীক্ষা করুন।</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>সাবস্ক্রিপশন বাতিল করা গেল না: %1</translation>
@@ -705,6 +713,58 @@
     <message id="vuo-setup-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo শুধু Miniflux 2.3.2 বা তার পরের সংস্করণে প্রিয় নিবন্ধ পাঠাতে পারে। এই সার্ভারে Miniflux %1 চলছে।</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>সার্ভারে পৌঁছানো যায়নি।</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>সার্ভার সময়মতো উত্তর দেয়নি।</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>সার্ভারের সঙ্গে সংযোগ বিচ্ছিন্ন হয়েছে।</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>সার্ভারটি https ব্যবহার করে না, অথবা তার সার্টিফিকেট যাচাই করা যায়নি। সেটিংসে আপনার নিজস্ব CA সার্টিফিকেট যোগ করা যায়।</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>সার্ভারটি %1-এ পাঠিয়ে দেয়। সেই ঠিকানাটি ব্যবহার করুন।</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>সার্ভারটি অন্য একটি পৃষ্ঠায় পাঠিয়ে দেয়। সার্ভারের ঠিকানা পরীক্ষা করুন।</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>সার্ভার %1 ত্রুটি দিয়ে উত্তর দিয়েছে।</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>সার্ভারের উত্তর: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>সার্ভারের উত্তর পড়া যায়নি। সার্ভারের ঠিকানা পরীক্ষা করুন।</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>সার্ভারের ঠিকানা এমন হতে হবে: https://miniflux.example.com/।</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>আপনার নিজস্ব CA সার্টিফিকেটটি নেই বা নষ্ট হয়েছে।</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>আগে সার্ভারের ঠিকানা ও API কী লিখুন।</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>এই ফোনে রাখা নিবন্ধগুলি পড়া বা পরিবর্তন করা যায়নি: %1</translation>
     </message>
 </context>
 </TS>

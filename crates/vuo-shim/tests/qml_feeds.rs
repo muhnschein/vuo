@@ -385,9 +385,10 @@ fn a_refused_edit_is_told_on_the_page_the_reader_is_on(engine: &mut QmlEngine) {
 
     call(engine, "flip", &["Hide from Unread and All"]);
     poll_until(engine, "settingsBanner", |told| told != "silent");
-    let told = call(engine, "settingsBanner", &[]);
-    assert!(told.starts_with("Could not save: "), "{told}");
-    assert!(told.contains("no such luck"), "{told}");
+    assert_eq!(
+        call(engine, "settingsBanner", &[]),
+        "Could not save: The server answered: no such luck"
+    );
     assert_eq!(call(engine, "failure", &[]), "", "told once");
 
     call(engine, "dismissBanner", &[]);
@@ -401,9 +402,10 @@ fn a_refused_edit_is_told_on_the_page_the_reader_is_on(engine: &mut QmlEngine) {
     assert_eq!(call(engine, "banner", &[]), "silent", "not on screen yet");
 
     call(engine, "setListStatus", &["2"]);
-    let told = call(engine, "banner", &[]);
-    assert!(told.starts_with("Could not save: "), "{told}");
-    assert!(told.contains("no such luck"), "{told}");
+    assert_eq!(
+        call(engine, "banner", &[]),
+        "Could not save: The server answered: no such luck"
+    );
     assert_eq!(call(engine, "failure", &[]), "", "told once");
 }
 
@@ -414,9 +416,10 @@ fn a_refused_feed_is_told_on_the_list(engine: &mut QmlEngine) {
     add(engine, "https://blog.example/feed.xml");
 
     poll_until(engine, "banner", |told| told != "silent");
-    let told = call(engine, "banner", &[]);
-    assert!(told.starts_with("Could not add the feed: "), "{told}");
-    assert!(told.contains("no such luck"), "{told}");
+    assert_eq!(
+        call(engine, "banner", &[]),
+        "Could not add the feed: The server answered: no such luck"
+    );
 }
 
 fn add(engine: &mut QmlEngine, typed: &str) {
@@ -552,9 +555,10 @@ fn a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(engine: &mut QmlEng
     );
 
     call(engine, "setListStatus", &["2"]);
-    let told = call(engine, "banner", &[]);
-    assert!(told.starts_with("Could not unsubscribe: "), "{told}");
-    assert!(told.contains("no such luck"), "{told}");
+    assert_eq!(
+        call(engine, "banner", &[]),
+        "Could not unsubscribe: The server answered: no such luck"
+    );
     assert_eq!(call(engine, "failure", &[]), "", "told once");
 
     call(engine, "dismissBanner", &[]);

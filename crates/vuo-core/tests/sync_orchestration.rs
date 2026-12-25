@@ -25,9 +25,15 @@
 mod common;
 
 use common::*;
+use std::future::Future;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use vuo_core::api::{MinifluxClient, Transport, TransportConfig};
 use vuo_core::db::outbox::{self, DesiredValue};
 use vuo_core::db::{store, Database};
+use vuo_core::error::{Error, TransportKind};
 use vuo_core::model::{EntryId, EntryStatus};
+use vuo_core::redact::ApiToken;
 use vuo_core::sync::{self, SyncOptions};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
@@ -393,6 +399,118 @@ async fn the_counters_request_is_skipped_when_a_reconcile_is_due_anyway() {
         "a pass with no reconcile due must still ask: the counters are the \
          only sign of a server-side deletion"
     );
+}
+
+fn impatient_client(origin: &str, read_timeout: Duration) -> MinifluxClient {
+    let config = TransportConfig {
+        read_timeout,
+        ..TransportConfig::default()
+    };
+    let transport = Transport::new(
+        origin.parse().unwrap(),
+        ApiToken::new("test-token"),
+        &config,
+    );
+    MinifluxClient::new(transport.unwrap())
+}
+
+fn queue_a_read_and_a_star(db: &mut Database) {
+    db.with_tx(|tx| {
+        outbox::queue(tx, EntryId(1), DesiredValue::Status(EntryStatus::Read), 1)?;
+        outbox::queue(tx, EntryId(2), DesiredValue::Starred(true), 1)
+    })
+    .expect("queue");
+}
+
+async fn connections_made_during<T>(
+    listener: &TcpListener,
+    hold_open: bool,
+    work: impl Future<Output = T>,
+) -> (usize, T) {
+    tokio::pin!(work);
+    let mut connections = 0;
+    let mut held = Vec::new();
+    loop {
+        tokio::select! {
+            biased;
+            Ok((socket, _)) = listener.accept() => {
+                connections += 1;
+                if hold_open {
+                    held.push(socket);
+                }
+            }
+            done = &mut work => return (connections, done),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_never_answers_is_asked_once_per_flush() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}/", listener.local_addr().unwrap());
+    let client = impatient_client(&origin, Duration::from_millis(200));
+    let mut db = memory_db();
+    queue_a_read_and_a_star(&mut db);
+
+    let flush = sync::replay::flush(&mut db, &client);
+    let (connections, outcome) = connections_made_during(&listener, true, flush).await;
+
+    let outcome = outcome.expect("flush");
+    assert_eq!(
+        connections, 1,
+        "each further connection is one more timeout spent"
+    );
+    assert_eq!(outcome.unanswered, Some(TransportKind::Timeout));
+    assert_eq!(outcome.deferred, 2, "the batch never sent counts too");
+    assert_eq!(outbox::len(db.conn()).unwrap(), 2, "both marks stay queued");
+}
+
+#[tokio::test]
+async fn a_pass_ends_when_the_flush_finds_no_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("https://{}/", listener.local_addr().unwrap());
+    let client = impatient_client(&origin, Duration::from_secs(30));
+    let mut db = memory_db();
+    queue_a_read_and_a_star(&mut db);
+
+    let pass = sync::sync(&mut db, &client, SyncOptions::default());
+    let (connections, outcome) = connections_made_during(&listener, false, pass).await;
+
+    let error = outcome.expect_err("nothing was reached, and the reader must hear of it");
+    assert!(
+        matches!(
+            error,
+            Error::Transport {
+                kind: TransportKind::Connect | TransportKind::Tls,
+                ..
+            }
+        ),
+        "{error}"
+    );
+    assert_eq!(connections, 1, "the pull would only wait once more");
+    assert_eq!(outbox::len(db.conn()).unwrap(), 2, "both marks stay queued");
+}
+
+#[tokio::test]
+async fn a_write_that_times_out_does_not_cost_the_reader_the_pull() {
+    let server = MockServer::start().await;
+    mount_version(&server, "2.3.3").await;
+    Mock::given(method("PUT"))
+        .and(path("/v1/entries"))
+        .respond_with(ResponseTemplate::new(204).set_delay(Duration::from_secs(600)))
+        .mount(&server)
+        .await;
+    mount_pass_endpoints(&server).await;
+    let client = impatient_client(&server.uri(), Duration::from_secs(2));
+    let mut db = memory_db();
+    queue_a_read_and_a_star(&mut db);
+
+    let report = sync::sync(&mut db, &client, SyncOptions::default())
+        .await
+        .expect("the server answers reads");
+
+    assert_eq!(report.pull.upserted, 1);
+    assert_eq!(report.replay.unanswered, Some(TransportKind::Timeout));
 }
 
 async fn server_whose_id_listing_answers(status: u16) -> MockServer {

@@ -36,7 +36,8 @@
 //!    [`reconcile`].
 //! 2. **Content edits.** Feed refresh rewriting title or body does *not* bump
 //!    `changed_at`: pull never re-fetches edited body for held entry. Vuo
-//!    refreshes content on user open; cursor doesn't pretend to cover it.
+//!    refreshes content on user open ([`entry`]); cursor doesn't pretend to
+//!    cover it.
 
 use crate::api::{convert, EntriesQuery, MinifluxClient};
 use crate::db::{store, Database};
@@ -378,6 +379,36 @@ pub async fn entries_with_page_cap(
     };
 
     Ok(outcome)
+}
+
+/// Fetch one held entry anew. True when mirror changed.
+///
+/// Covers content edits and re-signed media proxy URLs, both invisible to
+/// [`entries`]. Entry mirror no longer holds stays gone. Pending intents and
+/// scraped body win, as in [`store::upsert_entry`].
+///
+/// # Errors
+///
+/// - [`Error::Transport`], [`Error::Http`] or [`Error::Protocol`] when request
+///   fails.
+/// - [`Error::Item`] when entry fails validation.
+/// - [`Error::Db`] when mirror read/write fails.
+///
+/// [`Error::Transport`]: crate::error::Error::Transport
+/// [`Error::Http`]: crate::error::Error::Http
+/// [`Error::Protocol`]: crate::error::Error::Protocol
+/// [`Error::Item`]: crate::error::Error::Item
+/// [`Error::Db`]: crate::error::Error::Db
+pub async fn entry(db: &mut Database, client: &MinifluxClient, id: EntryId) -> Result<bool> {
+    let fresh = convert::entry(client.entry(id).await?)?;
+    let generation = store::sync_state(db.conn())?.sync_generation;
+    db.with_tx(|tx| {
+        let Some(held) = store::entry(tx, fresh.id)? else {
+            return Ok(false);
+        };
+        store::upsert_entry(tx, &fresh, generation, store::Arrival::Quiet)?;
+        Ok(store::entry(tx, fresh.id)?.as_ref() != Some(&held))
+    })
 }
 
 /// Cheap per-feed divergence check.

@@ -236,6 +236,12 @@ pub enum Command {
         /// The server's id for the entry.
         entry_id: i64,
     },
+    /// Fetch open article anew: corrected text, re-signed image URLs. Skipped
+    /// once reader left it.
+    RefreshEntry {
+        /// The server's id for the entry.
+        entry_id: i64,
+    },
     /// Verify the configured credentials, for the settings screen.
     TestConnection {
         /// Which test; comes back in [`Notice::ConnectionTested`].
@@ -297,6 +303,7 @@ impl Command {
             Command::Unsubscribe { .. } => "Unsubscribe",
             Command::UpdateFeed { .. } => "UpdateFeed",
             Command::FetchOriginal { .. } => "FetchOriginal",
+            Command::RefreshEntry { .. } => "RefreshEntry",
             Command::TestConnection { .. } => "TestConnection",
             Command::Configure(_) => "Configure",
             Command::SetSyncInterval { .. } => "SetSyncInterval",
@@ -449,6 +456,10 @@ pub fn apply_feed_patch(
     Ok(())
 }
 
+/// Longest worker waits for open article fetched anew. Everything else queued
+/// (refresh user pulled) waits behind it.
+pub const REFRESH_ENTRY_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// What to do with a body the server scraped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScrapeVerdict {
@@ -478,11 +489,55 @@ pub fn classify_scrape(previous: &str, scraped: &str) -> ScrapeVerdict {
     }
 }
 
+/// How long a feed change under way may go on once Vuo is closed.
+///
+/// Tap made just before must reach a server that answers: nothing sends it
+/// again. All else is broken off at once, next start picks it up; process
+/// living on = second Vuo beside it when reopened.
+pub const CLOSING_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+type ClosedAt = Option<tokio::time::Instant>;
+
+struct Requests {
+    runtime: tokio::runtime::Runtime,
+    closed: tokio::sync::watch::Receiver<ClosedAt>,
+    grace: std::time::Duration,
+}
+
+impl Requests {
+    fn block_on<T>(
+        &self,
+        request: impl std::future::Future<Output = vuo_core::Result<T>>,
+    ) -> vuo_core::Result<T> {
+        let mut closed = self.closed.clone();
+        let time_is_up = async move {
+            let closed_at = closed
+                .wait_for(Option::is_some)
+                .await
+                .ok()
+                .and_then(|at| *at);
+            if let Some(deadline) = closed_at.and_then(|at| at.checked_add(self.grace)) {
+                tokio::time::sleep_until(deadline).await;
+            }
+        };
+        self.runtime.block_on(async {
+            tokio::select! {
+                biased;
+                () = time_is_up => Err(vuo_core::Error::Cancelled),
+                answer = request => answer,
+            }
+        })
+    }
+}
+
 /// Handle to worker thread.
 ///
-/// Drop sends [`Command::Shutdown`], joins thread.
+/// Drop breaks off the running request (see [`CLOSING_GRACE`]), sends
+/// [`Command::Shutdown`], joins thread. Every write = one transaction, none open
+/// across a request: breaking off leaves mirror whole.
 pub struct Worker {
     tx: mpsc::Sender<Command>,
+    closed: tokio::sync::watch::Sender<ClosedAt>,
     handle: Option<thread::JoinHandle<()>>,
 }
 
@@ -515,7 +570,7 @@ fn tell_subscribed(
     on_event: &impl Fn(Event),
 ) {
     let ok = outcome.is_ok();
-    let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+    let message = outcome.err().map(|e| e.reason()).unwrap_or_default();
     signal.post(Notice::Subscribed {
         ok,
         message: message.clone(),
@@ -556,6 +611,7 @@ impl Worker {
         network: impl Fn() -> vuo_core::net::Network + Send + 'static,
     ) -> Self {
         let (tx, rx) = mpsc::channel::<Command>();
+        let (closed, watcher) = tokio::sync::watch::channel(None);
 
         let handle = thread::Builder::new()
             .name("vuo-sync".to_owned())
@@ -572,6 +628,11 @@ impl Worker {
                         });
                         return;
                     }
+                };
+                let mut runtime = Requests {
+                    runtime,
+                    closed: watcher,
+                    grace: std::time::Duration::ZERO,
                 };
                 tracing::info!("the sync runtime is up");
 
@@ -650,7 +711,7 @@ impl Worker {
                             (db, client, account_error) = match open_account(*account) {
                                 Ok((db, client)) => (Some(db), Some(client), None),
                                 Err(e) => {
-                                    let message = e.to_string();
+                                    let message = e.reason();
                                     on_event(Event::SyncFailed {
                                         message: message.clone(),
                                     });
@@ -704,6 +765,9 @@ impl Worker {
                     }
 
                     let (Some(db), Some(client)) = (db.as_mut(), client.as_ref()) else {
+                        if let Command::RefreshEntry { entry_id } = command {
+                            signal.post_entry_refreshed(entry_id, false);
+                        }
                         tracing::warn!(
                             command = command.name(),
                             "no account is configured; dropping the command"
@@ -722,6 +786,13 @@ impl Worker {
                             command,
                             Command::Sync | Command::FetchOriginal { .. }
                         ),
+                    };
+                    runtime.grace = match command {
+                        Command::FindFeeds { .. }
+                        | Command::Subscribe { .. }
+                        | Command::Unsubscribe { .. }
+                        | Command::UpdateFeed { .. } => CLOSING_GRACE,
+                        _ => std::time::Duration::ZERO,
                     };
                     match command {
                         Command::Shutdown
@@ -751,6 +822,7 @@ impl Worker {
                                 Ok(report) => {
                                     account_confirmed = true;
                                     record_sync_time(&last_sync);
+                                    signal.clear_failure();
                                     let unread = store::unread_count(db.conn()).unwrap_or(0);
                                     let changed = report.taxonomy_changed
                                         || report.pull.upserted > 0
@@ -771,7 +843,7 @@ impl Worker {
                                 }
                                 Err(e) => {
                                     guard.changed = true;
-                                    let message = e.to_string();
+                                    let message = e.reason();
                                     signal.post(Notice::SyncFailed {
                                         auth: false,
                                         message: message.clone(),
@@ -825,7 +897,7 @@ impl Worker {
                                 Err(e) => Err(e),
                             };
                             let ok = outcome.is_ok();
-                            let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+                            let message = outcome.err().map(|e| e.reason()).unwrap_or_default();
                             signal.post(Notice::Unsubscribed {
                                 ok,
                                 message: message.clone(),
@@ -857,12 +929,12 @@ impl Worker {
                                     signal.post(Notice::FeedUpdated {
                                         feed_id,
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
                                     });
                                     on_event(Event::FeedUpdated {
                                         feed_id,
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
                                     });
                                 }
                             }
@@ -941,7 +1013,7 @@ impl Worker {
                                         message: if e.is_auth_failure() {
                                             String::new()
                                         } else {
-                                            e.to_string()
+                                            e.reason()
                                         },
                                     });
                                     on_event(Event::OriginalContentFetched {
@@ -950,6 +1022,24 @@ impl Worker {
                                     });
                                 }
                             }
+                        }
+                        Command::RefreshEntry { entry_id } => {
+                            if signal.open_entry() == entry_id {
+                                let fetch = sync::pull::entry(db, client, EntryId(entry_id));
+                                let fetched = runtime.block_on(async {
+                                    tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch)
+                                        .await
+                                        .unwrap_or(Err(vuo_core::Error::Cancelled))
+                                });
+                                guard.changed = match fetched {
+                                    Ok(changed) => changed,
+                                    Err(e) => {
+                                        tracing::info!(error = %e, "keeping the article as held");
+                                        false
+                                    }
+                                };
+                            }
+                            signal.post_entry_refreshed(entry_id, guard.changed);
                         }
                         Command::TestConnection { test } => {
                             tracing::info!("asking the server who we are");
@@ -976,12 +1066,12 @@ impl Worker {
                                     signal.post(Notice::ConnectionTested {
                                         test,
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
                                         old_version: None,
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
                                         old_version: None,
                                     });
                                 }
@@ -1007,7 +1097,7 @@ impl Worker {
                                     });
                                 }
                                 Err(e) => {
-                                    let message = e.to_string();
+                                    let message = e.reason();
                                     if !e.is_transient() {
                                         signal.post(Notice::SyncFailed {
                                             auth: false,
@@ -1020,6 +1110,7 @@ impl Worker {
                         }
                     }
                 }
+                runtime.runtime.shutdown_background();
             })
             .ok();
         if handle.is_some() {
@@ -1028,7 +1119,7 @@ impl Worker {
             tracing::warn!("the sync worker thread could not be created");
         }
 
-        Worker { tx, handle }
+        Worker { tx, closed, handle }
     }
 
     /// Ask the worker to do something. Returns `false` if it has stopped.
@@ -1046,6 +1137,7 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
+        self.closed.send_replace(Some(tokio::time::Instant::now()));
         self.tx.send(Command::Shutdown).ok();
         if let Some(handle) = self.handle.take() {
             if handle.join().is_err() {
@@ -1102,6 +1194,7 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
             });
         }
         Command::FlushOutbox
+        | Command::RefreshEntry { .. }
         | Command::Configure(_)
         | Command::SetSyncInterval { .. }
         | Command::SetRetention { .. }
@@ -1145,12 +1238,13 @@ pub fn apply_local_starred(db: &mut Database, id: EntryId, starred: bool) -> vuo
 /// "Mark all read" in scope without server-side equivalent (unread, starred,
 /// all): intent expanded over concrete entries user sees.
 ///
-/// Returns count queued, always `ids.len()`.
+/// Entries that have the status already are left out: nothing to tell the
+/// server. Returns count queued.
 ///
 /// # Errors
 ///
-/// [`vuo_core::Error::Db`] if any write fails. One transaction: failure applies
-/// none.
+/// [`vuo_core::Error::Db`] if any read or write fails. One transaction: failure
+/// applies none.
 pub fn apply_local_status_bulk(
     db: &mut Database,
     ids: &[EntryId],
@@ -1158,10 +1252,15 @@ pub fn apply_local_status_bulk(
 ) -> vuo_core::Result<usize> {
     let now = chrono_now();
     db.with_tx(|tx| {
+        let mut queued = 0_usize;
         for id in ids {
+            if store::entry_status(tx, *id)? == Some(status) {
+                continue;
+            }
             outbox::queue(tx, *id, DesiredValue::Status(status), now)?;
+            queued = queued.saturating_add(1);
         }
-        Ok(ids.len())
+        Ok(queued)
     })
 }
 
@@ -1519,7 +1618,7 @@ pub fn save_account(path: &std::path::Path, account: &Account) -> vuo_core::Resu
 ///
 /// # Errors
 ///
-/// [`vuo_core::Error::Config`] if account uses custom CA with `https` server
+/// [`vuo_core::Error::CustomCa`] if account uses custom CA with `https` server
 /// and certificate unreadable.
 pub fn transport_config_for(
     paths: &AppPaths,
@@ -1530,7 +1629,7 @@ pub fn transport_config_for(
         vuo_core::api::server_address(&account.server_url).is_ok_and(|url| url.scheme() == "https");
     if account.use_custom_ca && uses_tls {
         let pem = std::fs::read(&paths.ca_certificate).map_err(|e| {
-            vuo_core::Error::Config(format!(
+            vuo_core::Error::CustomCa(format!(
                 "the custom CA certificate at {} could not be read: {e}",
                 paths.ca_certificate.display()
             ))
@@ -1703,6 +1802,138 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert!(!signal.is_running(), "an early return must still clear");
     }
 
+    fn server_answering(status: u16, body: &'static str) -> url::Url {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let base = format!("http://{}/", listener.local_addr().expect("address"));
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    line.clear();
+                }
+                write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("reply");
+            }
+        });
+        url::Url::parse(&base).expect("url")
+    }
+
+    fn answers_from(server: url::Url, commands: Vec<Command>) -> Vec<Notice> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let (seen, events) = mpsc::channel();
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), move |event| {
+            if !matches!(event, Event::SyncStarted) {
+                seen.send(event).ok();
+            }
+        });
+        assert!(worker.send(Command::Configure(Box::new(WorkerAccount {
+            database: dir.path().join("vuo.sqlite"),
+            server,
+            token: ApiToken::new("t"),
+            transport: TransportConfig::default(),
+        }))));
+        commands
+            .into_iter()
+            .map(|command| {
+                let syncs = matches!(command, Command::Sync);
+                assert!(worker.send(command));
+                events
+                    .recv_timeout(std::time::Duration::from_secs(20))
+                    .expect("the command ends");
+                if syncs {
+                    let last = signal.last_sync_after(0).expect("the sync ended");
+                    let failure = last.failure.expect("a failure");
+                    Notice::SyncFailed {
+                        auth: failure.auth,
+                        message: failure.message,
+                    }
+                } else {
+                    signal.take_notice(|_| true).expect("an answer")
+                }
+            })
+            .collect()
+    }
+
+    fn message_of(notice: &Notice) -> &str {
+        match notice {
+            Notice::ConnectionTested { message, .. }
+            | Notice::Unsubscribed { message, .. }
+            | Notice::Subscribed { message, .. }
+            | Notice::FeedUpdated { message, .. }
+            | Notice::SyncFailed { message, .. } => message,
+            Notice::FeedsFound { .. } => "",
+        }
+    }
+
+    #[test]
+    fn every_page_gets_a_reason_it_has_words_for() {
+        let commands = vec![
+            Command::Sync,
+            Command::TestConnection { test: 1 },
+            Command::FindFeeds {
+                address: "https://blog.example".to_owned(),
+            },
+            Command::Subscribe {
+                feed_url: "https://blog.example/feed.xml".to_owned(),
+            },
+            Command::Unsubscribe { feed_id: 1 },
+            Command::UpdateFeed {
+                feed_id: 1,
+                update: vuo_core::api::client::FeedPatch::default(),
+            },
+        ];
+        let answers = answers_from(server_answering(502, ""), commands);
+        assert_eq!(answers.len(), 6);
+        for answer in answers {
+            assert_eq!(message_of(&answer), "status|502", "{answer:?}");
+        }
+    }
+
+    #[test]
+    fn a_failed_full_text_fetch_gives_a_reason_the_page_has_words_for() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let (seen, events) = mpsc::channel();
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), move |event| {
+            seen.send(event).ok();
+        });
+        assert!(worker.send(Command::Configure(Box::new(WorkerAccount {
+            database: dir.path().join("vuo.sqlite"),
+            server: server_answering(502, ""),
+            token: ApiToken::new("t"),
+            transport: TransportConfig::default(),
+        }))));
+        assert!(worker.send(Command::FetchOriginal { entry_id: 7 }));
+        events
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the fetch ends");
+        let outcome = signal.take_fetch_outcome(7).expect("an answer");
+        assert_eq!(outcome.message, "status|502");
+    }
+
+    #[test]
+    fn the_connection_test_hands_over_the_reason() {
+        for (body, reason) in [
+            (r#"{"error_message":"access unauthorized"}"#, "key|"),
+            ("<html><body>Sign in</body></html>", "proxy|"),
+        ] {
+            let test = vec![Command::TestConnection { test: 1 }];
+            let answers = answers_from(server_answering(401, body), test);
+            assert!(
+                matches!(&answers[..], [Notice::ConnectionTested { ok: false, message, .. }]
+                    if message.starts_with(reason)),
+                "{body}: {answers:?}"
+            );
+        }
+    }
+
     struct RefusedWorker {
         worker: Worker,
         signal: std::sync::Arc<crate::context::SyncSignal>,
@@ -1759,14 +1990,13 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
     fn a_refresh_for_an_account_the_worker_cannot_use_ends_and_says_why() {
         let refused = RefusedWorker::new();
         refused.signal.set_running(true);
-        let answer = refused.answer_to(Command::Sync);
+        refused.handle(Command::Sync);
 
         assert!(!refused.signal.is_running(), "the spinner runs forever");
-        assert!(
-            matches!(&answer, Some(Notice::SyncFailed { auth: false, message })
-                if message.contains("certificate")),
-            "{answer:?}"
-        );
+        let last = refused.signal.last_sync_after(0).expect("an answer");
+        let failure = last.failure.expect("a failure");
+        assert!(!failure.auth);
+        assert!(failure.message.starts_with("certificate|"), "{failure:?}");
     }
 
     #[test]
@@ -1774,7 +2004,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         let answer = RefusedWorker::new().answer_to(Command::TestConnection { test: 3 });
         assert!(
             matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message, .. })
-                if message.contains("certificate")),
+                if message.starts_with("certificate|")),
             "{answer:?}"
         );
     }
@@ -1794,7 +2024,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             let answer = refused.answer_to(command);
             assert!(
                 matches!(&answer, Some(Notice::Subscribed { ok: false, message })
-                    if message.contains("certificate")),
+                    if message.starts_with("certificate|")),
                 "{name}: {answer:?}"
             );
         }
@@ -1812,7 +2042,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         });
         assert!(
             matches!(&answer, Some(Notice::FeedUpdated { feed_id: 5, ok: false, message })
-                if message.contains("certificate")),
+                if message.starts_with("certificate|")),
             "{answer:?}"
         );
     }
@@ -1823,7 +2053,16 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         refused.handle(Command::FetchOriginal { entry_id: 7 });
         let outcome = refused.signal.take_fetch_outcome(7).expect("an answer");
         assert_eq!(outcome.status, crate::article::FETCH_FAILED);
-        assert!(outcome.message.contains("certificate"), "{outcome:?}");
+        assert!(outcome.message.starts_with("certificate|"), "{outcome:?}");
+    }
+
+    #[test]
+    fn an_opened_article_gets_its_answer_from_a_worker_without_an_account() {
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), |_| {});
+        assert!(worker.send(Command::RefreshEntry { entry_id: 7 }));
+        drop(worker);
+        assert_eq!(signal.take_entry_refreshed(7), Some(false));
     }
 
     #[test]

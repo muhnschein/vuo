@@ -51,7 +51,7 @@ Page {
             return
         }
         //% "Could not save: %1"
-        notice.post(qsTrId("vuo-editfeed-notice-save-failed").arg(page.model.failedReason), true, "")
+        notice.post(qsTrId("vuo-editfeed-notice-save-failed").arg(failure.of(page.model.failedReason)), true, "")
         page.model.failureShown()
     }
 
@@ -118,6 +118,8 @@ Page {
 
         VerticalScrollDecorator {}
     }
+
+    FailureText { id: failure }
 
     NoticeBanner {
         id: notice
