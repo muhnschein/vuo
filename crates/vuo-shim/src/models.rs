@@ -763,8 +763,7 @@ impl EntryModel {
     }
 
     fn announce_local_change(&mut self, ctx: &AppContext) {
-        ctx.signal().bump();
-        self.seen_generation = ctx.signal().generation();
+        ctx.signal().bump_seen(&mut self.seen_generation);
     }
 
     fn requestSync(&mut self) {
@@ -1557,6 +1556,7 @@ impl FeedModel {
             .is_some();
         if done {
             self.reload();
+            ctx.signal().bump_seen(&mut self.seen_generation);
             ctx.send(Command::FlushOutbox);
         }
     }
@@ -2593,6 +2593,44 @@ mod row_decoration_tests {
             vec![7],
             "a refresh is asked of the app, not of a tab"
         );
+    }
+
+    #[test]
+    fn marking_a_feed_read_reaches_the_other_lists() {
+        let (_dir, ctx) = seeded();
+        let mut unread = EntryModel::default();
+        unread.attach(std::rc::Rc::clone(&ctx));
+        unread.setScope(0, 0);
+        unread.pollSync();
+        let mut feeds = FeedModel::default();
+        feeds.attach(std::rc::Rc::clone(&ctx));
+        feeds.pollSync();
+
+        feeds.markFeedRead(0);
+        assert_eq!(feeds.rows().first().expect("the seeded feed").unread, 0);
+        assert!(!feeds.pollSync(), "the feed list shows it already");
+
+        assert!(unread.pollSync(), "the Unread tab hears of it at once");
+        assert!(!unread.rows().first().expect("the seeded entry").unread);
+    }
+
+    #[test]
+    fn a_tap_right_after_a_sync_still_lets_its_articles_in() {
+        let (_dir, ctx) = seeded();
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(0, 0);
+        model.pollSync();
+        put(&ctx, &unread_entry(9));
+        ctx.signal().bump();
+
+        model.setStarred(0, true);
+
+        assert!(model.pollSync(), "the sync is still news to this list");
+        assert_eq!(ids(&model), vec![9, 7]);
+
+        model.setStarred(0, true);
+        assert!(!model.pollSync(), "its own tap alone is not");
     }
 
     #[test]
