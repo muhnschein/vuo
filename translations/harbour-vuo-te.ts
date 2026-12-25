@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>బ్రౌజర్‌లో తెరువు</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>సర్వర్ API కీని తిరస్కరించింది.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>అభ్యర్థన Miniflux ను చేరకముందే తిరస్కరించబడింది. మీ సర్వర్ ముందున్న ప్రాక్సీని తనిఖీ చేయండి.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>చందాను రద్దు చేయలేకపోయాం: %1</translation>
@@ -697,6 +705,70 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>%1 వద్ద ఫీడ్ ఏదీ దొరకలేదు</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ఇష్టమైన వ్యాసాలను Miniflux 2.3.2 లేదా తర్వాతి వెర్షన్‌కు మాత్రమే పంపగలదు. ఈ సర్వర్‌లో Miniflux %1 నడుస్తోంది.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ఇష్టమైన వ్యాసాలను Miniflux 2.3.2 లేదా తర్వాతి వెర్షన్‌కు మాత్రమే పంపగలదు. ఈ సర్వర్‌లో Miniflux %1 నడుస్తోంది.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>సర్వర్‌ను చేరుకోలేకపోయాం.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>సర్వర్ సమయానికి స్పందించలేదు.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>సర్వర్‌తో కనెక్షన్ తెగిపోయింది.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>సర్వర్ https ను ఉపయోగించడం లేదు, లేదా దాని ధ్రువపత్రాన్ని ధృవీకరించలేకపోయాం. మీ సొంత CA ధ్రువపత్రాన్ని సెట్టింగ్‌లలో చేర్చవచ్చు.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>సర్వర్ %1 కు దారి మళ్లిస్తోంది. ఆ చిరునామాను ఉపయోగించండి.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>సర్వర్ మరో పేజీకి దారి మళ్లిస్తోంది. సర్వర్ చిరునామాను తనిఖీ చేయండి.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>సర్వర్ %1 లోపంతో స్పందించింది.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>సర్వర్ స్పందన: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>సర్వర్ స్పందనను చదవలేకపోయాం. సర్వర్ చిరునామాను తనిఖీ చేయండి.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>సర్వర్ చిరునామా ఇలా ఉండాలి: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>మీ సొంత CA ధ్రువపత్రం లేదు లేదా పాడైంది.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>ముందుగా సర్వర్ చిరునామా, API కీ నమోదు చేయండి.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>ఈ ఫోన్‌లో భద్రపరిచిన వ్యాసాలను చదవలేకపోయాం లేదా మార్చలేకపోయాం: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>ఇది ఇంకా మునుపటి ఖాతాకు చెందినది. ముందుగా రిఫ్రెష్ చేయండి.</translation>
     </message>
 </context>
 </TS>

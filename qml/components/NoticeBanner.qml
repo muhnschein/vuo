@@ -61,7 +61,7 @@ DockedPanel {
             textFormat: Text.PlainText
             text: banner.message
             wrapMode: Text.Wrap
-            maximumLineCount: 4
+            maximumLineCount: 6
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeSmall
             color: banner.isError ? Theme.errorColor : Theme.primaryColor

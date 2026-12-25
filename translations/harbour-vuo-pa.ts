@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>ਬਰਾਊਜ਼ਰ ਵਿੱਚ ਖੋਲ੍ਹੋ</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>ਸਰਵਰ ਨੇ API ਕੁੰਜੀ ਰੱਦ ਕਰ ਦਿੱਤੀ।</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>ਬੇਨਤੀ Miniflux ਤੱਕ ਪਹੁੰਚਣ ਤੋਂ ਪਹਿਲਾਂ ਹੀ ਰੱਦ ਕਰ ਦਿੱਤੀ ਗਈ। ਆਪਣੇ ਸਰਵਰ ਦੇ ਅੱਗੇ ਲੱਗੀ ਪਰਾਕਸੀ ਦੀ ਜਾਂਚ ਕਰੋ।</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>ਗਾਹਕੀ ਰੱਦ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ: %1</translation>
@@ -697,6 +705,70 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>%1 ਉੱਤੇ ਕੋਈ ਫੀਡ ਨਹੀਂ ਮਿਲੀ</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ਸਿਰਫ਼ Miniflux 2.3.2 ਜਾਂ ਬਾਅਦ ਵਾਲੇ ਸੰਸਕਰਣ ਨੂੰ ਪਸੰਦੀਦਾ ਲੇਖ ਭੇਜ ਸਕਦਾ ਹੈ। ਇਸ ਸਰਵਰ ਉੱਤੇ Miniflux %1 ਚੱਲ ਰਿਹਾ ਹੈ।</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ਸਿਰਫ਼ Miniflux 2.3.2 ਜਾਂ ਬਾਅਦ ਵਾਲੇ ਸੰਸਕਰਣ ਨੂੰ ਪਸੰਦੀਦਾ ਲੇਖ ਭੇਜ ਸਕਦਾ ਹੈ। ਇਸ ਸਰਵਰ ਉੱਤੇ Miniflux %1 ਚੱਲ ਰਿਹਾ ਹੈ।</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>ਸਰਵਰ ਤੱਕ ਪਹੁੰਚਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ।</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>ਸਰਵਰ ਨੇ ਸਮੇਂ ਸਿਰ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ।</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>ਸਰਵਰ ਨਾਲ ਕਨੈਕਸ਼ਨ ਟੁੱਟ ਗਿਆ।</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>ਸਰਵਰ https ਨਹੀਂ ਵਰਤਦਾ, ਜਾਂ ਉਸ ਦੇ ਸਰਟੀਫਿਕੇਟ ਦੀ ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋ ਸਕੀ। ਤੁਹਾਡਾ ਆਪਣਾ CA ਸਰਟੀਫਿਕੇਟ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਜੋੜਿਆ ਜਾ ਸਕਦਾ ਹੈ।</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>ਸਰਵਰ %1 ਵੱਲ ਭੇਜਦਾ ਹੈ। ਉਹੀ ਪਤਾ ਵਰਤੋ।</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>ਸਰਵਰ ਕਿਸੇ ਹੋਰ ਸਫ਼ੇ ਵੱਲ ਭੇਜਦਾ ਹੈ। ਸਰਵਰ ਦੇ ਪਤੇ ਦੀ ਜਾਂਚ ਕਰੋ।</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>ਸਰਵਰ ਨੇ ਗਲਤੀ %1 ਨਾਲ ਜਵਾਬ ਦਿੱਤਾ।</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>ਸਰਵਰ ਦਾ ਜਵਾਬ: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>ਸਰਵਰ ਦਾ ਜਵਾਬ ਪੜ੍ਹਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ। ਸਰਵਰ ਦੇ ਪਤੇ ਦੀ ਜਾਂਚ ਕਰੋ।</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>ਸਰਵਰ ਦਾ ਪਤਾ ਇਸ ਤਰ੍ਹਾਂ ਦਾ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ: https://miniflux.example.com/।</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>ਤੁਹਾਡਾ ਆਪਣਾ CA ਸਰਟੀਫਿਕੇਟ ਮੌਜੂਦ ਨਹੀਂ ਜਾਂ ਖਰਾਬ ਹੈ।</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>ਪਹਿਲਾਂ ਸਰਵਰ ਦਾ ਪਤਾ ਅਤੇ API ਕੁੰਜੀ ਭਰੋ।</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>ਇਸ ਫ਼ੋਨ ਉੱਤੇ ਸਾਂਭੇ ਲੇਖ ਪੜ੍ਹੇ ਜਾਂ ਬਦਲੇ ਨਹੀਂ ਜਾ ਸਕੇ: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>ਇਹ ਅਜੇ ਵੀ ਪਿਛਲੇ ਖਾਤੇ ਦਾ ਹੈ। ਪਹਿਲਾਂ ਤਾਜ਼ਾ ਕਰੋ।</translation>
     </message>
 </context>
 </TS>
