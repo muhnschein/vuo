@@ -131,7 +131,7 @@
     </message>
     <message id="vuo-search-empty-filtered-hint">
         <source>Remove a filter to search more articles.</source>
-        <translation>Quita un filtro para buscar en más artículos.</translation>
+        <translation>Quite un filtro para buscar en más artículos.</translation>
     </message>
     <message id="vuo-search-empty-hint">
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>Abrir en el navegador</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>El servidor rechazó la clave de API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>La solicitud se rechazó antes de llegar a Miniflux. Compruebe el proxy que está delante de su servidor.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>No se pudo cancelar la suscripción: %1</translation>
@@ -697,6 +705,14 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>No se encontró ningún feed en %1</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo solo puede enviar favoritos a Miniflux 2.3.2 o posterior. Este servidor usa Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo solo puede enviar favoritos a Miniflux 2.3.2 o posterior. Este servidor usa Miniflux %1.</translation>
     </message>
 </context>
 </TS>

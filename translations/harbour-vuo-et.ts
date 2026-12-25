@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>Ava brauseris</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Server lükkas API-võtme tagasi.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Päring lükati tagasi enne Minifluxini jõudmist. Kontrolli oma serveri ees olevat proksit.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Tellimuse lõpetamine ebaõnnestus: %1</translation>
@@ -697,6 +705,14 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>Aadressilt %1 ei leitud voogu</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo saab lemmikuid saata ainult Minifluxi versioonile 2.3.2 või uuemale. Selles serveris töötab Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo saab lemmikuid saata ainult Minifluxi versioonile 2.3.2 või uuemale. Selles serveris töötab Miniflux %1.</translation>
     </message>
 </context>
 </TS>

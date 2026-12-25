@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>ਬਰਾਊਜ਼ਰ ਵਿੱਚ ਖੋਲ੍ਹੋ</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>ਸਰਵਰ ਨੇ API ਕੁੰਜੀ ਰੱਦ ਕਰ ਦਿੱਤੀ।</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>ਬੇਨਤੀ Miniflux ਤੱਕ ਪਹੁੰਚਣ ਤੋਂ ਪਹਿਲਾਂ ਹੀ ਰੱਦ ਕਰ ਦਿੱਤੀ ਗਈ। ਆਪਣੇ ਸਰਵਰ ਦੇ ਅੱਗੇ ਲੱਗੀ ਪਰਾਕਸੀ ਦੀ ਜਾਂਚ ਕਰੋ।</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>ਗਾਹਕੀ ਰੱਦ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ: %1</translation>
@@ -697,6 +705,14 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>%1 ਉੱਤੇ ਕੋਈ ਫੀਡ ਨਹੀਂ ਮਿਲੀ</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ਸਿਰਫ਼ Miniflux 2.3.2 ਜਾਂ ਬਾਅਦ ਵਾਲੇ ਸੰਸਕਰਣ ਨੂੰ ਪਸੰਦੀਦਾ ਲੇਖ ਭੇਜ ਸਕਦਾ ਹੈ। ਇਸ ਸਰਵਰ ਉੱਤੇ Miniflux %1 ਚੱਲ ਰਿਹਾ ਹੈ।</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ਸਿਰਫ਼ Miniflux 2.3.2 ਜਾਂ ਬਾਅਦ ਵਾਲੇ ਸੰਸਕਰਣ ਨੂੰ ਪਸੰਦੀਦਾ ਲੇਖ ਭੇਜ ਸਕਦਾ ਹੈ। ਇਸ ਸਰਵਰ ਉੱਤੇ Miniflux %1 ਚੱਲ ਰਿਹਾ ਹੈ।</translation>
     </message>
 </context>
 </TS>
