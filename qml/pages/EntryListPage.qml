@@ -150,6 +150,8 @@ Page {
         }
     }
 
+    FailureText { id: failure }
+
     NoticeBanner {
         id: notice
 
@@ -158,9 +160,9 @@ Page {
     }
 
     property string _failureToken: page.noticeModel
-                                  ? (page.noticeModel.syncErrorIsAuth
-                                     ? "auth" : page.noticeModel.syncError)
-                                  : ""
+                                  && (page.noticeModel.syncErrorIsAuth
+                                      || page.noticeModel.syncError.length > 0)
+                                  ? "failure " + page.noticeModel.syncErrorSerial : ""
 
     on_FailureTokenChanged: {
         if (page._failureToken.length === 0) {
@@ -172,7 +174,7 @@ Page {
                         qsTrId("vuo-list-notice-open-settings"))
         } else {
             //% "Refresh failed: %1"
-            notice.post(qsTrId("vuo-list-notice-refresh-failed").arg(page.noticeModel.syncError),
+            notice.post(qsTrId("vuo-list-notice-refresh-failed").arg(failure.of(page.noticeModel.syncError)),
                         true, "")
         }
     }

@@ -2,11 +2,12 @@
 //!
 //! One pass, in order:
 //!
-//! 1. **Flush outbox.** Before pulling: user's actions reach server first, pull
-//!    already reflects them, echo (every mutation bumps `changed_at`) lands as
-//!    no-op, not value racing local one.
-//! 2. **Pull taxonomy** (categories, feeds): entry's feed exists before entry;
-//!    unsubscribed feed's entries dropped.
+//! 1. **Pull taxonomy** (categories, feeds): entry's feed exists before entry;
+//!    unsubscribed feed's entries dropped. First, because feeds tell whether
+//!    server is still mirror's: another account's marks never leave device.
+//! 2. **Flush outbox.** Before pulling entries: user's actions reach server
+//!    first, pull already reflects them, echo (every mutation bumps
+//!    `changed_at`) lands as no-op, not value racing local one.
 //! 3. **Pull entries incrementally**, keyset-paginated (see [`pull`]).
 //! 4. **Check divergence** with one cheap counters request; reconcile deletions
 //!    only if something disagrees or enough time passed.
@@ -45,8 +46,9 @@ pub mod replay;
 
 use crate::api::{decode_icon, IconLimits, MinifluxClient};
 use crate::db::{store, Database};
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, TransportKind};
 use crate::model::ServerVersion;
+use crate::redact::SafeUrl;
 
 /// Tuning for a [`sync`] pass.
 #[derive(Debug, Clone, Copy)]
@@ -57,7 +59,7 @@ pub struct SyncOptions {
     /// Icons fetched per pass.
     ///
     /// §11 thundering herd on first sync: 200 feeds fetch icons over several
-    /// passes, not 200 connections behind first screen.
+    /// passes, not 200 requests behind first screen.
     pub icons_per_pass: i64,
     /// Skip the outbox flush (used by a read-only refresh).
     pub skip_replay: bool,
@@ -79,7 +81,7 @@ impl Default for SyncOptions {
     fn default() -> Self {
         SyncOptions {
             reconcile_interval_secs: 24 * 60 * 60,
-            icons_per_pass: 8,
+            icons_per_pass: 32,
             skip_replay: false,
             retention_secs: None,
             server_version_ttl_secs: 24 * 60 * 60,
@@ -92,6 +94,9 @@ impl Default for SyncOptions {
 pub struct SyncReport {
     /// The outbox flush. All zero when `skip_replay` was set.
     pub replay: replay::ReplayOutcome,
+    /// Whether a feed or category was added, removed, renamed or moved, or
+    /// otherwise looks different to the reader.
+    pub taxonomy_changed: bool,
     /// The incremental entry pull.
     pub pull: pull::PullOutcome,
     /// Local entries deleted by a deletion reconcile.
@@ -118,6 +123,8 @@ pub struct SyncReport {
 ///
 /// - [`Error::Transport`], [`Error::Http`] or [`Error::Protocol`] when pulling
 ///   categories, feeds, entries fails.
+/// - [`Error::Transport`] when flush couldn't connect: rest of pass would only
+///   wait out same time limit again.
 /// - [`Error::Http`] when server rejects credentials during id listing.
 /// - [`Error::Db`] when mirror read/write fails at any step.
 ///
@@ -134,15 +141,47 @@ pub async fn sync(
     client: &MinifluxClient,
     options: SyncOptions,
 ) -> Result<SyncReport> {
+    sync_announcing(db, client, options, || ()).await
+}
+
+/// As [`sync`]; calls `started_over` once another account's mirror is emptied,
+/// before anything is sent or entries pulled. Lists on screen are stale from
+/// then on, and pulling a whole account takes a while.
+///
+/// # Errors
+///
+/// As [`sync`].
+pub async fn sync_announcing(
+    db: &mut Database,
+    client: &MinifluxClient,
+    options: SyncOptions,
+    started_over: impl FnOnce(),
+) -> Result<SyncReport> {
     let mut report = SyncReport::default();
-    let state = store::sync_state(db.conn())?;
-    let generation = state.sync_generation.saturating_add(1);
+    let generation = store::sync_state(db.conn())?
+        .sync_generation
+        .saturating_add(1);
     let now = time::UtcDateTime::now().unix_timestamp();
+
+    let taxonomy = pull::taxonomy(db, client, generation).await?;
+    report.taxonomy_changed = taxonomy.changed;
+    if taxonomy.started_over {
+        started_over();
+    }
+    let state = store::sync_state(db.conn())?;
 
     if !options.skip_replay {
         report.replay = replay::flush(db, client).await?;
         if report.replay.auth_failed {
             return Ok(report);
+        }
+        if let Some(kind @ (TransportKind::Connect | TransportKind::Tls)) = report.replay.unanswered
+        {
+            return Err(Error::Transport {
+                endpoint: SafeUrl::from(client.transport().origin()),
+                kind,
+                detail: "the pass ended with the first queued action".to_owned(),
+            });
         }
     }
 
@@ -170,7 +209,6 @@ pub async fn sync(
     };
     report.server_version = Some(version.raw.clone());
 
-    pull::taxonomy(db, client, generation).await?;
     report.pull = pull::entries(db, client, state.cursor_changed_after, generation).await?;
 
     let due = state
@@ -254,7 +292,12 @@ async fn fetch_icons(db: &mut Database, client: &MinifluxClient, limit: i64) -> 
             Ok(w) => w,
             Err(e) => {
                 tracing::debug!(feed = %feed_id, error = %e, "could not fetch a feed icon");
-                db.with_tx(|tx| store::record_icon_failure(tx, feed_id))?;
+                if replay::unanswered(&e).is_some() || e.is_auth_failure() {
+                    break;
+                }
+                if is_the_icons_fault(&e) {
+                    db.with_tx(|tx| store::record_icon_failure(tx, feed_id))?;
+                }
                 continue;
             }
         };
@@ -273,6 +316,15 @@ async fn fetch_icons(db: &mut Database, client: &MinifluxClient, limit: i64) -> 
         }
     }
     Ok(fetched)
+}
+
+fn is_the_icons_fault(error: &Error) -> bool {
+    match error {
+        Error::Http { status, .. } => *status != 429 && (400..500).contains(status),
+        Error::Protocol(_) => true,
+        Error::Transport { kind, .. } => *kind == TransportKind::BodyTooLarge,
+        _ => false,
+    }
 }
 
 #[cfg(test)]

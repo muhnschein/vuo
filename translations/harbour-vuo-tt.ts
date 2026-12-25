@@ -669,5 +669,97 @@
         <source>Open in browser</source>
         <translation>Браузерда ачу</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Сервер API ачкычын кире какты.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Сорау Miniflux&apos;ка барып җиткәнче кире кагылды. Серверыгыз алдындагы проксины тикшерегез.</translation>
+    </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Язылудан баш тартып булмады: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Сакларга булмады: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Тасманы өстәп булмады: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Тасма сайлау</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 адресында тасма табылмады</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo сайланма мәкаләләрне Miniflux 2.3.2 яки яңарак версиягә генә җибәрә ала. Бу серверда Miniflux %1 эшли.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo сайланма мәкаләләрне Miniflux 2.3.2 яки яңарак версиягә генә җибәрә ала. Бу серверда Miniflux %1 эшли.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Серверга тоташып булмады.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Сервер вакытында җавап бирмәде.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Сервер белән тоташу өзелде.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Сервер https кулланмый, яисә аның сертификатын тикшереп булмады. Үз CA сертификатыгызны көйләүләрдә өстәп була.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Сервер %1 адресына юнәлтә. Шул адресны кулланыгыз.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Сервер башка биткә юнәлтә. Сервер адресын тикшерегез.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Сервер %1 хатасы белән җавап бирде.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Сервер җавабы: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Сервер җавабын укып булмады. Сервер адресын тикшерегез.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Сервер адресы мондый булырга тиеш: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Үз CA сертификатыгыз юк яисә бозылган.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Башта сервер адресын һәм API ачкычын кертегез.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Бу телефонда сакланган мәкаләләрне укып яисә үзгәртеп булмады: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Бу әле элекке хисап язмасыныкы. Башта яңартыгыз.</translation>
+    </message>
 </context>
 </TS>

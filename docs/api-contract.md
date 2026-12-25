@@ -95,7 +95,8 @@ Covered by `api::client::tests` and `tests/sync_pull.rs`.
 cutover is recent:
 
 - **Through 2.2.x**, deletion was a *soft* delete: the retention job flipped
-  `status` to a third value, `removed`, which the API exposed.
+  `status` to a third value, `removed`. `/v1/entries` leaves those entries out
+  (`WithoutStatus(removed)`, read in 2.2.14), so deletion shows there neither.
 - **From 2.3.0**, `removed` was deleted from the model, a migration
   hard-deleted every such row, and both retention and flush-history now issue
   real `DELETE FROM entries`. Tombstones exist only in a server-internal table
@@ -133,7 +134,14 @@ Covered by `tests/sync_pull.rs::a_torn_id_listing_aborts_the_reconcile_instead_o
 A feed refresh that rewrites an entry's title or body does **not** bump
 `changed_at`. A `changed_after` pull therefore never re-fetches an edited body
 for an entry already held. Vuo refreshes content on user open rather than
-pretending the cursor covers it.
+pretending the cursor covers it: one `GET /v1/entries/{id}` per opened article,
+after the held copy is on screen. That read path rewrites content through the
+media proxy like the listing does, so it also replaces image URLs signed with a
+`MEDIA_PROXY_PRIVATE_KEY` the server no longer has. The reader started it by
+opening the article, so "Only sync on Wi-Fi" doesn't hold it back. A body
+fetched with `fetch-content` is kept.
+
+Covered by `tests/sync_pull.rs` and the shim's `qml_article_refresh.rs`.
 
 ---
 
@@ -146,7 +154,7 @@ changes and bookmark toggling, and whether they are idempotent under replay.
 
 | Endpoint | Body | Idempotent? |
 | --- | --- | --- |
-| `PUT /v1/entries` | `{entry_ids, status?, starred?}` | **Yes — absolute set. Use this for everything.** |
+| `PUT /v1/entries` | `{entry_ids, status?, starred?}` | **Yes — absolute set. Use this for everything.** `status` in every version, `starred` from 2.3.2 only. |
 | `PUT /v1/entries/{id}/star` | none | **No.** The SQL is `SET starred = NOT starred`. |
 | `PUT /v1/entries/{id}/bookmark` | none | **No** — the same handler as `/star`. |
 | `PUT /v1/feeds/{id}/mark-all-as-read` | none | Monotonic, but see below. |
@@ -252,7 +260,7 @@ is no `data:` scheme prefix. Icons never go through the media proxy and are
 fetched **with** the API token.
 
 Vuo stores them as blobs in SQLite keyed by the server's integer icon id
-(§9.4: never derive a filesystem path from server data), and fetches them a few
+(§9.4: never derive a filesystem path from server data), and fetches up to 32
 per sync rather than all at once, which is the answer to §11's thundering-herd
 concern.
 
@@ -264,16 +272,38 @@ SVG is refused outright — exposing an XML parser to feed operators for a
 
 ---
 
+## 6. Adding a feed
+
+`POST /v1/feeds` wants the feed's exact address: a site's address is a 500,
+already subscribed is a 400. So Vuo asks `POST /v1/discover` first, body
+`{"url": "https://blog.example"}`:
+
+| Answer | Vuo does |
+| --- | --- |
+| 200, one `{title, url, type}` | Subscribes to its `url`. A feed's own address finds itself. |
+| 200, several | Reader picks one, then subscribes. |
+| 404 | Says no feed was found at that address. |
+| 500, `error_message` | Server's reason: site unreachable, not readable. |
+
+`url` needs scheme, else 400: Vuo puts `https://` before address typed without
+one. Fetching and searching happen on server (§3).
+
+---
+
 ## Version gating
 
 `GET /v1/version` is called once per sync. What depends on it:
 
 | Version | Consequence |
 | --- | --- |
-| ≥ 2.3.2 | `/v1/entries/ids` exists; deletion reconcile is cheap. |
+| ≥ 2.3.2 | `/v1/entries/ids` exists; deletion reconcile is cheap. `PUT /v1/entries` takes `starred`. |
+| < 2.3.2 | Read and unread marks are sent; stars stay queued. "Test connection" says so. |
 | ≥ 2.3.0 | Hard deletes; `limit > 1000` is a 400; `removed` status is gone. |
 | < 2.3.0 | Soft deletes via `removed`; `limit=0` means unlimited. |
 
 An unparseable version (self-built servers report `dev` or a commit hash)
 assumes the **oldest** supported behaviour. Guessing high would mean calling
 endpoints that 404.
+
+`2.3.x-dev` (nightly image, build from source) counts as newest patch release
+of its series.

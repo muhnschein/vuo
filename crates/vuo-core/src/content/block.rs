@@ -26,6 +26,7 @@
 //! emits only fixed closed tag set. Safety = property of that one tested,
 //! fuzzed function, not convention at every call site.
 
+use crate::content::lettering::letter;
 use crate::content::url::MediaUrl;
 
 /// Inline styling. Bitfield, not tree: `Span` never nests.
@@ -44,9 +45,9 @@ pub struct SpanStyle {
     pub code: bool,
     /// Struck through: `<s>`, `<del>`, `<strike>`.
     pub strike: bool,
-    /// `<sup>`; the UI may ignore it.
+    /// Raised: `<sup>`.
     pub superscript: bool,
-    /// `<sub>`; the UI may ignore it.
+    /// Lowered: `<sub>`.
     pub subscript: bool,
 }
 
@@ -79,8 +80,13 @@ impl Span {
     /// Render span sequence as Qt `StyledText`.
     ///
     /// *Only* place Vuo makes markup for rich-text context; why §9.3 holds. All
-    /// foreign text escaped; tag set closed (`b`, `i`, `s`, `sup`, `sub`, `a
-    /// href`); `href` is [`MediaUrl`], `http`/`https` by construction.
+    /// foreign text escaped; tag set closed (`b`, `i`, `br`, `a href`); `href`
+    /// is [`MediaUrl`], `http`/`https` by construction. Raised, lowered and
+    /// struck-out text has no tag there: drawn with characters.
+    ///
+    /// `href` not entity-escaped: `StyledText` decodes none there. Quotes
+    /// percent-encoded here ([`url::Url`] keeps them in a host), `<` and `>`
+    /// by [`url::Url`]: attribute stays closed.
     ///
     /// UI must set `textFormat: Text.StyledText` explicitly on whatever renders
     /// it, never default (§9.3).
@@ -91,17 +97,11 @@ impl Span {
             let mut open: Vec<&str> = Vec::new();
             if let Some(link) = &span.link {
                 out.push_str("<a href=\"");
-                escape_into(link.as_str(), &mut out);
+                out.push_str(&link.as_str().replace('\'', "%27").replace('"', "%22"));
                 out.push_str("\">");
                 open.push("a");
             }
-            for (on, tag) in [
-                (span.style.bold, "b"),
-                (span.style.italic, "i"),
-                (span.style.strike, "s"),
-                (span.style.superscript, "sup"),
-                (span.style.subscript, "sub"),
-            ] {
+            for (on, tag) in [(span.style.bold, "b"), (span.style.italic, "i")] {
                 if on {
                     out.push('<');
                     out.push_str(tag);
@@ -110,7 +110,12 @@ impl Span {
                 }
             }
 
-            escape_into(&span.text, &mut out);
+            for (i, line) in letter(&span.text, span.style).split('\n').enumerate() {
+                if i > 0 {
+                    out.push_str("<br>");
+                }
+                escape_into(line, &mut out);
+            }
 
             for tag in open.iter().rev() {
                 out.push_str("</");
@@ -119,6 +124,25 @@ impl Span {
             }
         }
         out
+    }
+
+    /// Render table rows as Qt `StyledText`: one line per row, `|` between
+    /// cells (`StyledText` draws tab as space).
+    ///
+    /// Cells rendered by [`Span::render_styled_text`]; same guarantees.
+    #[must_use]
+    pub fn render_styled_table(rows: &[Vec<TableCell>]) -> String {
+        let lines: Vec<String> = rows
+            .iter()
+            .map(|row| {
+                let cells: Vec<String> = row
+                    .iter()
+                    .map(|cell| Span::render_styled_text(&cell.spans))
+                    .collect();
+                cells.join(" | ")
+            })
+            .collect();
+        lines.join("<br>")
     }
 
     /// Concatenated text of span sequence, no markup.
@@ -137,7 +161,6 @@ pub(crate) fn escape_into(raw: &str, out: &mut String) {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
             _ => out.push(ch),
         }
     }
@@ -157,7 +180,7 @@ pub enum MediaFetch {
 /// A table cell: a span run plus whether it came from `<th>`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct TableCell {
-    /// The cell's contents.
+    /// The cell's contents, on one line.
     pub spans: Vec<Span>,
     /// `true` for a `<th>` cell.
     pub header: bool,
@@ -192,6 +215,8 @@ pub enum BlockKind {
         /// Marker number on first block of ordered item; `None` for bullets and
         /// continuation text.
         number: Option<u32>,
+        /// `true` for text after an item's first: belongs to it, no marker.
+        continued: bool,
         /// Nesting depth, already clamped to the parser's list-depth cap.
         indent: u8,
         /// The item text.
@@ -232,6 +257,9 @@ pub enum BlockKind {
         /// picks between the two. Always `http`/`https`, like [`Span::link`].
         link: Option<MediaUrl>,
     },
+    /// Table of data. Layout table (one column of content, or cells holding more
+    /// than text) becomes its content's own blocks instead.
+    ///
     /// Fixed three-level nesting: rows of cells of spans. Not self-referential,
     /// so drop-recursion argument above doesn't apply.
     Table {
@@ -331,7 +359,7 @@ mod tests {
         assert!(!out.contains("<script>"), "raw tag survived: {out}");
         assert_eq!(
             out,
-            "&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt; &amp; &quot;quoted&quot;"
+            "&lt;script&gt;alert('xss')&lt;/script&gt; &amp; &quot;quoted&quot;"
         );
     }
 
@@ -347,6 +375,49 @@ mod tests {
             link: None,
         }];
         assert_eq!(Span::render_styled_text(&spans), "<b><i>hi</i></b>");
+    }
+
+    #[test]
+    fn a_table_keeps_its_links_rows_and_cells_apart() {
+        let cell = |text: &str, link: Option<&str>| TableCell {
+            spans: vec![Span {
+                link: link.and_then(MediaUrl::parse),
+                ..Span::plain(text)
+            }],
+            header: false,
+        };
+        let rows = vec![
+            vec![cell("a<b>", None), cell("one", Some("https://a.example/"))],
+            vec![cell("c", None), cell("two", None)],
+        ];
+        assert_eq!(
+            Span::render_styled_table(&rows),
+            "a&lt;b&gt; | <a href=\"https://a.example/\">one</a><br>c | two"
+        );
+    }
+
+    #[test]
+    fn no_address_can_close_its_href() {
+        let hostile = "\"'<>&";
+        for address in [
+            format!("https://u{hostile}:p{hostile}@a.example/"),
+            "https://a\"'&b.example/".to_owned(),
+            format!("https://a.example/{hostile}"),
+            format!("https://a.example/?q={hostile}"),
+            format!("https://a.example/#{hostile}"),
+        ] {
+            let spans = vec![Span {
+                link: Some(MediaUrl::parse(&address).unwrap()),
+                ..Span::plain("x")
+            }];
+            let out = Span::render_styled_text(&spans);
+            let href = out
+                .strip_prefix("<a href=\"")
+                .and_then(|rest| rest.strip_suffix("\">x</a>"))
+                .unwrap();
+            assert!(!href.contains(['"', '\'', '<', '>']), "{address}: {href}");
+            assert!(href.contains('&'), "{address}: {href}");
+        }
     }
 
     #[test]

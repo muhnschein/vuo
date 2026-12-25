@@ -52,6 +52,11 @@ pub struct TransportConfig {
     /// Shrinking deadline, not per-hop: per-hop × `max_redirects` lets slow
     /// redirector hold sync 4× longer.
     pub request_timeout: Duration,
+    /// How long unused connection may be reused.
+    ///
+    /// Covers requests of one sync. Longer → next refresh goes out on
+    /// connection that network change killed, waits whole read timeout.
+    pub pool_idle_timeout: Duration,
     /// Hard cap on any response body (§9.1: this is a phone).
     pub max_response_bytes: usize,
     /// Most redirect hops [`Transport::send`] follows before refusing.
@@ -69,6 +74,7 @@ impl Default for TransportConfig {
             connect_timeout: Duration::from_secs(15),
             read_timeout: Duration::from_secs(30),
             request_timeout: Duration::from_secs(120),
+            pool_idle_timeout: Duration::from_secs(10),
             max_response_bytes: 32 * 1024 * 1024,
             max_redirects: 3,
             extra_ca_pem: None,
@@ -111,18 +117,19 @@ impl Transport {
     ///
     /// # Errors
     ///
-    /// [`Error::Config`] when `origin` not `http`/`https` or has no host,
-    /// `extra_ca_pem` invalid PEM or holds no certificates, or either HTTP
-    /// client can't be built.
+    /// - [`Error::Address`] when `origin` not `http`/`https` or has no host.
+    /// - [`Error::CustomCa`] when `extra_ca_pem` invalid PEM or holds no
+    ///   certificates.
+    /// - [`Error::Config`] when either HTTP client can't be built.
     pub fn new(origin: Url, token: ApiToken, config: &TransportConfig) -> Result<Self> {
         if !matches!(origin.scheme(), "http" | "https") {
-            return Err(Error::Config(format!(
+            return Err(Error::Address(format!(
                 "server URL must be http or https, got {:?}",
                 origin.scheme()
             )));
         }
         if origin.cannot_be_a_base() || origin.host_str().is_none() {
-            return Err(Error::Config("server URL has no host".to_owned()));
+            return Err(Error::Address("server URL has no host".to_owned()));
         }
 
         let base = || {
@@ -131,16 +138,17 @@ impl Transport {
                 .connect_timeout(config.connect_timeout)
                 .read_timeout(config.read_timeout)
                 .timeout(config.request_timeout)
+                .pool_idle_timeout(config.pool_idle_timeout)
                 .redirect(reqwest::redirect::Policy::none())
         };
 
         let mut api_builder = base();
         if let Some(pem) = &config.extra_ca_pem {
             let certs = reqwest::Certificate::from_pem_bundle(pem).map_err(|e| {
-                Error::Config(format!("the supplied CA certificate is not valid PEM: {e}"))
+                Error::CustomCa(format!("the supplied CA certificate is not valid PEM: {e}"))
             })?;
             if certs.is_empty() {
-                return Err(Error::Config(
+                return Err(Error::CustomCa(
                     "the supplied CA file contains no certificates".to_owned(),
                 ));
             }
@@ -189,6 +197,26 @@ impl Transport {
             && url.port_or_known_default() == self.origin.port_or_known_default()
     }
 
+    fn new_address(&self, requested: &Url, target: &Url) -> Option<SafeUrl> {
+        if self.is_configured_origin(target) {
+            return None;
+        }
+        let base = self.origin.path().trim_end_matches('/');
+        let endpoint = requested.path().strip_prefix(base)?;
+        let mut address = target.clone();
+        if let Some(moved_base) = target.path().strip_suffix(endpoint) {
+            address.set_path(&format!("{moved_base}/"));
+        } else if self.origin.scheme() == "http"
+            && target.scheme() == "https"
+            && target.host_str() == self.origin.host_str()
+        {
+            address.set_path(self.origin.path());
+        } else {
+            return None;
+        }
+        Some(SafeUrl::from(address))
+    }
+
     /// Request, following redirects under explicit policy.
     ///
     /// Any non-redirect status (4xx, 5xx too) returns `Ok` for caller; except
@@ -198,7 +226,8 @@ impl Transport {
     ///
     /// [`Error::Transport`] when server unreachable, TLS fails, timeout
     /// (deadline covers every hop), redirect refused (too many hops,
-    /// missing/invalid `Location`, https downgrade, off configured origin), or
+    /// missing/invalid `Location`, https downgrade, off configured origin;
+    /// [`TransportKind::Moved`] when server moved to another address), or
     /// body over [`TransportConfig::max_response_bytes`] (declared or read).
     /// [`Error::Http`] for 304, 305, 306.
     pub async fn send(
@@ -207,6 +236,7 @@ impl Transport {
         url: Url,
         body: Option<Vec<u8>>,
     ) -> Result<BoundedResponse> {
+        let requested = url.clone();
         let mut current = url;
         let mut hops = 0usize;
         let started = std::time::Instant::now();
@@ -279,6 +309,14 @@ impl Transport {
                     });
                 }
 
+                if let Some(address) = self.new_address(&requested, &next) {
+                    return Err(Error::Transport {
+                        endpoint: safe,
+                        kind: TransportKind::Moved,
+                        detail: address.to_string(),
+                    });
+                }
+
                 if !self.is_configured_origin(&next) {
                     return Err(Error::Transport {
                         endpoint: safe,
@@ -339,9 +377,27 @@ impl Transport {
     }
 }
 
+fn cause<'a>(
+    e: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a (dyn std::error::Error + 'static)> {
+    match e
+        .downcast_ref::<std::io::Error>()
+        .and_then(std::io::Error::get_ref)
+    {
+        Some(wrapped) => Some(wrapped),
+        None => e.source(),
+    }
+}
+
+fn is_tls_failure(e: &reqwest::Error) -> bool {
+    std::iter::successors(std::error::Error::source(e), |e| cause(*e))
+        .filter_map(|e| e.downcast_ref::<std::io::Error>())
+        .any(|e| e.kind() == std::io::ErrorKind::InvalidData)
+}
+
 fn classify(e: &reqwest::Error, endpoint: &SafeUrl) -> Error {
     let kind = if e.is_connect() {
-        if format!("{e:?}").contains("certificate") || format!("{e:?}").contains("Tls") {
+        if is_tls_failure(e) {
             TransportKind::Tls
         } else {
             TransportKind::Connect
@@ -357,7 +413,7 @@ fn classify(e: &reqwest::Error, endpoint: &SafeUrl) -> Error {
         kind,
         detail: match kind {
             TransportKind::Timeout => "the server did not respond in time",
-            TransportKind::Tls => "the server's certificate could not be verified",
+            TransportKind::Tls => "no secure connection could be set up",
             TransportKind::Connect => "the server could not be reached",
             _ => "the request failed",
         }

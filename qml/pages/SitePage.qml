@@ -9,6 +9,9 @@ WebViewPage {
 
     property bool _visited: false
 
+    readonly property url addressShown:
+        site.item && /^https?:/i.test(site.item.webView.url) ? site.item.webView.url : page.url
+
     allowedOrientations: Orientation.All
 
     onStatusChanged: if (status === PageStatus.Active) {
@@ -44,7 +47,7 @@ WebViewPage {
                 MenuItem {
                     //% "Open in browser"
                     text: qsTrId("vuo-site-menu-browser")
-                    onClicked: Qt.openUrlExternally(page.url)
+                    onClicked: Qt.openUrlExternally(page.addressShown)
                 }
             }
 

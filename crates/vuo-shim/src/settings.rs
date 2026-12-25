@@ -13,7 +13,7 @@
 
 use qmetaobject::{qt_base_class, qt_method, qt_property, qt_signal, QObject, QString};
 
-use crate::context::AppContext;
+use crate::context::{AppContext, Notice};
 use crate::worker::{self, Account, AppPaths, Command};
 
 /// How un-proxied third-party media treated. Integer to QML: this `qmetaobject`
@@ -95,6 +95,8 @@ pub fn mark_read_delay_seconds(index: i32) -> Option<i32> {
     }
 }
 
+const FIELD_MISSING: &str = "incomplete|fill in the server address and the API key first";
+
 /// Settings screen's backing object; see module docs.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(QObject, Default)]
@@ -115,9 +117,10 @@ pub struct Settings {
     configured: qt_property!(bool; READ is_configured NOTIFY changed),
 
     changed: qt_signal!(),
-    connectionTested: qt_signal!(ok: bool, message: QString),
+    connectionTested: qt_signal!(ok: bool, message: QString, oldVersion: QString),
 
     save: qt_method!(fn(&mut self)),
+    savePreferences: qt_method!(fn(&mut self)),
     reload: qt_method!(fn(&mut self)),
     testConnection: qt_method!(fn(&mut self)),
     pollNotice: qt_method!(fn(&mut self) -> bool),
@@ -125,6 +128,8 @@ pub struct Settings {
     ctx: Option<std::rc::Rc<AppContext>>,
 
     local_notice: Option<(bool, String)>,
+
+    awaited_test: u64,
 }
 
 impl Settings {
@@ -200,11 +205,39 @@ impl Settings {
         self.changed();
     }
 
-    fn store(&mut self, paths: &AppPaths) {
-        tracing::info!("saving the account");
-        let account = Account {
-            server_url: self.serverUrl.to_string().trim().to_owned(),
-            token: self.apiKey.to_string().trim().to_owned(),
+    fn savePreferences(&mut self) {
+        let Some(paths) = AppPaths::resolve() else {
+            tracing::warn!("no data directory: the settings cannot be stored");
+            return;
+        };
+        self.save_preferences_to(&paths);
+    }
+
+    /// Store everything but server address and API key, which stay as stored.
+    ///
+    /// For switches and menus, stored as they change. Address and key wait for
+    /// [`save_to`](Self::save_to): half-typed address must not get the key.
+    pub fn save_preferences_to(&mut self, paths: &AppPaths) {
+        self.store_preferences(paths);
+        self.changed();
+    }
+
+    fn store_preferences(&mut self, paths: &AppPaths) {
+        match worker::load_account(&paths.account) {
+            Ok(stored) => {
+                let account = Account {
+                    server_url: stored.server_url,
+                    token: stored.token,
+                    ..self.preferences()
+                };
+                self.write(paths, &account);
+            }
+            Err(e) => tracing::warn!(error = %e, "no stored account to add the settings to"),
+        }
+    }
+
+    fn preferences(&self) -> Account {
+        Account {
             use_custom_ca: self.useCustomCa,
             media_policy: self.mediaPolicy,
             sync_interval_index: self.syncIntervalIndex,
@@ -212,20 +245,36 @@ impl Settings {
             mark_read_delay_index: self.markReadDelayIndex,
             retention_index: self.retentionIndex,
             notify_new_articles: self.notifyNewArticles,
+            ..Account::default()
+        }
+    }
+
+    fn store(&mut self, paths: &AppPaths) {
+        let account = Account {
+            server_url: self.serverUrl.to_string().trim().to_owned(),
+            token: self.apiKey.to_string().trim().to_owned(),
+            ..self.preferences()
         };
         if account.server_url.is_empty() || account.token.is_empty() {
+            self.store_preferences(paths);
+            self.local_notice = Some((false, FIELD_MISSING.to_owned()));
             return;
         }
-        if let Err(e) = worker::save_account(&paths.account, &account) {
+        self.write(paths, &account);
+    }
+
+    fn write(&mut self, paths: &AppPaths, account: &Account) {
+        tracing::info!("saving the account");
+        if let Err(e) = worker::save_account(&paths.account, account) {
             tracing::warn!(error = %e, "could not write the account file");
-            self.local_notice = Some((false, e.to_string()));
+            self.local_notice = Some((false, e.reason()));
             return;
         }
         tracing::info!("the account file is written");
 
         if let Err(e) = crate::context::refresh(paths) {
             tracing::warn!(error = %e, "the saved account did not yield a usable context");
-            self.local_notice = Some((false, e.to_string()));
+            self.local_notice = Some((false, e.reason()));
         }
 
         if let Some(ctx) = self.ctx.clone().or_else(crate::context::current) {
@@ -266,6 +315,7 @@ impl Settings {
     /// must never give.
     pub fn test_connection_with(&mut self, paths: &AppPaths) {
         self.local_notice = None;
+        self.awaited_test = 0;
         tracing::info!("testing the connection");
         self.store(paths);
         self.ask_the_worker();
@@ -279,14 +329,14 @@ impl Settings {
         }
 
         let Some(ctx) = self.ctx.clone().or_else(crate::context::current) else {
-            self.local_notice = Some((
-                false,
-                "fill in the server address and the API key first".to_owned(),
-            ));
+            self.local_notice = Some((false, FIELD_MISSING.to_owned()));
             return;
         };
 
-        if ctx.send(Command::TestConnection) {
+        self.awaited_test = ctx.signal().next_test();
+        if ctx.send(Command::TestConnection {
+            test: self.awaited_test,
+        }) {
             tracing::info!("the test is queued for the worker");
         } else {
             self.local_notice = Some((
@@ -298,7 +348,7 @@ impl Settings {
 
     fn pollNotice(&mut self) -> bool {
         if let Some((ok, message)) = self.local_notice.take() {
-            self.on_connection_tested(ok, &message);
+            self.on_connection_tested(ok, &message, "");
             return true;
         }
         let Some(ctx) = self.ctx.clone().or_else(crate::context::current) else {
@@ -309,24 +359,34 @@ impl Settings {
     }
 
     /// `Settings::pollNotice` against explicit signal: worker → page round trip
-    /// testable without QML engine or context.
+    /// testable without QML engine or context. Answer to an earlier test is
+    /// dropped: page shows what it asked last.
     pub fn poll_notice_from(&mut self, signal: &crate::context::SyncSignal) -> bool {
-        match signal.take_notice() {
-            Some(crate::context::Notice::ConnectionTested { ok, message }) => {
-                self.on_connection_tested(ok, &message);
-                true
-            }
-            Some(other) => {
-                signal.post(other);
-                false
-            }
-            None => false,
+        let owned = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+        let Some(Notice::ConnectionTested {
+            test,
+            ok,
+            message,
+            old_version,
+        }) = signal.take_notice(owned)
+        else {
+            return false;
+        };
+        if test != self.awaited_test {
+            return false;
         }
+        self.on_connection_tested(ok, &message, old_version.as_deref().unwrap_or_default());
+        true
     }
 
     /// Fire the QML-visible signal. Reached through `Settings::pollNotice`.
-    pub fn on_connection_tested(&mut self, ok: bool, message: &str) {
-        self.connectionTested(ok, QString::from(message.to_owned()));
+    /// `old_version` empty unless server too old to take favourites.
+    pub fn on_connection_tested(&mut self, ok: bool, message: &str, old_version: &str) {
+        self.connectionTested(
+            ok,
+            QString::from(message.to_owned()),
+            QString::from(old_version.to_owned()),
+        );
     }
 
     /// The chosen sync interval in minutes, or `None` for "Manual only".
@@ -429,7 +489,12 @@ mod tests {
         const SOURCE: &str = include_str!("settings.rs");
         const EMIT: &str = "self.changed()";
 
-        for signature in ["fn save_to(", "fn test_connection_with(", "fn reload("] {
+        for signature in [
+            "fn save_to(",
+            "fn save_preferences_to(",
+            "fn test_connection_with(",
+            "fn reload(",
+        ] {
             let body = method_body(SOURCE, signature);
             let emit = body
                 .rfind(EMIT)
@@ -441,7 +506,12 @@ mod tests {
             );
         }
 
-        for signature in ["fn store(", "fn ask_the_worker("] {
+        for signature in [
+            "fn store(",
+            "fn store_preferences(",
+            "fn write(",
+            "fn ask_the_worker(",
+        ] {
             let body = method_body(SOURCE, signature);
             assert!(
                 !body.contains(EMIT),
@@ -497,6 +567,91 @@ mod tests {
     }
 
     #[test]
+    fn a_blank_field_is_named_instead_of_testing_the_stored_account() {
+        for (server, key) in [("http://127.0.0.1:9/", " "), ("", "k2")] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let paths = temp_paths(&dir);
+            let mut s = Settings {
+                serverUrl: QString::from("http://127.0.0.1:9/"),
+                apiKey: QString::from("k"),
+                ..Settings::default()
+            };
+            s.save_to(&paths);
+
+            s.serverUrl = QString::from(server);
+            s.apiKey = QString::from(key);
+            s.test_connection_with(&paths);
+            let (ok, message) = s.local_notice.clone().expect("a field is missing");
+            assert!(!ok);
+            assert!(message.contains("fill in"), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_blank_field_does_not_cost_the_other_changes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        let mut s = Settings {
+            serverUrl: QString::from("http://127.0.0.1:9/"),
+            apiKey: QString::from("k"),
+            ..Settings::default()
+        };
+        s.save_to(&paths);
+
+        s.serverUrl = QString::from("http://127.0.0.2:9/");
+        s.apiKey = QString::default();
+        s.notifyNewArticles = true;
+        s.save_to(&paths);
+
+        let stored = worker::load_account(&paths.account).expect("the account file");
+        assert!(stored.notify_new_articles);
+        assert_eq!(stored.token, "k", "a blank field never erases the key");
+        assert_eq!(
+            stored.server_url, "http://127.0.0.1:9/",
+            "nor does the stored key go to an address typed without one"
+        );
+    }
+
+    #[test]
+    fn a_changed_preference_never_stores_a_half_typed_address() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        let mut s = Settings {
+            serverUrl: QString::from("http://127.0.0.1:9/"),
+            apiKey: QString::from("k"),
+            ..Settings::default()
+        };
+        s.save_to(&paths);
+        let before = crate::context::current().expect("a context");
+
+        s.serverUrl = QString::from("http://127.0.0.2");
+        s.apiKey = QString::from("k2");
+        s.mediaPolicy = MEDIA_ALLOW;
+        s.syncIntervalIndex = 2;
+        s.markReadDelayIndex = MARK_READ_IMMEDIATELY;
+        s.retentionIndex = 1;
+        s.wifiOnly = true;
+        s.notifyNewArticles = true;
+        s.useCustomCa = true;
+        s.save_preferences_to(&paths);
+
+        let stored = worker::load_account(&paths.account).expect("the account file");
+        assert_eq!(stored.server_url, "http://127.0.0.1:9/");
+        assert_eq!(stored.token, "k");
+        assert_eq!(stored.media_policy, MEDIA_ALLOW);
+        assert_eq!(stored.sync_interval_index, 2);
+        assert_eq!(stored.mark_read_delay_index, MARK_READ_IMMEDIATELY);
+        assert_eq!(stored.retention_index, 1);
+        assert!(stored.wifi_only);
+        assert!(stored.notify_new_articles);
+        assert!(stored.use_custom_ca);
+
+        let now = crate::context::current().expect("a context");
+        assert_eq!(now.instance(), before.instance());
+        assert_eq!(now.media_policy(), MEDIA_ALLOW, "in force at once");
+    }
+
+    #[test]
     fn an_account_file_from_an_older_build_still_loads() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("account.json");
@@ -525,7 +680,10 @@ mod tests {
     fn a_worker_result_reaches_the_settings_page() {
         let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
 
-        let mut s = Settings::default();
+        let mut s = Settings {
+            awaited_test: 1,
+            ..Settings::default()
+        };
         assert!(
             !s.poll_notice_from(&signal),
             "nothing pending: the page must not be told anything"
@@ -533,9 +691,11 @@ mod tests {
 
         let writer = std::sync::Arc::clone(&signal);
         std::thread::spawn(move || {
-            writer.post(crate::context::Notice::ConnectionTested {
+            writer.post(Notice::ConnectionTested {
+                test: 1,
                 ok: true,
                 message: "alice".to_owned(),
+                old_version: None,
             });
         })
         .join()
@@ -550,15 +710,100 @@ mod tests {
             "and it is one-shot: a drained notice must not repeat forever"
         );
 
-        signal.post(crate::context::Notice::SubscriptionChanged {
+        signal.post(Notice::Unsubscribed {
             ok: false,
             message: "no".to_owned(),
         });
         assert!(!s.poll_notice_from(&signal));
         assert!(
-            signal.take_notice().is_some(),
+            signal.take_notice(|_| true).is_some(),
             "a notice this page does not handle must stay for the one that does"
         );
+    }
+
+    #[test]
+    fn a_connection_test_never_shows_the_answer_for_the_previous_address() {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        use std::sync::mpsc;
+
+        const HANG_GUARD: std::time::Duration = std::time::Duration::from_secs(20);
+
+        fn held_server(user: &str) -> (QString, mpsc::Receiver<()>, mpsc::Sender<()>) {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            let url = format!("http://{}/", listener.local_addr().expect("address"));
+            let body = format!(r#"{{"id":1,"username":"{user}"}}"#);
+            let (reached, on_reached) = mpsc::channel();
+            let (release, on_release) = mpsc::channel::<()>();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(listener.accept().expect("accept").0);
+                let mut line = String::new();
+                while reader.read_line(&mut line).expect("line") > 2 {
+                    line.clear();
+                }
+                reached.send(()).expect("reached");
+                on_release.recv().ok();
+                write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("answer");
+            });
+            (QString::from(url), on_reached, release)
+        }
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        let (old, old_reached, release_old) = held_server("old");
+        let (new, new_reached, release_new) = held_server("new");
+        let mut s = Settings {
+            serverUrl: old,
+            apiKey: QString::from("k"),
+            ..Settings::default()
+        };
+        s.test_connection_with(&paths);
+        old_reached
+            .recv_timeout(HANG_GUARD)
+            .expect("the first test is under way");
+
+        s.serverUrl = new;
+        s.test_connection_with(&paths);
+        release_old.send(()).expect("the old server answers");
+        new_reached
+            .recv_timeout(HANG_GUARD)
+            .expect("the second test is under way");
+        assert!(
+            !s.pollNotice(),
+            "the page shows the previous address's answer"
+        );
+
+        release_new.send(()).expect("the new server answers");
+        let asked = std::time::Instant::now();
+        while !s.pollNotice() {
+            assert!(asked.elapsed() < HANG_GUARD, "the second test never ends");
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn a_test_that_stops_at_a_blank_field_forgets_the_one_before_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        let mut s = Settings {
+            awaited_test: 1,
+            ..Settings::default()
+        };
+        s.test_connection_with(&paths);
+        assert!(s.pollNotice(), "the page is told about the blank field");
+
+        let signal = crate::context::SyncSignal::default();
+        signal.post(Notice::ConnectionTested {
+            test: 1,
+            ok: true,
+            message: "alice".to_owned(),
+            old_version: None,
+        });
+        assert!(!s.poll_notice_from(&signal), "an answer nobody waits for");
     }
 
     #[test]
@@ -581,7 +826,7 @@ mod tests {
             .expect("configuring an account must make the app usable without a restart");
         assert_eq!(ctx.instance().as_str(), "http://127.0.0.1:9/");
         assert!(
-            ctx.send(Command::TestConnection),
+            ctx.send(Command::TestConnection { test: 1 }),
             "and there must be a worker listening for the command"
         );
         assert!(
@@ -650,17 +895,33 @@ mod tests {
         );
 
         let mut s = Settings {
-            serverUrl: QString::from("10.77.0.1:8083"),
+            serverUrl: QString::from("ftp://10.77.0.1/"),
             apiKey: QString::from("k"),
             ..Settings::default()
         };
         s.test_connection_with(&paths);
         let (ok, message) = s.local_notice.clone().expect("a reason");
         assert!(!ok);
-        assert!(
-            message.contains("scheme"),
-            "the message must name what is missing: {message}"
-        );
+        assert!(message.starts_with("address|"), "{message}");
+    }
+
+    #[test]
+    fn an_address_without_a_scheme_is_reached_over_https() {
+        for (typed, meant) in [
+            ("vuo-test.invalid", "https://vuo-test.invalid/"),
+            ("vuo-test.invalid:8080", "https://vuo-test.invalid:8080/"),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let mut s = Settings {
+                serverUrl: QString::from(typed),
+                apiKey: QString::from("k"),
+                ..Settings::default()
+            };
+            s.save_to(&temp_paths(&dir));
+            let ctx = crate::context::current()
+                .unwrap_or_else(|| panic!("{typed}: accepted, yet the app has no context"));
+            assert_eq!(ctx.instance().as_str(), meant, "{typed}");
+        }
     }
 
     #[test]
@@ -694,6 +955,39 @@ mod tests {
         assert!(
             !reopened.useCustomCa,
             "and nothing turns the CA switch on by itself"
+        );
+    }
+
+    #[test]
+    fn a_ca_file_that_is_no_certificate_fails_the_connection_test() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        std::fs::write(&paths.ca_certificate, [0x30u8, 0x82, 0x03, 0x01]).expect("write");
+        let mut s = Settings {
+            serverUrl: QString::from("https://vuo-test.invalid/"),
+            apiKey: QString::from("k"),
+            useCustomCa: true,
+            ..Settings::default()
+        };
+        s.test_connection_with(&paths);
+        assert!(s.local_notice.is_none(), "{:?}", s.local_notice);
+
+        let ctx = crate::context::current().expect("a context");
+        let hang_guard = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let answer = loop {
+            if let Some(notice) = ctx.signal().take_notice(|_| true) {
+                break notice;
+            }
+            assert!(
+                std::time::Instant::now() < hang_guard,
+                "the connection test never answered"
+            );
+            std::thread::yield_now();
+        };
+        assert!(
+            matches!(&answer, Notice::ConnectionTested { ok: false, message, .. }
+                if message.contains("certificate")),
+            "{answer:?}"
         );
     }
 

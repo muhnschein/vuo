@@ -68,6 +68,7 @@ Page {
     }
 
     allowedOrientations: Orientation.All
+    palette.colorScheme: Theme.LightOnDark
 
     Rectangle {
         anchors.fill: parent
@@ -159,7 +160,7 @@ Page {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        color: Theme.secondaryHighlightColor
+        color: page.palette.secondaryHighlightColor
         //% "The image could not be loaded."
         text: qsTrId("vuo-image-failed")
     }
@@ -180,6 +181,6 @@ Page {
         textFormat: Text.PlainText
         text: page.alt
         font.pixelSize: Theme.fontSizeExtraSmall
-        color: Theme.secondaryColor
+        color: page.palette.secondaryColor
     }
 }

@@ -48,6 +48,9 @@ pub enum TransportKind {
     /// A redirect was refused by policy: too many hops, a cross-origin jump,
     /// or a downgrade to plaintext (§9.1).
     RedirectRefused,
+    /// Server redirects this same request to another address, not followed
+    /// (§9.1). `detail` = address to enter instead.
+    Moved,
     /// The request was cancelled by the caller.
     Cancelled,
     /// Anything else the HTTP stack reported.
@@ -58,14 +61,25 @@ impl fmt::Display for TransportKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = match self {
             TransportKind::Connect => "could not reach the server",
-            TransportKind::Tls => "TLS handshake or certificate verification failed",
+            TransportKind::Tls => {
+                "the server does not use https, or its certificate could not be verified. \
+                 Your own CA certificate can be added in the settings"
+            }
             TransportKind::Timeout => "timed out",
             TransportKind::BodyTooLarge => "response body exceeded the size cap",
             TransportKind::RedirectRefused => "redirect refused by policy",
+            TransportKind::Moved => "the server redirects to another address",
             TransportKind::Cancelled => "cancelled",
             TransportKind::Other => "transport error",
         };
         f.write_str(s)
+    }
+}
+
+fn transport_text(kind: TransportKind, endpoint: &SafeUrl, detail: &str) -> String {
+    match kind {
+        TransportKind::Moved => format!("the server redirects to {detail}. Use that address"),
+        _ => format!("{kind} ({endpoint})"),
     }
 }
 
@@ -80,8 +94,21 @@ pub enum Error {
     #[error("configuration error: {0}")]
     Config(String),
 
+    /// Server address not usable. Raised before any I/O.
+    #[error("{0}")]
+    Address(String),
+
+    /// User's own CA certificate missing or unusable. Raised before any I/O.
+    #[error("{0}")]
+    CustomCa(String),
+
+    /// Mirror holds another account than server serves: its ids mean something
+    /// else there. Raised before request naming one; sync starts mirror over.
+    #[error("this still belongs to the previous account; refresh first")]
+    AnotherAccount,
+
     /// No HTTP response was obtained.
-    #[error("{kind} ({endpoint})")]
+    #[error("{}", transport_text(*kind, endpoint, detail))]
     Transport {
         /// The endpoint the request was for, with credentials and query removed.
         endpoint: SafeUrl,
@@ -194,6 +221,7 @@ impl Error {
             Error::Transport { kind, .. } => !matches!(
                 kind,
                 TransportKind::RedirectRefused
+                    | TransportKind::Moved
                     | TransportKind::BodyTooLarge
                     | TransportKind::Cancelled
             ),
@@ -215,6 +243,44 @@ impl Error {
                 ..
             }
         )
+    }
+
+    /// What UI shows: `code|detail`. `FailureText.qml` has words for each
+    /// `code`; detail = address, status, server's own words (foreign, plain
+    /// text), else this error's `Display`.
+    ///
+    /// 401 or 403 without Miniflux's `error_message` = proxy in front refused
+    /// request; key may be fine.
+    #[must_use]
+    pub fn reason(&self) -> String {
+        let (code, detail) = match self {
+            Error::Transport { kind, detail, .. } => match kind {
+                TransportKind::Connect => ("connect", None),
+                TransportKind::Tls => ("tls", None),
+                TransportKind::Timeout => ("timeout", None),
+                TransportKind::Moved => ("moved", Some(detail.clone())),
+                TransportKind::RedirectRefused => ("redirect", None),
+                TransportKind::BodyTooLarge => ("answer", None),
+                TransportKind::Cancelled | TransportKind::Other => ("interrupted", None),
+            },
+            Error::Http {
+                status: 401 | 403,
+                message,
+                ..
+            } => (if message.is_some() { "key" } else { "proxy" }, None),
+            Error::Http {
+                message: Some(message),
+                ..
+            } => ("server", Some(message.clone())),
+            Error::Http { status, .. } => ("status", Some(status.to_string())),
+            Error::Protocol(_) | Error::Item { .. } => ("answer", None),
+            Error::Db(_) | Error::Migration { .. } => ("storage", None),
+            Error::Address(_) => ("address", None),
+            Error::CustomCa(_) => ("certificate", None),
+            Error::AnotherAccount => ("account", None),
+            Error::Config(_) | Error::Content(_) | Error::Cancelled => ("other", None),
+        };
+        format!("{code}|{}", detail.unwrap_or_else(|| self.to_string()))
     }
 
     pub(crate) fn item(kind: &'static str, id: Option<i64>, reason: impl Into<String>) -> Self {
@@ -277,9 +343,49 @@ mod tests {
         assert!(server.is_transient());
     }
 
+    fn code(error: &Error) -> String {
+        let reason = error.reason();
+        reason.split_once('|').expect("a code").0.to_owned()
+    }
+
+    #[test]
+    fn the_key_is_blamed_only_when_miniflux_itself_rejected_it() {
+        let refused = |status, message: Option<&str>| Error::Http {
+            status,
+            endpoint: ep(),
+            message: message.map(str::to_owned),
+        };
+        for status in [401, 403] {
+            assert_eq!(code(&refused(status, Some("access unauthorized"))), "key");
+            assert_eq!(code(&refused(status, None)), "proxy");
+        }
+        assert_eq!(
+            refused(500, Some("database is locked")).reason(),
+            "server|database is locked"
+        );
+        assert_eq!(refused(502, None).reason(), "status|502");
+    }
+
+    #[test]
+    fn a_reason_without_an_argument_of_its_own_keeps_the_full_text() {
+        let unreachable = Error::Transport {
+            endpoint: ep(),
+            kind: TransportKind::Connect,
+            detail: "the server could not be reached".to_owned(),
+        };
+        assert_eq!(
+            unreachable.reason(),
+            "connect|could not reach the server (https://miniflux.example/v1/entries)"
+        );
+    }
+
     #[test]
     fn policy_refusals_are_not_transient() {
-        for kind in [TransportKind::RedirectRefused, TransportKind::BodyTooLarge] {
+        for kind in [
+            TransportKind::RedirectRefused,
+            TransportKind::Moved,
+            TransportKind::BodyTooLarge,
+        ] {
             let e = Error::Transport {
                 endpoint: ep(),
                 kind,

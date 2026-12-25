@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 
 use qmetaobject::{
     qt_base_class, qt_method, qt_property, qt_signal, QAbstractListModel, QByteArray, QMetaType,
-    QModelIndex, QObject, QString, QVariant, QVariantList, USER_ROLE,
+    QModelIndex, QObject, QString, QVariant, QVariantList, QVariantMap, USER_ROLE,
 };
 use vuo_core::db::store;
 #[allow(unused_imports)]
@@ -35,7 +35,7 @@ use vuo_core::search::{MatchKind, SearchQuery};
 
 use crate::search::{Found, SearchPoll, SearchRequest};
 
-use crate::context::AppContext;
+use crate::context::{AppContext, Notice};
 use crate::worker::{self, Command};
 
 /// Rows loaded into list model at once, and what `loadMore` adds.
@@ -308,14 +308,11 @@ enum Publish {
     /// Every list but search. Reset makes view start over at top: sync landing
     /// while reader is down list would throw them back up.
     Reset,
-    /// Never reset: single run of ADDED rows, all held rows still there in
-    /// place, is inserted; else every held row removed, every fresh one
-    /// inserted.
+    /// Never reset: as [`Publish::Reset`], but rows that swapped places → every
+    /// held row removed, every fresh one inserted.
     ///
-    /// For search. Run = shape of group's "Load more"; reset would throw reader
-    /// to top from bottom of group. Any reset (view starting over) also hands
-    /// focus to first row, taking it and keyboard off search field in view
-    /// header on every typing pause.
+    /// For search. Any reset (view starting over) also hands focus to first
+    /// row, taking it and keyboard off search field on every typing pause.
     Search,
 }
 
@@ -386,6 +383,10 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
         return false;
     }
 
+    if let Some(steps) = ordered_steps(&held_ids, &fresh_ids) {
+        return apply_steps(model, fresh, &steps);
+    }
+
     if how == Publish::Search {
         if let Some(last) = held_ids
             .len()
@@ -407,10 +408,6 @@ fn publish_rows_as<M: RowList>(model: &mut M, fresh: Vec<M::Row>, how: Publish) 
         }
         model.emit_count_changed();
         return false;
-    }
-
-    if let Some(steps) = ordered_steps(&held_ids, &fresh_ids) {
-        return apply_steps(model, fresh, &steps);
     }
 
     model.begin_reset_model();
@@ -574,6 +571,10 @@ impl Scope {
         }
     }
 
+    fn keeps_place(self) -> bool {
+        !matches!(self, Scope::Unread | Scope::Starred)
+    }
+
     /// Decode integer pair QML passes. No `QEnum` registration on Qt 5.6 here:
     /// scope crosses as two ints.
     #[must_use]
@@ -602,11 +603,14 @@ pub struct EntryModel {
     setScope: qt_method!(fn(&mut self, kind: i32, id: i64)),
     refresh: qt_method!(fn(&mut self)),
     entryIdAt: qt_method!(fn(&self, row: i32) -> i64),
+    allIds: qt_method!(fn(&self) -> QVariantList),
 
     setRead: qt_method!(fn(&mut self, row: i32, read: bool)),
     setReadMany: qt_method!(fn(&mut self, ids: QVariantList, read: bool)),
     setStarred: qt_method!(fn(&mut self, row: i32, starred: bool)),
     requestSync: qt_method!(fn(&mut self)),
+    total: qt_property!(i32; READ total NOTIFY countChanged),
+    cameToFront: qt_method!(fn(&self)),
     unreadTotal: qt_property!(i32; READ unread_total NOTIFY countChanged),
     syncing: qt_property!(bool; READ is_syncing NOTIFY syncingChanged),
     syncingChanged: qt_signal!(),
@@ -623,6 +627,9 @@ pub struct EntryModel {
     /// Page shows fixed translated line, offers Settings; `syncError` empty
     /// then: server phrasing for bad key not actionable.
     pub syncErrorIsAuth: qt_property!(bool; NOTIFY syncStateChanged),
+    /// Moves with every failure and every end of one: page and cover tell a
+    /// second failure in the same words from the first.
+    pub syncErrorSerial: qt_property!(i32; NOTIFY syncStateChanged),
     syncStateChanged: qt_signal!(),
     pollSync: qt_method!(fn(&mut self) -> bool),
     markAllRead: qt_method!(fn(&mut self)),
@@ -726,9 +733,17 @@ impl EntryModel {
             .flatten()
             .is_some();
         if applied {
-            for id in &ids {
-                self.mark_row(*id, Some(!read), None);
+            let ids: HashSet<i64> = ids.into_iter().map(EntryId::get).collect();
+            for index in 0..self.rows.len() {
+                if self
+                    .rows
+                    .get(index)
+                    .is_some_and(|row| ids.contains(&row.id))
+                {
+                    self.mark_row_at(index, Some(!read), None);
+                }
             }
+            self.countChanged();
             self.announce_local_change(&ctx);
             ctx.send(Command::FlushOutbox);
         }
@@ -751,19 +766,30 @@ impl EntryModel {
     }
 
     fn announce_local_change(&mut self, ctx: &AppContext) {
-        ctx.signal().bump();
-        self.seen_generation = ctx.signal().generation();
+        ctx.signal().bump_seen(&mut self.seen_generation);
     }
 
     fn requestSync(&mut self) {
-        let Some(ctx) = self.context().or_else(crate::context::refresh_current) else {
-            return;
+        let ctx = self
+            .context()
+            .map_or_else(crate::context::refresh_current, Ok);
+        self.request_sync_with(ctx);
+    }
+
+    fn request_sync_with(&mut self, ctx: vuo_core::Result<std::rc::Rc<AppContext>>) {
+        let ctx = match ctx {
+            Ok(ctx) => ctx,
+            Err(e) => {
+                tracing::warn!(error = %e, "no usable account to refresh");
+                self.syncErrorIsAuth = false;
+                self.syncError = QString::from(e.reason());
+                self.syncErrorSerial = self.syncErrorSerial.wrapping_sub(1);
+                self.syncStateChanged();
+                return;
+            }
         };
-        if !self.syncError.to_string().is_empty() || self.syncErrorIsAuth {
-            self.syncError = QString::from(String::new());
-            self.syncErrorIsAuth = false;
-            self.syncStateChanged();
-        }
+        ctx.signal().clear_failure();
+        self.read_last_sync(ctx.signal());
         ctx.signal().mark_refreshed();
         self.reload_fresh();
         self.announce_local_change(&ctx);
@@ -773,6 +799,12 @@ impl EntryModel {
         }
         self.seen_running = ctx.signal().is_running();
         self.syncingChanged();
+    }
+
+    fn cameToFront(&self) {
+        if let Some(ctx) = self.context() {
+            ctx.send(Command::CameToFront);
+        }
     }
 
     fn is_syncing(&self) -> bool {
@@ -790,7 +822,7 @@ impl EntryModel {
             self.syncingChanged();
         }
 
-        self.drain_notice(ctx.signal());
+        self.read_last_sync(ctx.signal());
 
         let generation = ctx.signal().generation();
         if generation == self.seen_generation {
@@ -801,20 +833,57 @@ impl EntryModel {
         true
     }
 
-    /// Take sync failure off signal, if waiting.
-    ///
-    /// Anything not owned put back for page that owns it (same discipline as
-    /// `Settings::poll_notice_from`).
-    pub fn drain_notice(&mut self, signal: &crate::context::SyncSignal) {
-        match signal.take_notice() {
-            Some(crate::context::Notice::SyncFailed { auth, message }) => {
-                self.syncErrorIsAuth = auth;
-                self.syncError = QString::from(message);
-                self.syncStateChanged();
-            }
-            Some(other) => signal.post(other),
-            None => {}
-        }
+    fn read_last_sync(&mut self, signal: &crate::context::SyncSignal) {
+        let Some(last) = signal.last_sync_after(self.syncErrorSerial) else {
+            return;
+        };
+        let (auth, message) = last
+            .failure
+            .map_or_else(Default::default, |failure| (failure.auth, failure.message));
+        self.syncErrorIsAuth = auth;
+        self.syncError = QString::from(message);
+        self.syncErrorSerial = last.serial;
+        self.syncStateChanged();
+    }
+
+    fn total(&self) -> i32 {
+        let total = match self.scope.and_then(Scope::to_filter) {
+            Some(filter) => self
+                .context()
+                .and_then(|ctx| ctx.read(|db| store::count_entries(db.conn(), filter).unwrap_or(0)))
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(0)
+                .saturating_add(self.finished_ids().count()),
+            None => self.matches.title.saturating_add(self.matches.text),
+        };
+        i32::try_from(total).unwrap_or(i32::MAX)
+    }
+
+    fn finished_ids(&self) -> impl Iterator<Item = i64> + '_ {
+        self.rows
+            .iter()
+            .filter(|row| match self.scope {
+                Some(Scope::Unread) => !row.unread,
+                Some(Scope::Starred) => !row.starred,
+                _ => false,
+            })
+            .map(|row| row.id)
+    }
+
+    fn allIds(&self) -> QVariantList {
+        let Some(filter) = self.scope.and_then(Scope::to_filter) else {
+            return QVariantList::default();
+        };
+        self.context()
+            .and_then(|ctx| {
+                ctx.read(|db| store::entry_ids_matching(db.conn(), filter).unwrap_or_default())
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .map(EntryId::get)
+            .chain(self.finished_ids())
+            .map(QVariant::from)
+            .collect()
     }
 
     fn unread_total(&self) -> i32 {
@@ -965,8 +1034,14 @@ impl EntryModel {
     }
 
     fn setScope(&mut self, kind: i32, id: i64) {
-        self.scope = Some(Scope::from_qml(kind, id));
-        self.reload_fresh();
+        let scope = Scope::from_qml(kind, id);
+        let returning = self.scope == Some(scope) && scope.keeps_place();
+        self.scope = Some(scope);
+        if returning {
+            self.reload();
+        } else {
+            self.reload_fresh();
+        }
     }
 
     fn refresh(&mut self) {
@@ -1013,7 +1088,8 @@ impl EntryModel {
     /// stays, drawn in new state, until reader asks for fresh list; else it
     /// vanishes on next poll and rows below jump under thumb. Rows LEAVE only
     /// on manual refresh (`requestSync`), scope change, or "mark all as read"
-    /// (via `reload_fresh`). Rows still ARRIVE here (sync landing while open
+    /// (via `reload_fresh`), and off Unread and All when reader hides their
+    /// feed. Rows still ARRIVE here (sync landing while open
     /// shows new articles); kept row mirror lost (server deleted) goes.
     ///
     /// Rows that stay keep their order → only rows that left removed, only
@@ -1077,12 +1153,20 @@ impl EntryModel {
                     store::list_entries(db.conn(), filter, window, 0).unwrap_or_default();
                 full_window = i64::try_from(entries.len()).unwrap_or(i64::MAX) >= window;
                 let listed: HashSet<i64> = entries.iter().map(|e| e.id.get()).collect();
+                let hidden = match filter {
+                    store::EntryFilter::Unread | store::EntryFilter::All => {
+                        store::hidden_feeds(db.conn()).unwrap_or_default()
+                    }
+                    _ => Vec::new(),
+                };
                 for id in shown {
                     if listed.contains(&id) {
                         continue;
                     }
                     if let Ok(Some(entry)) = store::entry_list_row(db.conn(), EntryId(id)) {
-                        entries.push(entry);
+                        if !hidden.contains(&entry.feed_id) {
+                            entries.push(entry);
+                        }
                     }
                 }
                 entries
@@ -1223,6 +1307,13 @@ impl EntryModel {
         let Some(index) = self.rows.iter().position(|r| r.id == id.get()) else {
             return;
         };
+        self.mark_row_at(index, unread, starred);
+        if unread.is_some() {
+            self.countChanged();
+        }
+    }
+
+    fn mark_row_at(&mut self, index: usize, unread: Option<bool>, starred: Option<bool>) {
         if let Some(row) = self.rows.get_mut(index) {
             if let Some(u) = unread {
                 row.unread = u;
@@ -1234,9 +1325,6 @@ impl EntryModel {
         let Ok(i) = i32::try_from(index) else { return };
         let model_index = QAbstractListModel::row_index(self, i);
         QAbstractListModel::data_changed(self, model_index, model_index);
-        if unread.is_some() {
-            self.countChanged();
-        }
     }
 
     /// The rows as they stand, in display order.
@@ -1392,12 +1480,18 @@ pub struct FeedModel {
     feedIdAt: qt_method!(fn(&self, row: i32) -> i64),
     pollSync: qt_method!(fn(&mut self) -> bool),
     markFeedRead: qt_method!(fn(&mut self, row: i32)),
+    findFeeds: qt_method!(fn(&mut self, address: QString)),
+    /// Feeds the server found where reader has to choose: `{ title, url }` each,
+    /// FOREIGN TEXT, plain text only. Empty once shown, see `foundFeedsShown`.
+    pub foundFeeds: qt_property!(QVariantList; NOTIFY foundFeedsChanged),
+    foundFeedsShown: qt_method!(fn(&mut self)),
+    foundFeedsChanged: qt_signal!(),
     subscribe: qt_method!(fn(&mut self, feed_url: QString)),
-    unsubscribe: qt_method!(fn(&mut self, row: i32)),
+    unsubscribe: qt_method!(fn(&mut self, feed_id: i64)),
     updateFeed: qt_method!(
         fn(
             &mut self,
-            row: i32,
+            feed_id: i64,
             title: QString,
             category_id: i64,
             crawler: bool,
@@ -1405,20 +1499,25 @@ pub struct FeedModel {
             hide_globally: bool,
         ) -> bool
     ),
-    /// Pending result of last `updateFeed`, drained by edit page.
-    ///
-    /// See `EntryModel::syncError`: worker can't call into QML-owned object;
-    /// one-shot slot plus poll carries answer back.
-    pub updateError: qt_property!(QString; NOTIFY updateStateChanged),
-    /// Whether the last `updateFeed` succeeded; read beside `updateError`.
-    pub updateOk: qt_property!(bool; NOTIFY updateStateChanged),
-    /// Bumped per finished save: page tells repeat answer from stale one.
-    pub updateSerial: qt_property!(i32; NOTIFY updateStateChanged),
-    updateStateChanged: qt_signal!(),
+    /// What failed at the server and hasn't been shown yet: `"find"` (no feed at
+    /// that address), `"subscribe"`, `"unsubscribe"`, `"save"` (feed settings),
+    /// or empty. Stays until a page has shown it, see
+    /// `failureShown`.
+    pub failedAction: qt_property!(QString; NOTIFY failureChanged),
+    /// The server's reason for `failedAction`; for `"find"` the address. FOREIGN TEXT: plain text only.
+    pub failedReason: qt_property!(QString; NOTIFY failureChanged),
+    failureShown: qt_method!(fn(&mut self)),
+    failureChanged: qt_signal!(),
 
     rows: Vec<FeedRow>,
+    underway: HashMap<i64, EditsUnderway>,
     seen_generation: u64,
     ctx: Option<std::rc::Rc<AppContext>>,
+}
+
+struct EditsUnderway {
+    answers_due: usize,
+    as_sent: FeedRow,
 }
 
 impl FeedModel {
@@ -1437,9 +1536,9 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        self.drain_update_notice(ctx.signal());
+        let edits_answered = self.drain_notices(ctx.signal());
         let generation = ctx.signal().generation();
-        if generation == self.seen_generation {
+        if generation == self.seen_generation && !edits_answered {
             return false;
         }
         self.seen_generation = generation;
@@ -1460,8 +1559,41 @@ impl FeedModel {
             .is_some();
         if done {
             self.reload();
+            ctx.signal().bump_seen(&mut self.seen_generation);
             ctx.send(Command::FlushOutbox);
         }
+    }
+
+    fn findFeeds(&mut self, address: QString) {
+        let Some(ctx) = self.context() else { return };
+        let typed = address.to_string();
+        let typed = typed.trim();
+        if typed.is_empty() {
+            return;
+        }
+        let address = if typed.contains("://") {
+            typed.to_owned()
+        } else {
+            format!("https://{typed}")
+        };
+        ctx.send(Command::FindFeeds { address });
+    }
+
+    fn show_found_feeds(&mut self, feeds: Vec<vuo_core::model::FoundFeed>) {
+        self.foundFeeds = feeds
+            .into_iter()
+            .map(|feed| {
+                let mut row = QVariantMap::default();
+                row.insert("title".into(), QString::from(feed.title).into());
+                row.insert("url".into(), QString::from(feed.url.as_str()).into());
+                QVariant::from(row)
+            })
+            .collect();
+        self.foundFeedsChanged();
+    }
+
+    fn foundFeedsShown(&mut self) {
+        self.show_found_feeds(Vec::new());
     }
 
     fn subscribe(&mut self, feed_url: QString) {
@@ -1473,12 +1605,25 @@ impl FeedModel {
         ctx.send(Command::Subscribe { feed_url: url });
     }
 
-    fn unsubscribe(&mut self, row: i32) {
+    fn unsubscribe(&mut self, feed_id: i64) {
         let Some(ctx) = self.context() else { return };
-        let Some(feed_id) = self.id_at(row) else {
+        let Some(at) = self.rows.iter().position(|r| r.id == feed_id) else {
             return;
         };
+        self.renew_row(at);
         ctx.send(Command::Unsubscribe { feed_id });
+    }
+
+    fn renew_row(&mut self, at: usize) {
+        let (Ok(index), Some(row)) = (i32::try_from(at), self.rows.get(at).cloned()) else {
+            return;
+        };
+        QAbstractListModel::begin_remove_rows(self, index, index);
+        self.rows.remove(at);
+        QAbstractListModel::end_remove_rows(self);
+        QAbstractListModel::begin_insert_rows(self, index, index);
+        self.rows.insert(at, row);
+        QAbstractListModel::end_insert_rows(self);
     }
 
     fn id_at(&self, row: i32) -> Option<i64> {
@@ -1491,7 +1636,7 @@ impl FeedModel {
     #[allow(clippy::fn_params_excessive_bools)]
     fn updateFeed(
         &mut self,
-        row: i32,
+        feed_id: i64,
         title: QString,
         category_id: i64,
         crawler: bool,
@@ -1501,9 +1646,11 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        let Some(current) = usize::try_from(row)
-            .ok()
-            .and_then(|i| self.rows.get(i))
+        let underway = self.underway.get(&feed_id);
+        let answers_due = underway.map_or(0, |edits| edits.answers_due);
+        let Some(mut feed) = underway
+            .map(|edits| &edits.as_sent)
+            .or_else(|| self.rows.iter().find(|r| r.id == feed_id))
             .cloned()
         else {
             return false;
@@ -1512,41 +1659,99 @@ impl FeedModel {
         let title = title.to_string();
         let trimmed = title.trim();
         let mut update = vuo_core::api::client::FeedPatch::default();
-        if !trimmed.is_empty() && trimmed != current.title {
+        if !trimmed.is_empty() && trimmed != feed.title {
+            trimmed.clone_into(&mut feed.title);
             update.title = Some(trimmed.to_owned());
         }
-        if category_id > 0 && category_id != current.category_id {
+        if category_id > 0 && category_id != feed.category_id {
+            feed.category_id = category_id;
             update.category_id = Some(category_id);
         }
-        if crawler != current.crawler {
+        if crawler != feed.crawler {
+            feed.crawler = crawler;
             update.crawler = Some(crawler);
         }
-        if disabled != current.disabled {
+        if disabled != feed.disabled {
+            feed.disabled = disabled;
             update.disabled = Some(disabled);
         }
-        if hide_globally != current.hide_globally {
+        if hide_globally != feed.hide_globally {
+            feed.hide_globally = hide_globally;
             update.hide_globally = Some(hide_globally);
         }
         if update.is_empty() {
             return false;
         }
-        ctx.send(Command::UpdateFeed {
-            feed_id: current.id,
-            update,
-        })
+        if !ctx.send(Command::UpdateFeed { feed_id, update }) {
+            return false;
+        }
+        self.underway.insert(
+            feed_id,
+            EditsUnderway {
+                answers_due: answers_due.saturating_add(1),
+                as_sent: feed,
+            },
+        );
+        true
     }
 
-    fn drain_update_notice(&mut self, signal: &crate::context::SyncSignal) {
-        match signal.take_notice() {
-            Some(crate::context::Notice::FeedUpdated { ok, message }) => {
-                self.updateOk = ok;
-                self.updateError = QString::from(message);
-                self.updateSerial = self.updateSerial.wrapping_add(1);
-                self.updateStateChanged();
+    fn edit_answered(&mut self, feed_id: i64) {
+        if let Some(edits) = self.underway.get_mut(&feed_id) {
+            edits.answers_due = edits.answers_due.saturating_sub(1);
+            if edits.answers_due == 0 {
+                self.underway.remove(&feed_id);
             }
-            Some(other) => signal.post(other),
-            None => {}
         }
+    }
+
+    fn drain_notices(&mut self, signal: &crate::context::SyncSignal) -> bool {
+        let mut edits_answered = false;
+        let owned = |notice: &Notice| {
+            matches!(
+                notice,
+                Notice::FeedUpdated { .. }
+                    | Notice::FeedsFound { .. }
+                    | Notice::Subscribed { .. }
+                    | Notice::Unsubscribed { .. }
+            )
+        };
+        while let Some(notice) = signal.take_notice(owned) {
+            match notice {
+                Notice::FeedUpdated {
+                    feed_id,
+                    ok,
+                    message,
+                } => {
+                    edits_answered = true;
+                    self.edit_answered(feed_id);
+                    if !ok {
+                        self.set_failure("save", message);
+                    }
+                }
+                Notice::FeedsFound { address, feeds } if feeds.is_empty() => {
+                    self.set_failure("find", address);
+                }
+                Notice::FeedsFound { feeds, .. } => self.show_found_feeds(feeds),
+                Notice::Subscribed { ok: false, message } => {
+                    self.set_failure("subscribe", message);
+                }
+                Notice::Unsubscribed { ok: false, message } => {
+                    self.set_failure("unsubscribe", message);
+                }
+                _ => {}
+            }
+        }
+        edits_answered
+    }
+
+    fn set_failure(&mut self, action: &str, reason: String) {
+        self.failedAction = QString::from(action);
+        self.failedReason = QString::from(reason);
+        self.failureChanged();
+    }
+
+    fn failureShown(&mut self) {
+        self.set_failure("", String::new());
     }
 
     fn refresh(&mut self) {
@@ -1666,7 +1871,7 @@ impl QAbstractListModel for FeedModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::{Notice, SyncSignal};
+    use crate::context::SyncSignal;
 
     fn attached() -> (tempfile::TempDir, std::rc::Rc<AppContext>, EntryModel) {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1721,6 +1926,41 @@ mod tests {
     }
 
     #[test]
+    fn a_refresh_that_no_account_can_serve_says_why() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = worker::AppPaths::under(dir.path());
+        worker::save_account(
+            &paths.account,
+            &worker::Account {
+                server_url: "ftp://h.example/".to_owned(),
+                token: "k".to_owned(),
+                ..worker::Account::default()
+            },
+        )
+        .expect("account");
+        let mut model = EntryModel::default();
+
+        model.request_sync_with(crate::context::refresh(&paths));
+
+        assert!(
+            model.syncError.to_string().starts_with("address|"),
+            "the list must name the reason: {:?}",
+            model.syncError.to_string()
+        );
+        assert!(!model.syncErrorIsAuth);
+        assert!(!model.is_syncing(), "nothing is under way");
+
+        let first = model.syncErrorSerial;
+        model.request_sync_with(crate::context::refresh(&paths));
+        assert_ne!(model.syncErrorSerial, first, "refused again, told again");
+
+        let (_dir, ctx, _) = attached();
+        model.attach(ctx);
+        model.pollSync();
+        assert_eq!(model.syncError.to_string(), "", "the account works now");
+    }
+
+    #[test]
     fn the_spinner_stops_even_when_no_poll_lands_mid_sync() {
         let (_dir, ctx, mut model) = attached();
 
@@ -1739,25 +1979,73 @@ mod tests {
         assert!(!model.seen_running, "and it reports it");
     }
 
-    #[test]
-    fn a_notice_for_another_page_is_put_back() {
-        let signal = SyncSignal::default();
-        let mut model = EntryModel::default();
+    fn failed(message: &str) -> Notice {
+        Notice::SyncFailed {
+            auth: false,
+            message: message.to_owned(),
+        }
+    }
 
-        signal.post(Notice::ConnectionTested {
+    #[test]
+    fn every_list_hears_how_the_last_sync_ended() {
+        let (_dir, ctx, mut unread) = attached();
+        let mut all = EntryModel::default();
+        all.attach(std::rc::Rc::clone(&ctx));
+
+        ctx.signal().post(failed("no route"));
+        for model in [&mut unread, &mut all] {
+            model.pollSync();
+            assert_eq!(model.syncError.to_string(), "no route");
+        }
+        let first = unread.syncErrorSerial;
+
+        ctx.signal().post(failed("no route"));
+        unread.pollSync();
+        assert_ne!(
+            unread.syncErrorSerial, first,
+            "the same words again are another failure"
+        );
+
+        ctx.signal().clear_failure();
+        for model in [&mut unread, &mut all] {
+            model.pollSync();
+            assert_eq!(model.syncError.to_string(), "", "a sync that worked");
+        }
+    }
+
+    #[test]
+    fn a_refresh_from_any_list_clears_the_failure_the_page_shows() {
+        let (_dir, ctx, mut unread) = attached();
+        let mut all = EntryModel::default();
+        all.attach(std::rc::Rc::clone(&ctx));
+        ctx.signal().post(Notice::SyncFailed {
+            auth: true,
+            message: String::new(),
+        });
+        unread.pollSync();
+        assert!(unread.syncErrorIsAuth);
+
+        all.requestSync();
+        unread.pollSync();
+        assert!(!unread.syncErrorIsAuth);
+    }
+
+    #[test]
+    fn another_pages_notice_and_a_failed_sync_do_not_push_each_other_out() {
+        let signal = SyncSignal::default();
+        let tested = Notice::ConnectionTested {
+            test: 1,
             ok: true,
             message: "alice".to_owned(),
-        });
-        model.drain_notice(&signal);
-        assert_eq!(
-            model.syncError.to_string(),
-            "",
-            "the settings screen's answer is not this page's to consume"
-        );
-        assert!(
-            signal.take_notice().is_some(),
-            "and it must still be there for the page that owns it"
-        );
+            old_version: None,
+        };
+        signal.post(tested.clone());
+        signal.post(failed("no route"));
+
+        let mut model = EntryModel::default();
+        model.read_last_sync(&signal);
+        assert_eq!(model.syncError.to_string(), "no route");
+        assert_eq!(signal.take_notice(|_| true), Some(tested));
     }
 }
 
@@ -1832,6 +2120,73 @@ mod row_decoration_tests {
         let instance = url::Url::parse("https://miniflux.example/").expect("url");
         let ctx = crate::context::context_for_test(db, instance);
         (dir, ctx)
+    }
+
+    fn feed_settings() -> (tempfile::TempDir, std::rc::Rc<AppContext>, FeedModel) {
+        let (dir, ctx) = seeded();
+        let mut feeds = FeedModel::default();
+        feeds.attach(std::rc::Rc::clone(&ctx));
+        (dir, ctx, feeds)
+    }
+
+    fn set_crawler(feeds: &mut FeedModel, on: bool) -> bool {
+        feeds.updateFeed(1, QString::from("Tagesschau"), 0, on, false, false)
+    }
+
+    fn mirror_crawler_off(ctx: &AppContext) {
+        ctx.write(|db| {
+            db.with_tx(|tx| Ok(tx.execute("UPDATE feeds SET crawler = 0", [])?))
+                .expect("the worker writes what the server took")
+        });
+    }
+
+    fn answer(ctx: &AppContext, feeds: &mut FeedModel, ok: bool) {
+        ctx.signal().post(Notice::FeedUpdated {
+            feed_id: 1,
+            ok,
+            message: String::new(),
+        });
+        feeds.pollSync();
+    }
+
+    #[test]
+    fn a_switch_flipped_back_before_the_server_answers_is_sent_too() {
+        let (_dir, ctx, mut feeds) = feed_settings();
+        assert!(set_crawler(&mut feeds, false), "off");
+        assert!(!set_crawler(&mut feeds, false), "off is on its way");
+        assert!(set_crawler(&mut feeds, true), "and back on");
+
+        mirror_crawler_off(&ctx);
+        answer(&ctx, &mut feeds, true);
+        assert!(!set_crawler(&mut feeds, true), "on is still on its way");
+        assert!(set_crawler(&mut feeds, false), "off once more");
+    }
+
+    #[test]
+    fn every_feed_setting_flipped_back_early_is_sent_too() {
+        let (_dir, _ctx, mut feeds) = feed_settings();
+        let mut send = |title: &str, category, disabled, hidden| {
+            feeds.updateFeed(1, QString::from(title), category, true, disabled, hidden)
+        };
+        assert!(send("News", 3, true, true));
+        assert!(!send("News", 3, true, true));
+        assert!(send("Tagesschau", 3, true, true));
+        assert!(send("Tagesschau", 4, true, true));
+        assert!(send("Tagesschau", 3, true, true));
+        assert!(send("Tagesschau", 3, false, true));
+        assert!(send("Tagesschau", 3, false, false));
+    }
+
+    #[test]
+    fn an_answered_feed_edit_is_measured_against_the_mirror_again() {
+        let (_dir, ctx, mut feeds) = feed_settings();
+        assert!(set_crawler(&mut feeds, false));
+        answer(&ctx, &mut feeds, false);
+        assert!(set_crawler(&mut feeds, false), "refused, so sent again");
+
+        mirror_crawler_off(&ctx);
+        answer(&ctx, &mut feeds, true);
+        assert!(!set_crawler(&mut feeds, false), "taken, so not sent again");
     }
 
     #[test]
@@ -2220,6 +2575,61 @@ mod row_decoration_tests {
     }
 
     #[test]
+    fn hiding_a_feed_takes_its_articles_off_unread_and_all_only() {
+        let (_dir, ctx) = seeded();
+        ctx.write(|db| {
+            db.with_tx(|tx| {
+                tx.execute("INSERT INTO feeds (id, title) VALUES (2, 'Stays')", [])?;
+                Ok(())
+            })
+        })
+        .expect("the mirror")
+        .expect("a second feed");
+        let mut other = unread_entry(5);
+        other.feed_id = FeedId(2);
+        put(&ctx, &other);
+
+        let mut unread = EntryModel::default();
+        let mut all = EntryModel::default();
+        let mut starred = EntryModel::default();
+        ctx.write(|db| worker::apply_local_starred(db, EntryId(7), true))
+            .expect("the mirror")
+            .expect("star");
+        for (model, kind) in [(&mut unread, 0), (&mut all, 2), (&mut starred, 1)] {
+            model.attach(std::rc::Rc::clone(&ctx));
+            model.setScope(kind, 0);
+        }
+        unread.setRead(1, true);
+        starred.setStarred(0, false);
+        assert_eq!(ids(&unread), vec![7, 5]);
+        assert_eq!(ids(&all), vec![7, 5]);
+
+        let hide = vuo_core::api::client::FeedPatch {
+            hide_globally: Some(true),
+            ..Default::default()
+        };
+        ctx.write(|db| db.with_tx(|tx| worker::apply_feed_patch(tx, 1, &hide)))
+            .expect("the mirror")
+            .expect("hide");
+        ctx.signal().bump();
+        for model in [&mut unread, &mut all, &mut starred] {
+            assert!(model.pollSync());
+        }
+
+        assert_eq!(
+            ids(&unread),
+            vec![5],
+            "the hidden feed goes, a read article of another stays"
+        );
+        assert_eq!(ids(&all), vec![5]);
+        assert_eq!(
+            ids(&starred),
+            vec![7],
+            "Favourites shows hidden feeds, and keeps the star just taken off"
+        );
+    }
+
+    #[test]
     fn a_manual_refresh_on_one_tab_starts_every_tab_over() {
         let (_dir, ctx) = seeded();
         put(&ctx, &unread_entry(5));
@@ -2243,6 +2653,44 @@ mod row_decoration_tests {
             vec![7],
             "a refresh is asked of the app, not of a tab"
         );
+    }
+
+    #[test]
+    fn marking_a_feed_read_reaches_the_other_lists() {
+        let (_dir, ctx) = seeded();
+        let mut unread = EntryModel::default();
+        unread.attach(std::rc::Rc::clone(&ctx));
+        unread.setScope(0, 0);
+        unread.pollSync();
+        let mut feeds = FeedModel::default();
+        feeds.attach(std::rc::Rc::clone(&ctx));
+        feeds.pollSync();
+
+        feeds.markFeedRead(0);
+        assert_eq!(feeds.rows().first().expect("the seeded feed").unread, 0);
+        assert!(!feeds.pollSync(), "the feed list shows it already");
+
+        assert!(unread.pollSync(), "the Unread tab hears of it at once");
+        assert!(!unread.rows().first().expect("the seeded entry").unread);
+    }
+
+    #[test]
+    fn a_tap_right_after_a_sync_still_lets_its_articles_in() {
+        let (_dir, ctx) = seeded();
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(0, 0);
+        model.pollSync();
+        put(&ctx, &unread_entry(9));
+        ctx.signal().bump();
+
+        model.setStarred(0, true);
+
+        assert!(model.pollSync(), "the sync is still news to this list");
+        assert_eq!(ids(&model), vec![9, 7]);
+
+        model.setStarred(0, true);
+        assert!(!model.pollSync(), "its own tap alone is not");
     }
 
     #[test]
@@ -2591,6 +3039,59 @@ mod row_decoration_tests {
     }
 
     #[test]
+    fn coming_back_to_a_feed_keeps_the_pages_already_loaded() {
+        let (_dir, ctx) = seeded();
+        for id in 0..PAGE_SIZE * 2 {
+            put(&ctx, &unread_entry(1000 + id));
+        }
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(3, 1);
+        model.loadMore();
+        let loaded = ids(&model);
+        assert_eq!(loaded.len(), 300);
+
+        ctx.write(|db| worker::apply_local_status(db, EntryId(1001), EntryStatus::Read))
+            .expect("the mirror")
+            .expect("mark read");
+        model.setScope(3, 1);
+        assert_eq!(ids(&model), loaded, "the reader goes on where they were");
+        assert!(
+            model.rows().iter().any(|r| r.id == 1001 && !r.unread),
+            "and the article they opened shows as read at once"
+        );
+
+        model.setScope(3, 2);
+        model.setScope(3, 1);
+        assert_eq!(
+            i64::from(model.row_count()),
+            PAGE_SIZE,
+            "another feed in between makes it a new list"
+        );
+    }
+
+    #[test]
+    fn coming_back_to_a_search_keeps_the_rows_load_more_brought() {
+        let (_dir, ctx) = seeded();
+        for id in 100..140 {
+            put(&ctx, &unread_entry(id));
+        }
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+        model.setSearch("entry".into());
+        settle(&mut model);
+        model.loadMoreIn("title".into());
+        let loaded = ids(&model);
+        assert_eq!(loaded.len(), 15);
+
+        model.setScope(5, 0);
+        assert!(!model.searchBusy, "no spinner over the results");
+        settle(&mut model);
+        assert_eq!(ids(&model), loaded, "all fifteen, not the first five");
+    }
+
+    #[test]
     fn a_search_pages_through_the_feeds_it_found() {
         let (_dir, ctx) = seeded();
         for id in 300..312 {
@@ -2842,6 +3343,25 @@ mod row_decoration_tests {
         settle(&mut model);
         assert_eq!(ids(&model), vec![6]);
         assert!(!model.searchPending, "and no more");
+    }
+
+    #[test]
+    fn results_that_swap_places_on_a_re_read_do_not_reset_the_list() {
+        let (_dir, ctx) = seeded();
+        harbour_and_walk(&ctx);
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
+        model.setSearch("harbour".into());
+        settle(&mut model);
+        assert_eq!(ids(&model), vec![5, 6], "title match, then text match");
+
+        let mut renamed = unread_entry(5);
+        renamed.content = "<p>Dusk in the harbour</p>".to_owned();
+        put(&ctx, &renamed);
+        model.reload();
+        assert!(!settle(&mut model), "rows out and rows in, no reset");
+        assert_eq!(ids(&model), vec![6, 5], "both text matches, newest first");
     }
 
     #[test]

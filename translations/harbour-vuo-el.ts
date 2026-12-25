@@ -678,5 +678,97 @@
         <source>Open in browser</source>
         <translation>Άνοιγμα στο πρόγραμμα περιήγησης</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Ο διακομιστής απέρριψε το κλειδί API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Το αίτημα απορρίφθηκε πριν φτάσει στο Miniflux. Ελέγξτε τον διακομιστή μεσολάβησης μπροστά από τον διακομιστή σας.</translation>
+    </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Δεν ήταν δυνατή η κατάργηση της εγγραφής: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Δεν ήταν δυνατή η αποθήκευση: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Δεν ήταν δυνατή η προσθήκη της ροής: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Επιλογή ροής</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Δεν βρέθηκε ροή στη διεύθυνση %1</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Το Vuo μπορεί να στέλνει αγαπημένα μόνο στο Miniflux 2.3.2 ή νεότερο. Αυτός ο διακομιστής εκτελεί το Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Το Vuo μπορεί να στέλνει αγαπημένα μόνο στο Miniflux 2.3.2 ή νεότερο. Αυτός ο διακομιστής εκτελεί το Miniflux %1.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Δεν ήταν δυνατή η σύνδεση με τον διακομιστή.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Ο διακομιστής δεν απάντησε εγκαίρως.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Η σύνδεση με τον διακομιστή διακόπηκε.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Ο διακομιστής δεν χρησιμοποιεί https ή δεν ήταν δυνατή η επαλήθευση του πιστοποιητικού του. Μπορείτε να προσθέσετε δικό σας πιστοποιητικό CA στις ρυθμίσεις.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Ο διακομιστής ανακατευθύνει στο %1. Χρησιμοποιήστε αυτήν τη διεύθυνση.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Ο διακομιστής ανακατευθύνει σε άλλη σελίδα. Ελέγξτε τη διεύθυνση διακομιστή.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Ο διακομιστής απάντησε με σφάλμα %1.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Ο διακομιστής απάντησε: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Δεν ήταν δυνατή η ανάγνωση της απάντησης του διακομιστή. Ελέγξτε τη διεύθυνση διακομιστή.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Η διεύθυνση διακομιστή πρέπει να έχει τη μορφή https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Το δικό σας πιστοποιητικό CA λείπει ή είναι κατεστραμμένο.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Εισαγάγετε πρώτα τη διεύθυνση διακομιστή και το κλειδί API.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Δεν ήταν δυνατή η ανάγνωση ή η αλλαγή των άρθρων που είναι αποθηκευμένα σε αυτό το τηλέφωνο: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Αυτό ανήκει ακόμη στον προηγούμενο λογαριασμό. Κάντε πρώτα ανανέωση.</translation>
+    </message>
 </context>
 </TS>

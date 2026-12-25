@@ -343,6 +343,24 @@ pub struct EntryContentResponse {
     pub reading_time: i32,
 }
 
+/// Body of `POST /v1/discover`.
+#[derive(Debug, Clone, Serialize)]
+pub struct DiscoverRequest<'a> {
+    /// Absolute address of a site or feed; server refuses one without scheme.
+    pub url: &'a str,
+}
+
+/// One feed `POST /v1/discover` found. Validated by
+/// [`crate::api::convert::found_feeds`].
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct DiscoveredFeed {
+    /// The site's name for the feed, or its address again. Foreign text.
+    pub title: String,
+    /// The feed's address.
+    pub url: String,
+}
+
 /// Every Miniflux error body: `{"error_message": "..."}`.
 ///
 /// Message is foreign text: plain text only, never markup.
@@ -358,7 +376,7 @@ pub struct ApiError {
 /// Both fields absolute sets, not deltas: outbox replay safe. Independent;
 /// neither = 400 ("either the status or the starred field must be specified",
 /// 2.3.2+), empty `entry_ids` too. `starred` exists only from 2.3.2; older
-/// servers 400 on starred-only body, so client refuses writes below that floor.
+/// servers 400 on starred-only body, so client refuses stars below that floor.
 ///
 /// Never `/star` or `/bookmark`: handler does `SET starred = NOT starred`,
 /// replay flips back.
