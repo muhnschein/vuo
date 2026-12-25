@@ -119,7 +119,7 @@ mod tests {
             ..TransformContext::new(instance)
         };
 
-        model.show(
+        model.set_content(
             "<h2>Title</h2><p>Body with <b>bold</b> and a <a href=\"javascript:alert(1)\">bad link</a>.</p>",
             &[],
             &ctx,
@@ -152,7 +152,7 @@ mod tests {
         let mut model = article::ArticleModel::default();
         let instance = url::Url::parse("https://miniflux.example/").unwrap();
         let ctx = TransformContext::new(instance);
-        model.show("<p>&lt;img src=x onerror=alert(1)&gt;</p>", &[], &ctx);
+        model.set_content("<p>&lt;img src=x onerror=alert(1)&gt;</p>", &[], &ctx);
 
         let row = model.rows().first().expect("a paragraph");
         assert!(
@@ -174,7 +174,7 @@ mod tests {
             base_url: url::Url::parse("https://blog.example/post/").ok(),
             ..TransformContext::new(instance)
         };
-        model.show(
+        model.set_content(
             "<p><img src=\"https://tracker.example/p.gif\" alt=\"x\"></p>",
             &[],
             &ctx,
@@ -198,7 +198,7 @@ mod tests {
         let instance = url::Url::parse("https://miniflux.example/").unwrap();
         let mut ctx = TransformContext::new(instance);
         ctx.limits.max_blocks = 5;
-        model.show(&"<p>x</p>".repeat(50), &[], &ctx);
+        model.set_content(&"<p>x</p>".repeat(50), &[], &ctx);
         assert!(
             model.truncated,
             "a silent truncation reads as 'this is the whole article'"

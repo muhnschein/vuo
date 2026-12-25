@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>ബ്രൗസറിൽ തുറക്കുക</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>സെർവർ API കീ നിരസിച്ചു.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>അഭ്യർത്ഥന Miniflux ൽ എത്തുന്നതിനു മുമ്പേ നിരസിക്കപ്പെട്ടു. നിങ്ങളുടെ സെർവറിനു മുന്നിലുള്ള പ്രോക്സി പരിശോധിക്കുക.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>വരിസംഖ്യ റദ്ദാക്കാനായില്ല: %1</translation>
@@ -697,6 +705,70 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>%1 എന്ന വിലാസത്തിൽ ഫീഡ് കണ്ടെത്താനായില്ല</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Miniflux 2.3.2 അല്ലെങ്കിൽ അതിനു ശേഷമുള്ള പതിപ്പിലേക്ക് മാത്രമേ Vuo-യ്ക്ക് പ്രിയപ്പെട്ടവ അയയ്ക്കാനാകൂ. ഈ സെർവറിൽ Miniflux %1 ആണ് പ്രവർത്തിക്കുന്നത്.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Miniflux 2.3.2 അല്ലെങ്കിൽ അതിനു ശേഷമുള്ള പതിപ്പിലേക്ക് മാത്രമേ Vuo-യ്ക്ക് പ്രിയപ്പെട്ടവ അയയ്ക്കാനാകൂ. ഈ സെർവറിൽ Miniflux %1 ആണ് പ്രവർത്തിക്കുന്നത്.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>സെർവറിൽ എത്താനായില്ല.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>സെർവർ സമയത്ത് മറുപടി നൽകിയില്ല.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>സെർവറുമായുള്ള ബന്ധം മുറിഞ്ഞു.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>സെർവർ https ഉപയോഗിക്കുന്നില്ല, അല്ലെങ്കിൽ അതിന്റെ സർട്ടിഫിക്കറ്റ് പരിശോധിക്കാനായില്ല. നിങ്ങളുടെ സ്വന്തം CA സർട്ടിഫിക്കറ്റ് ക്രമീകരണങ്ങളിൽ ചേർക്കാം.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>സെർവർ %1 ലേക്ക് തിരിച്ചുവിടുന്നു. ആ വിലാസം ഉപയോഗിക്കുക.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>സെർവർ മറ്റൊരു പേജിലേക്ക് തിരിച്ചുവിടുന്നു. സെർവർ വിലാസം പരിശോധിക്കുക.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>സെർവർ %1 എന്ന പിശകോടെ മറുപടി നൽകി.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>സെർവറിന്റെ മറുപടി: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>സെർവറിന്റെ മറുപടി വായിക്കാനായില്ല. സെർവർ വിലാസം പരിശോധിക്കുക.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>സെർവർ വിലാസം ഇങ്ങനെയായിരിക്കണം: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>നിങ്ങളുടെ സ്വന്തം CA സർട്ടിഫിക്കറ്റ് കാണാനില്ല അല്ലെങ്കിൽ കേടായിരിക്കുന്നു.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>ആദ്യം സെർവർ വിലാസവും API കീയും നൽകുക.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>ഈ ഫോണിൽ സൂക്ഷിച്ചിരിക്കുന്ന ലേഖനങ്ങൾ വായിക്കാനോ മാറ്റാനോ ആയില്ല: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>ഇത് ഇപ്പോഴും മുമ്പത്തെ അക്കൗണ്ടിന്റേതാണ്. ആദ്യം പുതുക്കുക.</translation>
     </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>

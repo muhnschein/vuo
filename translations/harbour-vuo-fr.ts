@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>Ouvrir dans le navigateur</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Le serveur a rejeté la clé d&apos;API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>La requête a été refusée avant d&apos;atteindre Miniflux. Vérifiez le proxy placé devant votre serveur.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Désabonnement impossible : %1</translation>
@@ -697,6 +705,70 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>Aucun flux trouvé à l&apos;adresse %1</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ne peut envoyer les favoris qu&apos;à Miniflux 2.3.2 ou version ultérieure. Ce serveur utilise Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ne peut envoyer les favoris qu&apos;à Miniflux 2.3.2 ou version ultérieure. Ce serveur utilise Miniflux %1.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Impossible de joindre le serveur.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Le serveur n&apos;a pas répondu à temps.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>La connexion au serveur a été interrompue.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Le serveur n&apos;utilise pas https, ou son certificat n&apos;a pas pu être vérifié. Vous pouvez ajouter votre propre certificat d&apos;AC dans les paramètres.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Le serveur redirige vers %1. Utilisez cette adresse.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Le serveur redirige vers une autre page. Vérifiez l&apos;adresse du serveur.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Le serveur a répondu avec l&apos;erreur %1.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Le serveur a répondu : %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>La réponse du serveur n&apos;a pas pu être lue. Vérifiez l&apos;adresse du serveur.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>L&apos;adresse du serveur doit ressembler à https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Votre propre certificat d&apos;AC est absent ou endommagé.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Saisissez d&apos;abord l&apos;adresse du serveur et la clé d&apos;API.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Les articles enregistrés sur ce téléphone n&apos;ont pas pu être lus ou modifiés : %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Ceci appartient encore au compte précédent. Actualisez d&apos;abord.</translation>
     </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
