@@ -89,6 +89,7 @@ fn assert_no_foreign_tags(styled: &str) {
                         .and_then(|t| t.strip_suffix('"'))
                         .unwrap_or_default();
                     (href.starts_with("http://") || href.starts_with("https://"))
+                        && !href.contains('"')
                         && !href.contains('<')
                         && !href.contains('>')
                 });

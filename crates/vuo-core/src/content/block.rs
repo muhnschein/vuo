@@ -82,6 +82,10 @@ impl Span {
     /// foreign text escaped; tag set closed (`b`, `i`, `s`, `sup`, `sub`, `br`,
     /// `a href`); `href` is [`MediaUrl`], `http`/`https` by construction.
     ///
+    /// `href` not entity-escaped: `StyledText` decodes none there. Quotes
+    /// percent-encoded here ([`url::Url`] keeps them in a host), `<` and `>`
+    /// by [`url::Url`]: attribute stays closed.
+    ///
     /// UI must set `textFormat: Text.StyledText` explicitly on whatever renders
     /// it, never default (§9.3).
     #[must_use]
@@ -91,7 +95,7 @@ impl Span {
             let mut open: Vec<&str> = Vec::new();
             if let Some(link) = &span.link {
                 out.push_str("<a href=\"");
-                escape_into(link.as_str(), &mut out);
+                out.push_str(&link.as_str().replace('\'', "%27").replace('"', "%22"));
                 out.push_str("\">");
                 open.push("a");
             }
@@ -351,6 +355,30 @@ mod tests {
             link: None,
         }];
         assert_eq!(Span::render_styled_text(&spans), "<b><i>hi</i></b>");
+    }
+
+    #[test]
+    fn no_address_can_close_its_href() {
+        let hostile = "\"'<>&";
+        for address in [
+            format!("https://u{hostile}:p{hostile}@a.example/"),
+            "https://a\"'&b.example/".to_owned(),
+            format!("https://a.example/{hostile}"),
+            format!("https://a.example/?q={hostile}"),
+            format!("https://a.example/#{hostile}"),
+        ] {
+            let spans = vec![Span {
+                link: Some(MediaUrl::parse(&address).unwrap()),
+                ..Span::plain("x")
+            }];
+            let out = Span::render_styled_text(&spans);
+            let href = out
+                .strip_prefix("<a href=\"")
+                .and_then(|rest| rest.strip_suffix("\">x</a>"))
+                .unwrap();
+            assert!(!href.contains(['"', '\'', '<', '>']), "{address}: {href}");
+            assert!(href.contains('&'), "{address}: {href}");
+        }
     }
 
     #[test]
