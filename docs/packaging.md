@@ -137,6 +137,11 @@ Three rules are decided by the link rather than by the tree:
 - **The glibc symbol versions.** `scripts/cross-build.sh` prints the highest
   ones required; the validator wants `__libc_start_main@GLIBC_2.34`, which
   means building against a current SDK target. Measured on 5.2.0.15: `GLIBC_2.34`.
+  Same version stands in `Requires:` of `rpm/harbour-vuo-cross.spec`, by hand:
+  `AutoReqProv: no` turns rpm's own off. Without it package installs on 5.0
+  (glibc 2.30), app can't start. `scripts/check-glibc-requires.sh` compares
+  binary and spec in cross build (reports) and `rpm` workflow (fails job after
+  upload). 5.1 has glibc 2.41: installs there, untested.
 
 ### QtWidgets, and the vendored qmetaobject
 
@@ -376,6 +381,16 @@ sent to the worker when the context is built and again whenever Settings is
 saved; "Manual only" means never. The first sync of a session is scheduled
 from the last one, recorded in a stamp beside the mirror, so an app opened on
 a fresh mirror draws its list first and does not sync at once.
+
+Coming to the front works out the next sync again from that stamp: the
+worker's own clock stands still while the phone sleeps. An overdue sync starts
+ten seconds later. A failed attempt counts as well, so opening Vuo away from
+the server's network doesn't fail anew each time.
+
+Automatic work that falls due without a network, or without Wi-Fi when the
+account asks for it, stays due: the worker looks again after one minute, then
+two, four, eight, then every fifteen, and ten seconds after Vuo comes to the
+front. Marks waiting to be sent are kept the same way, with "Manual only" too.
 
 This runs while the app is open or minimised to its cover, and not at all
 when it is closed. Whether SailfishOS keeps a minimised app's worker thread

@@ -22,11 +22,16 @@ Page {
     Component.onDestruction: article.clear()
 
     property bool _siteAttached: false
+    property Item _site: null
+    readonly property bool _reading: page.status === PageStatus.Active
+                                     || (page._site !== null
+                                         && page._site.status === PageStatus.Active)
 
     onStatusChanged: if (status === PageStatus.Active && !page._siteAttached
                          && article.articleUrl.length > 0) {
         page._siteAttached = true
-        pageStack.pushAttached(Qt.resolvedUrl("SitePage.qml"), { url: article.articleUrl })
+        page._site = pageStack.pushAttached(Qt.resolvedUrl("SitePage.qml"),
+                                            { url: article.articleUrl })
     }
 
     Timer {
@@ -35,7 +40,7 @@ Page {
         repeat: false
         running: page.autoMarkArmed
                  && article.markReadDelayMs >= 0
-                 && page.status === PageStatus.Active
+                 && page._reading
                  && Qt.application.active
         onTriggered: {
             if (page.autoMarkArmed) {
@@ -48,7 +53,7 @@ Page {
     Timer {
         interval: 1000
         repeat: true
-        running: article.fetching
+        running: (article.fetching || article.refreshing)
                  && page.status === PageStatus.Active
                  && Qt.application.active
         onTriggered: article.pollSync()
@@ -199,6 +204,8 @@ Page {
                     color: Theme.highlightColor
                     font.pixelSize: level <= 2 ? Theme.fontSizeLarge : Theme.fontSizeMedium
                     font.bold: true
+                    linkColor: Theme.highlightColor
+                    onLinkActivated: Qt.openUrlExternally(link)
                 }
             }
 
@@ -229,6 +236,7 @@ Page {
                     spacing: Theme.paddingSmall
 
                     Label {
+                        width: Math.max(implicitWidth, Theme.paddingLarge)
                         textFormat: Text.PlainText
                         text: marker
                         color: Theme.secondaryColor
@@ -236,7 +244,7 @@ Page {
                     }
                     Label {
                         id: itemText
-                        width: parent.width - Theme.paddingLarge
+                        width: parent.width - x
                         wrapMode: Text.Wrap
                         textFormat: Text.StyledText
                         text: styledText
@@ -263,12 +271,14 @@ Page {
                         x: Theme.paddingMedium
                         y: Theme.paddingMedium
                         width: parent.width - Theme.paddingMedium * 2
-                        textFormat: Text.PlainText
+                        textFormat: blockKind === "table" ? Text.StyledText : Text.PlainText
                         text: styledText
                         wrapMode: Text.WrapAnywhere
                         font.family: "monospace"
                         font.pixelSize: Theme.fontSizeExtraSmall
                         color: Theme.primaryColor
+                        linkColor: Theme.highlightColor
+                        onLinkActivated: Qt.openUrlExternally(link)
                     }
                 }
             }
@@ -282,10 +292,22 @@ Page {
                     spacing: Theme.paddingSmall
 
                     BackgroundItem {
-                        visible: needsConsent
+                        id: placeholder
+
+                        readonly property bool failed: !needsConsent
+                                                       && picture.status === Image.Error
+
+                        visible: needsConsent || failed
                         width: parent.width
-                        height: needsConsent ? Theme.itemSizeLarge : 0
-                        onClicked: article.allowImagesFrom(index)
+                        height: Math.max(Theme.itemSizeLarge,
+                                         offer.implicitHeight + Theme.paddingMedium * 2)
+                        onClicked: {
+                            if (needsConsent) {
+                                article.allowImagesFrom(index)
+                            } else {
+                                picture.loadAgain()
+                            }
+                        }
 
                         Rectangle {
                             anchors.fill: parent
@@ -293,6 +315,7 @@ Page {
                             radius: Theme.paddingSmall
                         }
                         Label {
+                            id: offer
                             anchors.centerIn: parent
                             width: parent.width - Theme.paddingLarge * 2
                             horizontalAlignment: Text.AlignHCenter
@@ -300,10 +323,17 @@ Page {
                             textFormat: Text.PlainText
                             font.pixelSize: Theme.fontSizeExtraSmall
                             color: Theme.secondaryHighlightColor
-                            text: needsConsent
-                                  //% "Tap to load images from %1"
-                                  ? qsTrId("vuo-article-image-tap-to-load").arg(imageHost)
-                                  : ""
+                            text: {
+                                if (!needsConsent && !placeholder.failed) {
+                                    return ""
+                                }
+                                //% "Tap to load images from %1"
+                                var load = qsTrId("vuo-article-image-tap-to-load").arg(imageHost)
+                                return needsConsent
+                                        ? load
+                                        //% "The image could not be loaded."
+                                        : qsTrId("vuo-image-failed") + "\n" + load
+                            }
                         }
                     }
 
@@ -323,6 +353,13 @@ Page {
                         sourceSize.width: block.width
                         sourceSize.height: block.width * 4
                         source: needsConsent ? "" : imageSource
+
+                        function loadAgain() {
+                            picture.source = ""
+                            picture.source = Qt.binding(function() {
+                                return needsConsent ? "" : imageSource
+                            })
+                        }
 
                         MouseArea {
                             anchors.fill: parent

@@ -687,6 +687,14 @@
         <source>Open in browser</source>
         <translation>Відкрити у браузері</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Сервер відхилив ключ API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Запит було відхилено, перш ніж він дійшов до Miniflux. Перевірте проксі перед вашим сервером.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Не вдалося відписатися: %1</translation>
@@ -698,6 +706,22 @@
     <message id="vuo-feeds-notice-add-failed">
         <source>Could not add the feed: %1</source>
         <translation>Не вдалося додати стрічку: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Вибір стрічки</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Не вдалося знайти стрічку за адресою %1</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo може надсилати обране лише до Miniflux 2.3.2 або новішої версії. На цьому сервері працює Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo може надсилати обране лише до Miniflux 2.3.2 або новішої версії. На цьому сервері працює Miniflux %1.</translation>
     </message>
 </context>
 </TS>

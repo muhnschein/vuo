@@ -696,6 +696,14 @@
         <source>Open in browser</source>
         <translation>Odpri v brskalniku</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Strežnik je zavrnil ključ API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Zahteva je bila zavrnjena, preden je dosegla Miniflux. Preverite posredniški strežnik pred svojim strežnikom.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Odjava naročnine ni uspela: %1</translation>
@@ -707,6 +715,22 @@
     <message id="vuo-feeds-notice-add-failed">
         <source>Could not add the feed: %1</source>
         <translation>Vira ni bilo mogoče dodati: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Izberite vir</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Na naslovu %1 ni bilo mogoče najti vira</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo lahko pošilja priljubljene članke samo v Miniflux 2.3.2 ali novejši. V tem strežniku teče Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo lahko pošilja priljubljene članke samo v Miniflux 2.3.2 ali novejši. V tem strežniku teče Miniflux %1.</translation>
     </message>
 </context>
 </TS>

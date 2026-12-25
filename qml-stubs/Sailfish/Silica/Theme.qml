@@ -1,6 +1,8 @@
 pragma Singleton
 import QtQuick 2.6
 QtObject {
+    enum ColorScheme { LightOnDark, DarkOnLight }
+    property int colorScheme: Theme.LightOnDark
     property real paddingSmall: 4
     property real paddingMedium: 8
     property real paddingLarge: 16

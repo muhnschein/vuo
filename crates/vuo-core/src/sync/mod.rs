@@ -11,7 +11,7 @@
 //! 4. **Check divergence** with one cheap counters request; reconcile deletions
 //!    only if something disagrees or enough time passed.
 //! 5. **Fetch bounded batch of missing icons**, never all at once.
-//! 6. **Persist cursor**, last, only if all above succeeded.
+//! 6. **Persist cursor**, last, only if flush and both pulls succeeded.
 //!
 //! No transaction held across await. Each step: network I/O, then short
 //! transaction. Transaction open during request blocks UI readers as long as
@@ -45,8 +45,9 @@ pub mod replay;
 
 use crate::api::{decode_icon, IconLimits, MinifluxClient};
 use crate::db::{store, Database};
-use crate::error::Result;
+use crate::error::{Error, Result, TransportKind};
 use crate::model::ServerVersion;
+use crate::redact::SafeUrl;
 
 /// Tuning for a [`sync`] pass.
 #[derive(Debug, Clone, Copy)]
@@ -57,7 +58,7 @@ pub struct SyncOptions {
     /// Icons fetched per pass.
     ///
     /// §11 thundering herd on first sync: 200 feeds fetch icons over several
-    /// passes, not 200 connections behind first screen.
+    /// passes, not 200 requests behind first screen.
     pub icons_per_pass: i64,
     /// Skip the outbox flush (used by a read-only refresh).
     pub skip_replay: bool,
@@ -79,7 +80,7 @@ impl Default for SyncOptions {
     fn default() -> Self {
         SyncOptions {
             reconcile_interval_secs: 24 * 60 * 60,
-            icons_per_pass: 8,
+            icons_per_pass: 32,
             skip_replay: false,
             retention_secs: None,
             server_version_ttl_secs: 24 * 60 * 60,
@@ -92,6 +93,9 @@ impl Default for SyncOptions {
 pub struct SyncReport {
     /// The outbox flush. All zero when `skip_replay` was set.
     pub replay: replay::ReplayOutcome,
+    /// Whether a feed or category was added, removed, renamed or moved, or
+    /// otherwise looks different to the reader.
+    pub taxonomy_changed: bool,
     /// The incremental entry pull.
     pub pull: pull::PullOutcome,
     /// Local entries deleted by a deletion reconcile.
@@ -112,12 +116,15 @@ pub struct SyncReport {
 ///
 /// Credential failure during flush not error: pass stops, returns `Ok` with
 /// [`ReplayOutcome::auth_failed`] set. Failures fetching server version,
-/// counters, icon absorbed.
+/// counters, id listing, icon absorbed; failed id listing leaves reconcile due.
 ///
 /// # Errors
 ///
 /// - [`Error::Transport`], [`Error::Http`] or [`Error::Protocol`] when pulling
-///   categories, feeds, entries fails, or reconcile's id listing fails.
+///   categories, feeds, entries fails.
+/// - [`Error::Transport`] when flush couldn't connect: rest of pass would only
+///   wait out same time limit again.
+/// - [`Error::Http`] when server rejects credentials during id listing.
 /// - [`Error::Db`] when mirror read/write fails at any step.
 ///
 /// Cursor saved only at end: next pass re-reads window failed one didn't
@@ -142,6 +149,14 @@ pub async fn sync(
         report.replay = replay::flush(db, client).await?;
         if report.replay.auth_failed {
             return Ok(report);
+        }
+        if let Some(kind @ (TransportKind::Connect | TransportKind::Tls)) = report.replay.unanswered
+        {
+            return Err(Error::Transport {
+                endpoint: SafeUrl::from(client.transport().origin()),
+                kind,
+                detail: "the pass ended with the first queued action".to_owned(),
+            });
         }
     }
 
@@ -169,7 +184,7 @@ pub async fn sync(
     };
     report.server_version = Some(version.raw.clone());
 
-    pull::taxonomy(db, client, generation).await?;
+    report.taxonomy_changed = pull::taxonomy(db, client, generation).await?;
     report.pull = pull::entries(db, client, state.cursor_changed_after, generation).await?;
 
     let due = state
@@ -182,9 +197,18 @@ pub async fn sync(
         Vec::new()
     };
     if version.has_entry_ids_endpoint() && (due || !diverging.is_empty()) {
-        let outcome = pull::reconcile(db, client).await?;
-        report.entries_deleted = outcome.deleted;
-        report.reconciled = outcome.completed;
+        match pull::reconcile(db, client).await {
+            Ok(outcome) => {
+                report.entries_deleted = outcome.deleted;
+                report.reconciled = outcome.completed;
+            }
+            Err(e @ (Error::Transport { .. } | Error::Http { .. } | Error::Protocol(_)))
+                if !e.is_auth_failure() =>
+            {
+                tracing::warn!(error = %e, "could not list the server's entry ids; the reconcile stays due");
+            }
+            Err(e) => return Err(e),
+        }
     }
 
     report.icons_fetched = fetch_icons(db, client, options.icons_per_pass).await?;
@@ -239,7 +263,12 @@ async fn fetch_icons(db: &mut Database, client: &MinifluxClient, limit: i64) -> 
             Ok(w) => w,
             Err(e) => {
                 tracing::debug!(feed = %feed_id, error = %e, "could not fetch a feed icon");
-                db.with_tx(|tx| store::record_icon_failure(tx, feed_id))?;
+                if replay::unanswered(&e).is_some() || e.is_auth_failure() {
+                    break;
+                }
+                if is_the_icons_fault(&e) {
+                    db.with_tx(|tx| store::record_icon_failure(tx, feed_id))?;
+                }
                 continue;
             }
         };
@@ -258,6 +287,15 @@ async fn fetch_icons(db: &mut Database, client: &MinifluxClient, limit: i64) -> 
         }
     }
     Ok(fetched)
+}
+
+fn is_the_icons_fault(error: &Error) -> bool {
+    match error {
+        Error::Http { status, .. } => *status != 429 && (400..500).contains(status),
+        Error::Protocol(_) => true,
+        Error::Transport { kind, .. } => *kind == TransportKind::BodyTooLarge,
+        _ => false,
+    }
 }
 
 #[cfg(test)]

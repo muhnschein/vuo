@@ -59,13 +59,14 @@ fuzz_target!(|data: &[u8]| {
             assert_no_foreign_tags(&styled);
             let _ = vuo_core::content::Span::render_plain_text(spans);
         }
+        if let vuo_core::content::BlockKind::Table { rows } = &block.kind {
+            assert_no_foreign_tags(&vuo_core::content::Span::render_styled_table(rows));
+        }
     }
 });
 
 fn assert_no_foreign_tags(styled: &str) {
-    const ALLOWED: &[&str] = &[
-        "b", "/b", "i", "/i", "s", "/s", "sup", "/sup", "sub", "/sub", "/a",
-    ];
+    const ALLOWED: &[&str] = &["b", "/b", "i", "/i", "br", "/a"];
 
     let bytes = styled.as_bytes();
     let mut i = 0usize;
@@ -89,6 +90,7 @@ fn assert_no_foreign_tags(styled: &str) {
                         .and_then(|t| t.strip_suffix('"'))
                         .unwrap_or_default();
                     (href.starts_with("http://") || href.starts_with("https://"))
+                        && !href.contains('"')
                         && !href.contains('<')
                         && !href.contains('>')
                 });

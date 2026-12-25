@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>બ્રાઉઝરમાં ખોલો</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>સર્વરે API કી નકારી.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>વિનંતી Miniflux સુધી પહોંચે તે પહેલાં જ નકારવામાં આવી. તમારા સર્વરની આગળનું પ્રોક્સી તપાસો.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>સબ્સ્ક્રિપ્શન રદ કરી શકાયું નહીં: %1</translation>
@@ -689,6 +697,22 @@
     <message id="vuo-feeds-notice-add-failed">
         <source>Could not add the feed: %1</source>
         <translation>ફીડ ઉમેરી શકાઈ નહીં: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>ફીડ પસંદ કરો</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 પર કોઈ ફીડ મળી નહીં</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ફક્ત Miniflux 2.3.2 અથવા તે પછીના સંસ્કરણ પર પ્રિય લેખ મોકલી શકે છે. આ સર્વર પર Miniflux %1 ચાલે છે.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ફક્ત Miniflux 2.3.2 અથવા તે પછીના સંસ્કરણ પર પ્રિય લેખ મોકલી શકે છે. આ સર્વર પર Miniflux %1 ચાલે છે.</translation>
     </message>
 </context>
 </TS>
