@@ -687,5 +687,25 @@
         <source>Open in browser</source>
         <translation>Otevřít v prohlížeči</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Nepodařilo se zrušit odběr: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Nepodařilo se uložit: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Nepodařilo se přidat kanál: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Vyberte kanál</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Na adrese %1 se nepodařilo najít kanál</translation>
+    </message>
 </context>
 </TS>
