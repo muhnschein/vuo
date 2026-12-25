@@ -517,10 +517,21 @@ pub enum Notice {
 }
 
 impl SyncSignal {
-    /// Called from the worker thread when the mirror changed.
-    pub fn bump(&self) {
+    /// The mirror changed. Called from the worker thread, and from the Qt
+    /// thread for local changes. Returns the generation this made.
+    pub fn bump(&self) -> u64 {
         self.generation
-            .fetch_add(1, std::sync::atomic::Ordering::Release);
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            .wrapping_add(1)
+    }
+
+    /// [`bump`](Self::bump) by a model that already shows its own change:
+    /// moves `seen` along, unless another change it hasn't read came first.
+    pub fn bump_seen(&self, seen: &mut u64) {
+        let generation = self.bump();
+        if seen.wrapping_add(1) == generation {
+            *seen = generation;
+        }
     }
 
     /// Leave result for UI. Called from worker thread.
