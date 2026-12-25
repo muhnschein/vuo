@@ -62,9 +62,7 @@ ApplicationWindow {
         changed = allEntries.pollSync() || changed
         changed = browseEntries.pollSync() || changed
         changed = searchEntries.pollSync() || changed
-        if (changed) {
-            feeds.pollSync()
-        }
+        feeds.pollSync()
         return changed
     }
 
