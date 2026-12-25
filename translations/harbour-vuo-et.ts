@@ -770,5 +770,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>See kuulub veel eelmisele kontole. Värskenda kõigepealt.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Heli saidil %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Video saidil %1</translation>
+    </message>
 </context>
 </TS>

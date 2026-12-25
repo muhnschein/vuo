@@ -770,5 +770,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>Αυτό ανήκει ακόμη στον προηγούμενο λογαριασμό. Κάντε πρώτα ανανέωση.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Ήχος στο %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Βίντεο στο %1</translation>
+    </message>
 </context>
 </TS>

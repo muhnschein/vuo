@@ -770,5 +770,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>এটি এখনও আগের অ্যাকাউন্টের। আগে রিফ্রেশ করুন।</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1-এ অডিও</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1-এ ভিডিও</translation>
+    </message>
 </context>
 </TS>

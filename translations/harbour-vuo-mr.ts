@@ -770,5 +770,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>हे अजून मागील खात्याचे आहे. आधी रिफ्रेश करा.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 वरील ऑडिओ</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 वरील व्हिडिओ</translation>
+    </message>
 </context>
 </TS>

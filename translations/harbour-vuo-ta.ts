@@ -770,5 +770,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>இது இன்னும் முந்தைய கணக்கிற்கு உரியது. முதலில் புதுப்பிக்கவும்.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 இல் ஒலி</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 இல் காணொளி</translation>
+    </message>
 </context>
 </TS>

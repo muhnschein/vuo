@@ -761,5 +761,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>Бу әле элекке хисап язмасыныкы. Башта яңартыгыз.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 сайтында аудио</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 сайтында видео</translation>
+    </message>
 </context>
 </TS>

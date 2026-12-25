@@ -779,5 +779,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>Acest element aparține încă de contul anterior. Actualizează mai întâi.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Audio pe %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Video pe %1</translation>
+    </message>
 </context>
 </TS>

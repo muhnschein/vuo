@@ -16,7 +16,8 @@
 //! keep text). No passthrough: unknown element renders as its text only.
 //!
 //! Small set `Skip`ped subtree-and-all (`<script>`, `<style>`, `<iframe>`,
-//! ...): their *text* isn't content.
+//! ...): their *text* isn't content. Players (`<video>`, `<audio>`,
+//! `<iframe>` of a known kind) leave a link to what they play.
 //!
 //! # Every loop bounded
 //!
@@ -33,7 +34,7 @@ use tendril::StrTendril;
 use url::Url;
 
 use crate::content::block::{
-    BlockKind, Document, MediaFetch, RenderBlock, Span, SpanStyle, TableCell, Truncation,
+    BlockKind, Document, MediaFetch, Medium, RenderBlock, Span, SpanStyle, TableCell, Truncation,
 };
 use crate::content::url::{MediaDecision, MediaPolicy, MediaUrl};
 
@@ -291,6 +292,8 @@ struct Builder {
     tables: Vec<TableBuild>,
     held_blocks: usize,
 
+    awaits_source: Option<Medium>,
+
     formula: Option<Formula>,
     echo: Option<Echo>,
 
@@ -415,6 +418,7 @@ impl Builder {
             pre_language: None,
             tables: Vec::new(),
             held_blocks: 0,
+            awaits_source: None,
             formula: None,
             echo: None,
             text_bytes: 0,
@@ -801,6 +805,9 @@ impl Builder {
         }
 
         if self.skip_from.is_some() {
+            if name == "source" {
+                self.source_tag(tag);
+            }
             if !childless && self.open.len() < self.ctx.limits.max_depth {
                 self.peak_open = self.peak_open.max(self.open.len().saturating_add(1));
                 self.open.push(OpenElement {
@@ -819,6 +826,7 @@ impl Builder {
             if self.formula.is_none() {
                 self.flush();
             }
+            self.player_tag(&name, tag);
             if childless {
                 return TokenSinkResult::Continue;
             }
@@ -897,6 +905,42 @@ impl Builder {
         }
 
         TokenSinkResult::Continue
+    }
+
+    fn player_tag(&mut self, name: &str, tag: &Tag) {
+        let src = non_empty_attr(tag, "src").and_then(|src| self.resolve(&src));
+        self.awaits_source = None;
+        let (src, medium) = match (name, src) {
+            ("iframe", Some(src)) => {
+                let page = src.watch_page();
+                let Some(medium) = embedded_medium(&page) else {
+                    return;
+                };
+                (page, medium)
+            }
+            ("video", Some(src)) => (src, Medium::Video),
+            ("audio", Some(src)) => (src, Medium::Audio),
+            ("video", None) => {
+                self.awaits_source = Some(Medium::Video);
+                return;
+            }
+            ("audio", None) => {
+                self.awaits_source = Some(Medium::Audio);
+                return;
+            }
+            _ => return,
+        };
+        self.push_block(BlockKind::Media { src, medium });
+    }
+
+    fn source_tag(&mut self, tag: &Tag) {
+        let Some(medium) = self.awaits_source else {
+            return;
+        };
+        if let Some(src) = non_empty_attr(tag, "src").and_then(|src| self.resolve(&src)) {
+            self.awaits_source = None;
+            self.push_block(BlockKind::Media { src, medium });
+        }
     }
 
     fn start_block(&mut self, block: BlockTag, tag: &Tag) {
@@ -1179,6 +1223,34 @@ fn is_void(name: &str) -> bool {
             | "track"
             | "wbr"
     )
+}
+
+fn embedded_medium(page: &MediaUrl) -> Option<Medium> {
+    let site = page.site();
+    let mut segments = page.as_url().path_segments().into_iter().flatten();
+    let on = |hosts: &[&str]| {
+        hosts.iter().any(|host| {
+            site.strip_suffix(host)
+                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+        })
+    };
+    if on(&["spotify.com", "soundcloud.com", "bandcamp.com"]) {
+        Some(Medium::Audio)
+    } else if on(&[
+        "youtube.com",
+        "youtube-nocookie.com",
+        "vimeo.com",
+        "dailymotion.com",
+        "twitch.tv",
+        "bilibili.com",
+        "framatube.org",
+        "vk.com",
+    ]) || segments.next() == Some("embed")
+    {
+        Some(Medium::Video)
+    } else {
+        None
+    }
 }
 
 fn intrinsic_size(tag: &Tag) -> Option<(u32, u32)> {
@@ -1962,6 +2034,78 @@ mod tests {
     fn a_quotation_keeps_its_marks() {
         let doc = transform("<p>He said <q>go now</q>.</p>", &lenient_ctx());
         assert_eq!(text_of(&doc), "He said \u{201c}go now\u{201d}.");
+    }
+
+    fn media(html: &str) -> Vec<(String, Medium)> {
+        transform(html, &lenient_ctx())
+            .blocks
+            .into_iter()
+            .filter_map(|b| match b.kind {
+                BlockKind::Media { src, medium } => Some((src.to_string(), medium)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn embedded_media_leaves_one_link_to_itself() {
+        for (html, src, medium) in [
+            (
+                r#"<iframe src="https://www.youtube-nocookie.com/embed/abc?rel=0"></iframe>"#,
+                "https://www.youtube.com/watch?v=abc",
+                Medium::Video,
+            ),
+            (
+                r#"<iframe src="https://open.spotify.com/embed/episode/1"></iframe>"#,
+                "https://open.spotify.com/embed/episode/1",
+                Medium::Audio,
+            ),
+            (
+                r#"<iframe src="https://invidious.example/embed/abc"></iframe>"#,
+                "https://invidious.example/embed/abc",
+                Medium::Video,
+            ),
+            (
+                r#"<video controls><source src="data:video/mp4,x"><source src="/a.webm">
+                   <source src="/a.mp4">No video support.</video>"#,
+                "https://blog.example/a.webm",
+                Medium::Video,
+            ),
+            (
+                r#"<audio src="https://s.example/a.mp3" controls><source src="/b.ogg"></audio>"#,
+                "https://s.example/a.mp3",
+                Medium::Audio,
+            ),
+            (
+                r#"<audio controls><source src="/b.ogg"></audio>"#,
+                "https://blog.example/b.ogg",
+                Medium::Audio,
+            ),
+        ] {
+            assert_eq!(media(html), [(src.to_owned(), medium)], "{html}");
+        }
+    }
+
+    #[test]
+    fn media_without_an_address_and_sources_outside_a_player_leave_nothing() {
+        for html in [
+            r#"<iframe src="javascript:alert(1)"></iframe>"#,
+            r#"<iframe src="https://notspotify.com/x"></iframe>"#,
+            "<iframe></iframe><video></video>",
+            r#"<video></video><picture><source src="https://s.example/a.webp"></picture>"#,
+            r#"<video></video><svg><source src="https://s.example/a.mp4"></svg>"#,
+        ] {
+            assert_eq!(media(html), [], "{html}");
+        }
+    }
+
+    #[test]
+    fn embedded_media_stands_between_the_texts_around_it() {
+        let doc = transform(
+            r#"<p>Watch this:</p><video src="https://s.example/a.mp4">No support.</video><p>Bye.</p>"#,
+            &lenient_ctx(),
+        );
+        assert_eq!(text_of(&doc), "Watch this:\nhttps://s.example/a.mp4\nBye.");
     }
 
     #[test]

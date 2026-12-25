@@ -761,5 +761,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>Bu hâlâ önceki hesaba ait. Önce yenileyin.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>%1 adresinde ses</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>%1 adresinde video</translation>
+    </message>
 </context>
 </TS>

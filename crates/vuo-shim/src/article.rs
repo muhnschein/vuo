@@ -22,7 +22,7 @@ use qmetaobject::{
     QObject, QString, QVariant, USER_ROLE,
 };
 use vuo_core::content::{
-    BlockKind, MediaFetch, MediaPolicy, RenderBlock, Span, TransformContext, UnproxiedMedia,
+    BlockKind, MediaFetch, MediaPolicy, Medium, RenderBlock, Span, TransformContext, UnproxiedMedia,
 };
 use vuo_core::db::store;
 use vuo_core::model::{EntryId, EntryStatus};
@@ -63,6 +63,12 @@ pub const ROLE_IMAGE_HOST: i32 = USER_ROLE + 12;
 pub const ROLE_IMAGE_RATIO: i32 = USER_ROLE + 13;
 /// `imageLink`: [`BlockRow::image_link`].
 pub const ROLE_IMAGE_LINK: i32 = USER_ROLE + 14;
+/// `medium`: [`BlockRow::medium`].
+pub const ROLE_MEDIUM: i32 = USER_ROLE + 15;
+/// `linkTarget`: [`BlockRow::link`].
+pub const ROLE_LINK: i32 = USER_ROLE + 16;
+/// `linkSite`: [`BlockRow::link_site`].
+pub const ROLE_LINK_SITE: i32 = USER_ROLE + 17;
 
 /// No scrape has finished (or the last one was acknowledged).
 pub const FETCH_IDLE: i32 = 0;
@@ -82,7 +88,7 @@ pub const FETCH_AUTH: i32 = 5;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BlockRow {
     /// One of: `heading`, `paragraph`, `list_item`, `code`, `image`, `table`,
-    /// `rule`. String, not enum: this `qmetaobject` has no `qml_register_enum`
+    /// `media`, `rule`. String, not enum: this `qmetaobject` has no `qml_register_enum`
     /// on Qt 5.6.
     pub kind: String,
     /// Qt `StyledText` for text blocks and tables, plain text for code; empty
@@ -124,6 +130,12 @@ pub struct BlockRow {
     pub image_link: String,
     /// A code block's declared language; empty when it gave none.
     pub code_language: String,
+    /// What a `media` row leads to: `video` or `audio`; empty otherwise.
+    pub medium: String,
+    /// Where a tap on a `media` row goes. Validated `http`/`https` in core.
+    pub link: String,
+    /// Site a `media` row names; empty otherwise.
+    pub link_site: String,
 }
 
 /// Tallest shape one image may reserve, as multiple of own width.
@@ -209,6 +221,16 @@ fn row_for(block: &RenderBlock) -> BlockRow {
         BlockKind::Table { rows } => {
             row.text = Span::render_styled_table(rows);
             "table"
+        }
+        BlockKind::Media { src, medium } => {
+            src.as_str().clone_into(&mut row.link);
+            src.site().clone_into(&mut row.link_site);
+            match medium {
+                Medium::Video => "video",
+                Medium::Audio => "audio",
+            }
+            .clone_into(&mut row.medium);
+            "media"
         }
         BlockKind::Rule => "rule",
         _ => "unsupported",
@@ -636,6 +658,9 @@ impl QAbstractListModel for ArticleModel {
             ROLE_NEEDS_CONSENT => row.needs_consent.into(),
             ROLE_IMAGE_RATIO => row.image_ratio.into(),
             ROLE_IMAGE_LINK => QString::from(row.image_link.as_str()).into(),
+            ROLE_MEDIUM => QString::from(row.medium.as_str()).into(),
+            ROLE_LINK => QString::from(row.link.as_str()).into(),
+            ROLE_LINK_SITE => QString::from(row.link_site.as_str()).into(),
             ROLE_CODE_LANGUAGE => QString::from(row.code_language.clone()).into(),
             _ => QVariant::default(),
         }
@@ -657,6 +682,9 @@ impl QAbstractListModel for ArticleModel {
         names.insert(ROLE_NEEDS_CONSENT, "needsConsent".into());
         names.insert(ROLE_IMAGE_RATIO, "imageRatio".into());
         names.insert(ROLE_IMAGE_LINK, "imageLink".into());
+        names.insert(ROLE_MEDIUM, "medium".into());
+        names.insert(ROLE_LINK, "linkTarget".into());
+        names.insert(ROLE_LINK_SITE, "linkSite".into());
         names.insert(ROLE_CODE_LANGUAGE, "codeLanguage".into());
         names
     }
@@ -705,6 +733,38 @@ mod tests {
         let row = row_for(&doc.blocks[0]);
         assert_eq!(row.kind, "table");
         assert_eq!(row.text, r#"a | <a href="https://s.example/1">b</a>"#);
+    }
+
+    #[test]
+    fn a_media_row_carries_its_address_and_names_the_site() {
+        let instance = url::Url::parse("https://miniflux.example/").expect("url");
+        let doc = vuo_core::content::transform(
+            r#"<iframe src="https://www.youtube.com/embed/abc"></iframe>
+               <audio src="https://www.radio.example/1.mp3"></audio>"#,
+            &TransformContext::new(instance),
+        );
+        let rows: Vec<BlockRow> = doc.blocks.iter().map(row_for).collect();
+        let seen: Vec<_> = rows
+            .iter()
+            .map(|r| [&r.kind, &r.medium, &r.link, &r.link_site].map(String::as_str))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                [
+                    "media",
+                    "video",
+                    "https://www.youtube.com/watch?v=abc",
+                    "youtube.com"
+                ],
+                [
+                    "media",
+                    "audio",
+                    "https://www.radio.example/1.mp3",
+                    "radio.example"
+                ],
+            ]
+        );
     }
 
     #[test]

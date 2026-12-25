@@ -779,5 +779,13 @@
         <source>This still belongs to the previous account. Refresh first.</source>
         <translation>Tai vis dar priklauso ankstesnei paskyrai. Pirmiausia atnaujinkite.</translation>
     </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Garso įrašas svetainėje %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Vaizdo įrašas svetainėje %1</translation>
+    </message>
 </context>
 </TS>
