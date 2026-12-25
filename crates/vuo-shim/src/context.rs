@@ -462,6 +462,14 @@ pub enum Notice {
         /// The username, or the error text.
         message: String,
     },
+    /// Server looked for feeds at an address and found none, or several to
+    /// choose from.
+    FeedsFound {
+        /// The address asked about.
+        address: String,
+        /// What it found there. Foreign text.
+        feeds: Vec<vuo_core::model::FoundFeed>,
+    },
     /// Subscribe finished. `message` = server's error text on failure: foreign,
     /// plain text.
     Subscribed {
