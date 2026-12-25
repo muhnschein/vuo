@@ -42,7 +42,7 @@ Two properties fall out of the layering and are worth stating explicitly:
   mark-all-read are written locally and enqueued, then replayed against the
   server in batches. Replay is idempotent and survives being killed mid-flight.
 
-See [`docs/scope.md`](docs/scope.md) for the full scope and non-goals.
+See [`doc/PROJECT.md`](doc/PROJECT.md) for scope, non-goals and platform rules.
 
 ## Building
 
@@ -67,7 +67,7 @@ scripts/build-in-container.sh      # writes dist/harbour-vuo-*.aarch64.rpm
 
 Releases are reproducible: each release RPM rebuilds from its tag to the same
 file, byte for byte. To check one yourself, see
-[`docs/verifying.md`](docs/verifying.md).
+[`doc/VERIFYING.md`](doc/VERIFYING.md).
 
 ## Licence
 

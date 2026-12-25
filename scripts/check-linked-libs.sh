@@ -46,7 +46,7 @@ done
 if [[ "$forbidden" -ne 0 ]]; then
     echo "FAIL: $forbidden linked libraries are not on Harbour's allowed list." >&2
     echo "The package would install and run on a device, but Harbour will refuse it." >&2
-    echo 'See docs/packaging.md, "Harbour readiness".' >&2
+    echo 'See doc/PROJECT.md, "Harbour rules".' >&2
     exit 1
 fi
 echo "  every linked library is one Harbour allows"

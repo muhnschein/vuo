@@ -1,6 +1,6 @@
 # AGENTS.md
 
-How to work on Vuo. What it is: `README.md`, `docs/`. Read `docs/scope.md`, `docs/architecture.md`, `docs/testing.md` before first change. User's words in chat beat this file.
+How to work on Vuo. What it is: `README.md`. Read `doc/PROJECT.md` (non-goals, architecture, platform, foreign input) before first change. User's words in chat beat this file.
 
 ## Ground rules
 
@@ -9,7 +9,7 @@ How to work on Vuo. What it is: `README.md`, `docs/`. Read `docs/scope.md`, `doc
 - Measure twice, cut once. YAGNI: fight scope creep; meet user's intent minimally, realistically. Good return on cost; no gold-plating, no unasked refactors.
 - Rule here fights task → say so loudly, get user's sign-off before breaking it.
 - Options → lay them out, recommend one with reasons. Implement nothing until user clearly picks.
-- Vuo = UI for Miniflux. Fetching, parsing, full-text extraction, scheduling stay on server. Non-goals: `docs/scope.md` §3.
+- Vuo = UI for Miniflux. Fetching, parsing, full-text extraction, scheduling stay on server. Non-goals: `doc/PROJECT.md` §3.
 - SQLite mirror = UI's single source of truth; UI never waits on network. Mutations go through outbox, replay idempotent. Change that breaks either → stop, ask.
 
 ## Done means
@@ -20,7 +20,7 @@ In this order; later step only once earlier ones hold:
 2. Tests added for it (regression test per bug).
 3. Tests proven to bite: each fails with change reverted or mutated. Report how (e.g. "22/22 mutations caught"); name what headless tests can't prove.
 4. `make check` green locally.
-5. PR CI green (`ci.yml`). Sonar (`sonar.yml`) = report, not gate (`docs/testing.md`): still read it, fix new issues and new-code coverage gaps or say why not.
+5. PR CI green (`ci.yml`). Sonar (`sonar.yml`) = report, not gate: still read it, fix new issues and new-code coverage gaps or say why not.
 6. Device: dispatch `.github/workflows/rpm.yml` on PR branch; run RPM on test phone ("Device tests"); give user artifact link and evidence.
 7. With RPM: outline briefly what merging this PR risks and how you mitigated it.
 
@@ -50,15 +50,15 @@ User tests RPM on phone; that test judges feel, lag, transitions. Say exactly wh
 
 ## Local checks
 
-- `make check` = exactly what CI runs: no phone, no server, no network (`docs/testing.md`). Needs Qt (qmake, qmllint); without it fails. `SKIP_QT=1` only when Qt truly unavailable; then shim tests, QML load test, shim clippy didn't run. Say so.
+- `make check` = exactly what CI runs: no phone, no server, no network. Needs Qt (qmake, qmllint); without it fails. `SKIP_QT=1` only when Qt truly unavailable; then shim tests, QML load test, shim clippy didn't run. Say so.
 - Opt-in gates, not in `check`: `make vendor-check` (crates.io, CI runs it), `make msrv`, `make live-test` (real Miniflux, `VUO_LIVE_BASE_URL`, `VUO_LIVE_TOKEN`), `make fuzz-quick`, `make rpm` (SDK). Say which ran, which skipped.
 - Iterating: run touched tests only. Full `make check` before every push.
 - Local failure → rerun on untouched `main` before calling it environment.
-- `make check` gates catch device-only breakage (Rust floor, `Cargo.lock` v3, Qt 5.6 QML, packaging, Harbour rules, cargo-deny); reasons in `docs/packaging.md`, `docs/sdk-build.md`. Gate red → fix code, never loosen gate.
-- Foreign input (server JSON, article HTML, images, URLs): rules in `docs/scope.md` §9. New parser path → test plus fuzz target or seed.
-- Miniflux behaviour Vuo relies on: `docs/api-contract.md`. New endpoint or semantics → write it there.
+- `make check` gates catch device-only breakage (Rust floor, `Cargo.lock` v3, Qt 5.6 QML, packaging, Harbour rules, cargo-deny); reasons in `doc/PROJECT.md` §7. Gate red → fix code, never loosen gate.
+- Foreign input (server JSON, article HTML, images, URLs): rules in `doc/PROJECT.md` §9. New parser path → test plus fuzz target or seed.
+- Miniflux behaviour Vuo relies on: `doc/MINIFLUX.md`. New endpoint or semantics → write it there.
 - New dependency must earn its keep: well maintained, widely used, more than someone's pet project, builds at `Cargo.toml` `rust-version`, passes `deny.toml`. Say why in PR.
-- Committed generated files (`translations/*.qm`, `qml/art/`, `store/cover.png`, icons): regenerate with their tool (`docs/packaging.md` "Generated files that are committed"), never hand-edit.
+- Committed generated files (`translations/*.qm`, `qml/art/`, `store/cover.png`, icons): regenerate with their tool (`make translations`, `make textart`, `scripts/render-store-cover.sh`, `make icons`; art: `doc/PROJECT.md` "Generated art"), never hand-edit.
 
 ## New tests
 
@@ -73,7 +73,7 @@ Every added or changed test, before push:
 
 - Silica stock components, built like existing pages (e.g. `qml/pages/EntryListPage.qml`). Jolla app has same pattern → match it. Miniflux web UI = reference for features and setting labels.
 - "Design first" / "no PR yet" → mockup on canvas, wait for approval, then code.
-- Every string `qsTrId("vuo-<page>-<role>")` with `//% "English"` above it; id says where it shows (`-menu-`, `-title`, `-placeholder`): translators read ids, no notes. Words: `docs/architecture.md` "The words on screen". Changed strings → `make translations`, fill all catalogs, commit `.ts` and `.qm`. `make check` fails on drift, gap, stale `.qm`.
+- Every string `qsTrId("vuo-<page>-<role>")` with `//% "English"` above it; id says where it shows (`-menu-`, `-title`, `-placeholder`): translators read ids, no notes. Words: `doc/PROJECT.md` "Words on screen". Changed strings → `make translations`, fill all catalogs, commit `.ts` and `.qm`. `make check` fails on drift, gap, stale `.qm`.
 - QML tests (`crates/vuo-shim/tests`) stub Silica, no layout: looks unproven until device test. Say so.
 - Phone = battery: no always-running animations, timers, polling; stop work when app is in background. One process, no background service (Harbour).
 
@@ -85,7 +85,7 @@ Every added or changed test, before push:
 - Public API docs, concise (one line where it fits): Rust `//!` and `///` only where `missing_docs` or clippy (`# Errors`, `# Panics`, `# Safety`) demand them. No doc comment on private items.
 - Kept, because a tool reads them: shebang; `// SAFETY:` above `unsafe`; `//%` lupdate source text in QML; bare `// NOSONAR`; `# zizmor: ignore[...]` in workflows; `## target: text` help line in `Makefile` (`make help`). Lint skips `third_party/`, `fixtures/`, formats it doesn't list (Markdown, JSON, HTML, `.ts`).
 - Branch from before the ban (lint red after merging `main`): `python3 tools/no_comments.py --fix`, then `cargo fmt --all`.
-- `docs/*.md` edits, this file: caveman-full. What is true now and why; keep constraints. No changelog, bug story, history (git's job).
+- `doc/*.md`, this file: caveman-full. Only facts code or release breaks without; no status, audit, plan. What is true now and why; keep constraints. No changelog, bug story, history (git's job).
 - `README.md`, release notes (`%changelog` in both `rpm/*.spec`), forum posts: plain prose for users, as short and to the point as possible.
 - No plans, research notes, scratch files in repo.
 
@@ -110,7 +110,7 @@ Every added or changed test, before push:
 
 - Only on user's go. Latest `main` commit green first: check main, not just PR.
 - Strict semver: nothing breaking → minor; fix only → patch.
-- Steps: bump `version` in `Cargo.toml` (lockfiles follow, incl. `crates/vuo-core/fuzz/Cargo.lock`), new `%changelog` entry in both `rpm/harbour-vuo.spec` and `rpm/harbour-vuo-cross.spec` (= release notes), push `v*` tag → `rpm.yml` builds release RPM; `reproduce` must rebuild it byte for byte before publish (`docs/verifying.md`). `make check` catches spec/Cargo drift. Harbour upload stays with user.
+- Steps: bump `version` in `Cargo.toml` (lockfiles follow, incl. `crates/vuo-core/fuzz/Cargo.lock`), new `%changelog` entry in both `rpm/harbour-vuo.spec` and `rpm/harbour-vuo-cross.spec` (= release notes), push `v*` tag → `rpm.yml` builds release RPM; `reproduce` must rebuild it byte for byte before publish (`doc/VERIFYING.md`). `make check` catches spec/Cargo drift. Harbour upload stays with user.
 
 ## Subagents
 

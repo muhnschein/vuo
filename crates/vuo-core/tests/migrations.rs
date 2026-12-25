@@ -206,7 +206,7 @@ fn fixtures_upgrade_without_data_loss() {
     let expected: Vec<i64> = (1..migrations::target_version()).collect();
     assert_eq!(
         found, expected,
-        "§8.3 wants a fixture for every schema version that has shipped before the current one. \
+        "§8 wants a fixture for every schema version that has shipped before the current one. \
          Regenerate with scripts/make-schema-fixture.py <version>."
     );
 }
