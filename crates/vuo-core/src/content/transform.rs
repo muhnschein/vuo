@@ -259,6 +259,7 @@ enum Pending {
     ListItem {
         ordered: bool,
         number: Option<u32>,
+        continued: bool,
         indent: u8,
     },
 }
@@ -283,19 +284,64 @@ struct Builder {
     pre_text: String,
     pre_language: Option<String>,
 
-    table: Option<TableBuild>,
-    table_depth: u32,
+    tables: Vec<TableBuild>,
+    held_blocks: usize,
 
     text_bytes: usize,
     peak_open: usize,
     text_committed: usize,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct TableBuild {
-    rows: Vec<Vec<TableCell>>,
-    current_row: Option<Vec<TableCell>>,
-    current_header: bool,
+    rows: Vec<Vec<CellBuild>>,
+    current_row: Option<Vec<CellBuild>>,
+    outer_lists: Vec<ListState>,
+    outer_pending: Pending,
+}
+
+#[derive(Debug)]
+struct CellBuild {
+    header: bool,
+    blocks: Vec<RenderBlock>,
+}
+
+impl TableBuild {
+    fn is_layout(&self) -> bool {
+        let one_filled = |row: &Vec<CellBuild>| {
+            row.iter()
+                .filter(|cell| !cell.blocks.is_empty())
+                .nth(1)
+                .is_none()
+        };
+        self.rows.iter().all(one_filled)
+            || self
+                .rows
+                .iter()
+                .flatten()
+                .flat_map(|cell| &cell.blocks)
+                .any(|block| !matches!(block.kind, BlockKind::Paragraph { .. }))
+    }
+}
+
+fn held_blocks(row: &[CellBuild]) -> usize {
+    row.iter().map(|cell| cell.blocks.len()).sum()
+}
+
+fn join_paragraphs(blocks: Vec<RenderBlock>) -> Vec<Span> {
+    let mut joined: Vec<Span> = Vec::new();
+    for block in blocks {
+        if let BlockKind::Paragraph { spans } = block.kind {
+            if !joined.is_empty() {
+                joined.push(Span::plain(" "));
+            }
+            joined.extend(spans.into_iter().map(|span| Span {
+                text: span.text.replace('\n', " "),
+                ..span
+            }));
+        }
+    }
+    joined
 }
 
 impl Builder {
@@ -315,8 +361,8 @@ impl Builder {
             pre_depth: 0,
             pre_text: String::new(),
             pre_language: None,
-            table: None,
-            table_depth: 0,
+            tables: Vec::new(),
+            held_blocks: 0,
             text_bytes: 0,
             peak_open: 0,
             text_committed: 0,
@@ -325,7 +371,9 @@ impl Builder {
 
     fn finish(mut self) -> Document {
         self.flush();
-        self.close_table();
+        while !self.tables.is_empty() {
+            self.close_table();
+        }
         Document {
             blocks: self.blocks,
             truncated: self.truncated,
@@ -344,27 +392,6 @@ impl Builder {
     }
 
     fn push_block(&mut self, kind: BlockKind) {
-        if self.table.is_some() {
-            let text = RenderBlock::new(kind).plain_text();
-            if !text.trim().is_empty() {
-                if let Some(table) = self.table.as_mut() {
-                    if let Some(row) = table.current_row.as_mut() {
-                        if let Some(cell) = row.last_mut() {
-                            cell.spans.push(Span {
-                                text,
-                                style: SpanStyle::default(),
-                                link: None,
-                            });
-                        }
-                    }
-                }
-            }
-            return;
-        }
-        if self.blocks.len() >= self.ctx.limits.max_blocks {
-            self.record_truncation(Truncation::TooManyBlocks);
-            return;
-        }
         if self.text_bytes >= self.ctx.limits.max_text_bytes {
             self.record_truncation(Truncation::TooMuchText);
             if self.text_bytes == self.text_committed {
@@ -372,27 +399,40 @@ impl Builder {
             }
         }
         self.text_committed = self.text_bytes;
-        self.blocks
-            .push(RenderBlock::quoted(kind, self.quote_depth));
+        self.place(RenderBlock::quoted(kind, self.quote_depth));
+    }
+
+    fn place(&mut self, block: RenderBlock) {
+        let limits = self.ctx.limits;
+        let held_cap = limits
+            .max_table_rows
+            .saturating_mul(limits.max_table_cells_per_row);
+        let cell = self
+            .tables
+            .iter_mut()
+            .rev()
+            .find_map(|table| table.current_row.as_mut()?.last_mut());
+        let (blocks, full) = if let Some(cell) = cell {
+            let full = self.held_blocks >= held_cap;
+            if !full {
+                self.held_blocks = self.held_blocks.saturating_add(1);
+            }
+            (&mut cell.blocks, full)
+        } else {
+            let full = self.blocks.len() >= limits.max_blocks;
+            (&mut self.blocks, full)
+        };
+        if full {
+            self.record_truncation(Truncation::TooManyBlocks);
+        } else {
+            blocks.push(block);
+        }
     }
 
     fn flush(&mut self) {
         let spans = std::mem::take(&mut self.spans);
         let spans = trim_spans(spans);
         if spans.is_empty() {
-            self.pending = self.default_pending();
-            return;
-        }
-
-        if let Some(table) = self.table.as_mut() {
-            if let Some(row) = table.current_row.as_mut() {
-                if let Some(cell) = row.last_mut() {
-                    cell.spans.extend(spans);
-                    self.pending = self.default_pending();
-                    return;
-                }
-            }
-            self.pending = self.default_pending();
             return;
         }
 
@@ -402,10 +442,12 @@ impl Builder {
             Pending::ListItem {
                 ordered,
                 number,
+                continued,
                 indent,
             } => BlockKind::ListItem {
                 ordered,
                 number,
+                continued,
                 indent,
                 spans,
             },
@@ -422,6 +464,7 @@ impl Builder {
                 Some(list) => Pending::ListItem {
                     ordered: list.ordered,
                     number: None,
+                    continued: true,
                     indent: self.list_indent(),
                 },
                 None => Pending::Paragraph,
@@ -498,18 +541,59 @@ impl Builder {
         }
     }
 
-    fn close_table(&mut self) {
+    fn close_row(&mut self) {
         let max_rows = self.ctx.limits.max_table_rows;
-        if let Some(mut table) = self.table.take() {
-            if let Some(row) = table.current_row.take() {
-                if !row.is_empty() && table.rows.len() < max_rows {
-                    table.rows.push(row);
-                }
-            }
-            if !table.rows.is_empty() {
-                self.push_block(BlockKind::Table { rows: table.rows });
-            }
+        let Some(table) = self.tables.last_mut() else {
+            return;
+        };
+        let Some(row) = table.current_row.take().filter(|row| !row.is_empty()) else {
+            return;
+        };
+        if table.rows.len() < max_rows {
+            table.rows.push(row);
+        } else {
+            self.held_blocks = self.held_blocks.saturating_sub(held_blocks(&row));
+            self.record_truncation(Truncation::TooManyBlocks);
         }
+    }
+
+    fn close_table(&mut self) {
+        self.close_row();
+        let Some(table) = self.tables.pop() else {
+            return;
+        };
+        let held: usize = table.rows.iter().map(|row| held_blocks(row)).sum();
+        self.held_blocks = self.held_blocks.saturating_sub(held);
+        if table.is_layout() {
+            for block in table
+                .rows
+                .into_iter()
+                .flatten()
+                .flat_map(|cell| cell.blocks)
+            {
+                self.place(block);
+            }
+        } else {
+            let rows = table
+                .rows
+                .into_iter()
+                .filter(|row| held_blocks(row) > 0)
+                .map(|row| {
+                    row.into_iter()
+                        .map(|cell| TableCell {
+                            spans: join_paragraphs(cell.blocks),
+                            header: cell.header,
+                        })
+                        .collect()
+                })
+                .collect();
+            self.place(RenderBlock::quoted(
+                BlockKind::Table { rows },
+                self.quote_depth,
+            ));
+        }
+        self.lists = table.outer_lists;
+        self.pending = table.outer_pending;
     }
 
     fn start_tag(&mut self, tag: &Tag) -> TokenSinkResult<()> {
@@ -629,6 +713,7 @@ impl Builder {
                 self.pending = Pending::ListItem {
                     ordered,
                     number,
+                    continued: false,
                     indent,
                 };
             }
@@ -649,53 +734,35 @@ impl Builder {
             }
             BlockTag::Table => {
                 self.flush();
-                self.table_depth = self.table_depth.saturating_add(1);
-                if self.table.is_none() {
-                    self.table = Some(TableBuild::default());
-                }
+                let outer_lists = std::mem::take(&mut self.lists);
+                let outer_pending = std::mem::replace(&mut self.pending, Pending::Paragraph);
+                self.tables.push(TableBuild {
+                    rows: Vec::new(),
+                    current_row: None,
+                    outer_lists,
+                    outer_pending,
+                });
             }
             BlockTag::TableRow => {
                 self.flush();
-                let max_rows = self.ctx.limits.max_table_rows;
-                let mut hit_cap = false;
-                if let Some(table) = self.table.as_mut() {
-                    if let Some(row) = table.current_row.take() {
-                        if !row.is_empty() {
-                            if table.rows.len() < max_rows {
-                                table.rows.push(row);
-                            } else {
-                                hit_cap = true;
-                            }
-                        }
-                    }
+                self.close_row();
+                if let Some(table) = self.tables.last_mut() {
                     table.current_row = Some(Vec::new());
-                }
-                if hit_cap {
-                    self.record_truncation(Truncation::TooManyBlocks);
                 }
             }
             BlockTag::TableCell { header } => {
                 self.flush();
                 let max_cells = self.ctx.limits.max_table_cells_per_row;
-                let mut hit_cap = false;
-                if let Some(table) = self.table.as_mut() {
-                    table.current_header = header;
-                    if table.current_row.is_none() {
-                        table.current_row = Some(Vec::new());
+                if let Some(table) = self.tables.last_mut() {
+                    let row = table.current_row.get_or_insert_with(Vec::new);
+                    if row.len() < max_cells {
+                        row.push(CellBuild {
+                            header,
+                            blocks: Vec::new(),
+                        });
+                    } else {
+                        self.record_truncation(Truncation::TooManyBlocks);
                     }
-                    if let Some(row) = table.current_row.as_mut() {
-                        if row.len() < max_cells {
-                            row.push(TableCell {
-                                spans: Vec::new(),
-                                header,
-                            });
-                        } else {
-                            hit_cap = true;
-                        }
-                    }
-                }
-                if hit_cap {
-                    self.record_truncation(Truncation::TooManyBlocks);
                 }
             }
         }
@@ -782,12 +849,15 @@ impl Builder {
         }
 
         match element.disposition {
-            Disposition::Block(BlockTag::Heading(_) | BlockTag::Paragraph | BlockTag::ListItem) => {
+            Disposition::Block(BlockTag::Paragraph | BlockTag::TableCell { .. }) => self.flush(),
+            Disposition::Block(BlockTag::Heading(_) | BlockTag::ListItem) => {
                 self.flush();
+                self.pending = self.default_pending();
             }
             Disposition::Block(BlockTag::List { .. }) => {
                 self.flush();
                 self.lists.pop();
+                self.pending = self.default_pending();
             }
             Disposition::Block(BlockTag::Quote) => {
                 self.flush();
@@ -811,31 +881,12 @@ impl Builder {
             }
             Disposition::Block(BlockTag::Table) => {
                 self.flush();
-                self.table_depth = self.table_depth.saturating_sub(1);
-                if self.table_depth == 0 {
-                    self.close_table();
-                }
+                self.close_table();
             }
             Disposition::Block(BlockTag::TableRow) => {
                 self.flush();
-                let max_rows = self.ctx.limits.max_table_rows;
-                let mut hit_cap = false;
-                if let Some(table) = self.table.as_mut() {
-                    if let Some(row) = table.current_row.take() {
-                        if !row.is_empty() {
-                            if table.rows.len() < max_rows {
-                                table.rows.push(row);
-                            } else {
-                                hit_cap = true;
-                            }
-                        }
-                    }
-                }
-                if hit_cap {
-                    self.record_truncation(Truncation::TooManyBlocks);
-                }
+                self.close_row();
             }
-            Disposition::Block(BlockTag::TableCell { .. }) => self.flush(),
             Disposition::Skip
             | Disposition::Flatten
             | Disposition::Inline(_)
@@ -1085,6 +1136,7 @@ mod tests {
                     number,
                     indent,
                     spans,
+                    ..
                 } => Some((*ordered, *number, *indent, Span::render_plain_text(spans))),
                 _ => None,
             })
@@ -1092,6 +1144,71 @@ mod tests {
         assert_eq!(items.first(), Some(&(true, Some(1), 0, "one".to_owned())));
         assert_eq!(items.get(1), Some(&(true, Some(2), 0, "two".to_owned())));
         assert_eq!(items.get(2), Some(&(false, None, 1, "inner".to_owned())));
+    }
+
+    #[test]
+    fn a_numbered_item_with_a_paragraph_inside_keeps_its_number() {
+        let doc = transform(
+            "<ol>\n<li>\n<p>Open it.</p>\n</li>\n<li>\n<p>Close it.</p>\n</li>\n</ol>",
+            &lenient_ctx(),
+        );
+        let numbers: Vec<_> = doc
+            .blocks
+            .iter()
+            .map(|b| match &b.kind {
+                BlockKind::ListItem { number, .. } => *number,
+                other => panic!("expected a list item, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(numbers, vec![Some(1), Some(2)]);
+    }
+
+    #[test]
+    fn a_paragraph_after_a_list_is_no_list_item() {
+        for html in [
+            "<ol><li><p>One.</p></li></ol><p>Done.</p>",
+            "<ul><li>One.</li></ul>\n<p>Done.</p>",
+            "<ol><li></ol><p>Done.</p>",
+        ] {
+            let doc = transform(html, &lenient_ctx());
+            assert!(
+                matches!(
+                    doc.blocks.last().map(|b| &b.kind),
+                    Some(BlockKind::Paragraph { .. })
+                ),
+                "{html}: {:?}",
+                doc.blocks
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_heading_or_item_leaves_nothing_to_the_text_after_it() {
+        let doc = transform("<h2></h2>One.", &lenient_ctx());
+        assert_eq!(doc.blocks.len(), 1);
+        assert!(
+            matches!(doc.blocks[0].kind, BlockKind::Paragraph { .. }),
+            "{:?}",
+            doc.blocks[0].kind
+        );
+        let doc = transform("<ol><li></li>Stray.</ol>", &lenient_ctx());
+        assert_eq!(doc.blocks.len(), 1);
+        assert!(
+            matches!(doc.blocks[0].kind, BlockKind::ListItem { number: None, .. }),
+            "{:?}",
+            doc.blocks[0].kind
+        );
+    }
+
+    #[test]
+    fn text_right_after_a_list_is_a_paragraph_not_an_item() {
+        let doc = transform("<ul><li>a</li></ul>That is all.", &lenient_ctx());
+        assert_eq!(text_of(&doc), "a\nThat is all.");
+        assert!(
+            matches!(doc.blocks[1].kind, BlockKind::Paragraph { .. }),
+            "{:?}",
+            doc.blocks[1].kind
+        );
     }
 
     #[test]
@@ -1144,6 +1261,160 @@ mod tests {
             })
             .unwrap_or_default();
         assert_eq!(body, vec!["a".to_owned(), "b".to_owned()]);
+    }
+
+    fn kinds(doc: &Document) -> Vec<&'static str> {
+        doc.blocks
+            .iter()
+            .map(|b| match b.kind {
+                BlockKind::Paragraph { .. } => "paragraph",
+                BlockKind::Heading { .. } => "heading",
+                BlockKind::ListItem { .. } => "item",
+                BlockKind::Image { .. } => "image",
+                BlockKind::Table { .. } => "table",
+                _ => "other",
+            })
+            .collect()
+    }
+
+    fn cells(doc: &Document) -> Vec<Vec<String>> {
+        doc.blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                BlockKind::Table { rows } => Some(rows),
+                _ => None,
+            })
+            .flatten()
+            .map(|row| {
+                row.iter()
+                    .map(|c| Span::render_plain_text(&c.spans))
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_layout_table_keeps_its_links_and_images() {
+        let doc = transform(
+            r#"<table><tr><td><p>Hello.</p><p>Read <a href="https://s.example/1">this</a>.</p><img src="https://s.example/a.png"></td></tr></table>"#,
+            &lenient_ctx(),
+        );
+        assert_eq!(kinds(&doc), ["paragraph", "paragraph", "image"]);
+        let BlockKind::Paragraph { spans } = &doc.blocks[1].kind else {
+            unreachable!()
+        };
+        assert!(spans.iter().any(|s| s.link.is_some()), "{spans:?}");
+    }
+
+    #[test]
+    fn empty_cells_around_the_text_still_make_a_layout_table() {
+        let doc = transform(
+            "<table><tr><td></td><td>Hello.</td><td> </td></tr></table>",
+            &lenient_ctx(),
+        );
+        assert_eq!(kinds(&doc), ["paragraph"]);
+    }
+
+    #[test]
+    fn a_table_with_headings_lists_or_images_in_its_cells_is_layout() {
+        for (inside, kind) in [
+            ("<h2>b</h2>", "heading"),
+            ("<ul><li>b</li></ul>", "item"),
+            (r#"<img src="https://s.example/b.png">"#, "image"),
+        ] {
+            let doc = transform(
+                &format!("<table><tr><td>a</td><td>{inside}</td></tr></table>"),
+                &lenient_ctx(),
+            );
+            assert_eq!(kinds(&doc), ["paragraph", kind]);
+        }
+    }
+
+    #[test]
+    fn a_data_table_inside_a_layout_table_stays_a_table_in_its_place() {
+        let doc = transform(
+            "<table><tr><td>before<table><caption>Times</caption>\
+             <tr><td>a</td><td>1</td></tr><tr><td>b</td><td>2</td></tr></table>after</td></tr>\
+             <tr><td>end</td></tr></table>",
+            &lenient_ctx(),
+        );
+        assert_eq!(
+            kinds(&doc),
+            ["paragraph", "paragraph", "table", "paragraph", "paragraph"]
+        );
+        assert_eq!(cells(&doc), [["a", "1"], ["b", "2"]]);
+        let plain: Vec<String> = doc.blocks.iter().map(RenderBlock::plain_text).collect();
+        assert_eq!(plain, ["before", "Times", "a\t1\nb\t2\n", "after", "end"]);
+    }
+
+    #[test]
+    fn a_data_table_keeps_links_and_the_space_between_paragraphs() {
+        let doc = transform(
+            r#"<table><tr><td><p>one</p><p>two<br>three</p></td><td><a href="https://s.example/1">four</a></td></tr><tr><td></td><td></td></tr></table>"#,
+            &lenient_ctx(),
+        );
+        assert_eq!(cells(&doc), [["one two three", "four"]]);
+        let BlockKind::Table { rows } = &doc.blocks[0].kind else {
+            unreachable!()
+        };
+        assert!(rows[0][1].spans[0].link.is_some());
+    }
+
+    #[test]
+    fn a_table_inside_a_list_item_is_not_made_of_list_items() {
+        let doc = transform(
+            "<ol><li><table><tr><td>a</td><td>1</td></tr></table>text</li>\
+             <li>next</li></ol>",
+            &lenient_ctx(),
+        );
+        assert_eq!(kinds(&doc), ["table", "item", "item"]);
+        let numbers: Vec<_> = doc
+            .blocks
+            .iter()
+            .filter_map(|b| match &b.kind {
+                BlockKind::ListItem { number, .. } => *number,
+                _ => None,
+            })
+            .collect();
+        assert_eq!(numbers, [1, 2]);
+    }
+
+    #[test]
+    fn blocks_waiting_in_table_cells_are_capped() {
+        let limits = Limits {
+            max_table_rows: 2,
+            max_table_cells_per_row: 3,
+            ..Limits::default()
+        };
+        let ctx = TransformContext {
+            limits,
+            ..lenient_ctx()
+        };
+        let doc = transform(
+            &format!("<table><tr><td>{}</td></tr></table>", "<hr>".repeat(50)),
+            &ctx,
+        );
+        assert_eq!(doc.blocks.len(), 6);
+        assert_eq!(doc.truncated, Some(Truncation::TooManyBlocks));
+
+        let nested = format!(
+            "{}<p>a</p><p>b</p>{}",
+            "<table><tr><td>".repeat(20),
+            "</td></tr></table>".repeat(20)
+        );
+        let doc = transform(&nested, &ctx);
+        assert_eq!(text_of(&doc), "a\nb");
+        assert_eq!(doc.truncated, None);
+
+        let doc = transform(
+            &format!(
+                "<table>{}</table><table>{}</table>",
+                "<tr><td>x</td></tr>".repeat(20),
+                "<tr><td>x</td><td>y</td></tr>".repeat(20)
+            ),
+            &ctx,
+        );
+        assert_eq!(cells(&doc), [["x", "y"], ["x", "y"]]);
     }
 
     #[test]
@@ -1505,7 +1776,10 @@ mod tests {
     fn tables_are_bounded_like_everything_else() {
         let limits = Limits::default();
 
-        let tall = format!("<table>{}</table>", "<tr><td>x</td></tr>".repeat(50_000));
+        let tall = format!(
+            "<table>{}</table>",
+            "<tr><td>x</td><td>y</td></tr>".repeat(50_000)
+        );
         let doc = transform(&tall, &lenient_ctx());
         let Some(BlockKind::Table { rows }) = doc.blocks.first().map(|b| b.kind.clone()) else {
             panic!("expected a table")

@@ -137,6 +137,11 @@ Three rules are decided by the link rather than by the tree:
 - **The glibc symbol versions.** `scripts/cross-build.sh` prints the highest
   ones required; the validator wants `__libc_start_main@GLIBC_2.34`, which
   means building against a current SDK target. Measured on 5.2.0.15: `GLIBC_2.34`.
+  Same version stands in `Requires:` of `rpm/harbour-vuo-cross.spec`, by hand:
+  `AutoReqProv: no` turns rpm's own off. Without it package installs on 5.0
+  (glibc 2.30), app can't start. `scripts/check-glibc-requires.sh` compares
+  binary and spec in cross build (reports) and `rpm` workflow (fails job after
+  upload). 5.1 has glibc 2.41: installs there, untested.
 
 ### QtWidgets, and the vendored qmetaobject
 
