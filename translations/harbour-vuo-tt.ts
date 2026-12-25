@@ -669,6 +669,14 @@
         <source>Open in browser</source>
         <translation>Браузерда ачу</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Сервер API ачкычын кире какты.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Сорау Miniflux&apos;ка барып җиткәнче кире кагылды. Серверыгыз алдындагы проксины тикшерегез.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Язылудан баш тартып булмады: %1</translation>
@@ -688,6 +696,14 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>%1 адресында тасма табылмады</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo сайланма мәкаләләрне Miniflux 2.3.2 яки яңарак версиягә генә җибәрә ала. Бу серверда Miniflux %1 эшли.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo сайланма мәкаләләрне Miniflux 2.3.2 яки яңарак версиягә генә җибәрә ала. Бу серверда Miniflux %1 эшли.</translation>
     </message>
 </context>
 </TS>

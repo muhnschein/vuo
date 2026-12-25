@@ -1,6 +1,7 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
 import Vuo 1.0
+import "../components"
 
 Page {
     id: page
@@ -14,8 +15,11 @@ Page {
             testResult.visible = true
             testResult.ok = ok
             testResult.detail = message
+            testResult.oldVersion = oldVersion
         }
     }
+
+    FailureText { id: failure }
 
     Timer {
         id: noticePoll
@@ -128,8 +132,10 @@ Page {
 
             Label {
                 id: testResult
+                objectName: "testResult"
                 property bool ok: false
                 property string detail: ""
+                property string oldVersion: ""
                 visible: false
                 x: Theme.horizontalPageMargin
                 width: parent.width - Theme.horizontalPageMargin * 2
@@ -140,7 +146,19 @@ Page {
                 //% "Connected as %1"
                 text: ok ? qsTrId("vuo-settings-test-ok").arg(detail)
                          //% "Test failed: %1"
-                         : qsTrId("vuo-settings-test-failed").arg(detail)
+                         : qsTrId("vuo-settings-test-failed").arg(failure.of(detail))
+            }
+
+            Label {
+                visible: testResult.visible && testResult.ok && testResult.oldVersion.length > 0
+                x: Theme.horizontalPageMargin
+                width: parent.width - Theme.horizontalPageMargin * 2
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.errorColor
+                //% "Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1."
+                text: qsTrId("vuo-settings-test-old-server").arg(testResult.oldVersion)
             }
 
             //% "Reading"

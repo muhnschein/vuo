@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>உலாவியில் திற</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>சேவையகம் API சாவியை நிராகரித்தது.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>கோரிக்கை Miniflux ஐ அடையும் முன்பே நிராகரிக்கப்பட்டது. உங்கள் சேவையகத்தின் முன் உள்ள பதிலாளைச் சரிபார்க்கவும்.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>சந்தாவை நீக்க முடியவில்லை: %1</translation>
@@ -697,6 +705,14 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>%1 இல் ஊட்டம் எதுவும் கிடைக்கவில்லை</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Miniflux 2.3.2 அல்லது அதற்குப் பிந்தைய பதிப்பிற்கு மட்டுமே Vuo பிடித்தவற்றை அனுப்ப முடியும். இந்தச் சேவையகத்தில் Miniflux %1 இயங்குகிறது.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Miniflux 2.3.2 அல்லது அதற்குப் பிந்தைய பதிப்பிற்கு மட்டுமே Vuo பிடித்தவற்றை அனுப்ப முடியும். இந்தச் சேவையகத்தில் Miniflux %1 இயங்குகிறது.</translation>
     </message>
 </context>
 </TS>

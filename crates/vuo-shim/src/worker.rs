@@ -379,6 +379,8 @@ pub enum Event {
         ok: bool,
         /// The username on success, the error text otherwise.
         message: String,
+        /// Server's version when too old to take favourites.
+        old_version: Option<String>,
     },
 }
 
@@ -964,25 +966,34 @@ impl Worker {
                             tracing::info!("asking the server who we are");
                             match runtime.block_on(client.me()) {
                                 Ok(user) => {
+                                    let old_version = runtime
+                                        .block_on(client.version())
+                                        .ok()
+                                        .filter(|version| !version.supports_starred_writes())
+                                        .map(|version| version.raw);
                                     signal.post(Notice::ConnectionTested {
                                         test,
                                         ok: true,
                                         message: user.username.clone(),
+                                        old_version: old_version.clone(),
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: true,
                                         message: user.username,
+                                        old_version,
                                     });
                                 }
                                 Err(e) => {
                                     signal.post(Notice::ConnectionTested {
                                         test,
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
+                                        old_version: None,
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: false,
                                         message: e.to_string(),
+                                        old_version: None,
                                     });
                                 }
                             }
@@ -1077,6 +1088,7 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
                 test: *test,
                 ok: false,
                 message,
+                old_version: None,
             });
         }
         Command::FindFeeds { .. } | Command::Subscribe { .. } => {
@@ -1144,12 +1156,13 @@ pub fn apply_local_starred(db: &mut Database, id: EntryId, starred: bool) -> vuo
 /// "Mark all read" in scope without server-side equivalent (unread, starred,
 /// all): intent expanded over concrete entries user sees.
 ///
-/// Returns count queued, always `ids.len()`.
+/// Entries that have the status already are left out: nothing to tell the
+/// server. Returns count queued.
 ///
 /// # Errors
 ///
-/// [`vuo_core::Error::Db`] if any write fails. One transaction: failure applies
-/// none.
+/// [`vuo_core::Error::Db`] if any read or write fails. One transaction: failure
+/// applies none.
 pub fn apply_local_status_bulk(
     db: &mut Database,
     ids: &[EntryId],
@@ -1157,10 +1170,15 @@ pub fn apply_local_status_bulk(
 ) -> vuo_core::Result<usize> {
     let now = chrono_now();
     db.with_tx(|tx| {
+        let mut queued = 0_usize;
         for id in ids {
+            if store::entry_status(tx, *id)? == Some(status) {
+                continue;
+            }
             outbox::queue(tx, *id, DesiredValue::Status(status), now)?;
+            queued = queued.saturating_add(1);
         }
-        Ok(ids.len())
+        Ok(queued)
     })
 }
 
@@ -1644,6 +1662,66 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert!(!signal.is_running(), "an early return must still clear");
     }
 
+    fn server_answering(status: u16, body: &'static str) -> url::Url {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let base = format!("http://{}/", listener.local_addr().expect("address"));
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    line.clear();
+                }
+                write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("reply");
+            }
+        });
+        url::Url::parse(&base).expect("url")
+    }
+
+    fn connection_test_against(server: url::Url) -> Notice {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let (seen, events) = mpsc::channel();
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), move |event| {
+            seen.send(event).ok();
+        });
+        assert!(worker.send(Command::Configure(Box::new(WorkerAccount {
+            database: dir.path().join("vuo.sqlite"),
+            server,
+            token: ApiToken::new("t"),
+            transport: TransportConfig::default(),
+        }))));
+        assert!(worker.send(Command::TestConnection { test: 1 }));
+        let event = events
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the test ends");
+        assert!(matches!(event, Event::ConnectionTested { .. }), "{event:?}");
+        signal.take_notice(|_| true).expect("an answer")
+    }
+
+    #[test]
+    fn the_connection_test_hands_over_the_reason() {
+        for (body, reason) in [
+            (r#"{"error_message":"access unauthorized"}"#, "key|"),
+            ("<html><body>Sign in</body></html>", "proxy|"),
+        ] {
+            let answer = connection_test_against(server_answering(401, body));
+            let expected = Notice::ConnectionTested {
+                test: 1,
+                ok: false,
+                message: reason.to_owned(),
+                old_version: None,
+            };
+            assert_eq!(answer, expected, "{body}");
+        }
+    }
+
     struct RefusedWorker {
         worker: Worker,
         signal: std::sync::Arc<crate::context::SyncSignal>,
@@ -1714,7 +1792,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
     fn a_connection_test_for_an_account_the_worker_cannot_use_says_why() {
         let answer = RefusedWorker::new().answer_to(Command::TestConnection { test: 3 });
         assert!(
-            matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message })
+            matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message, .. })
                 if message.contains("certificate")),
             "{answer:?}"
         );
