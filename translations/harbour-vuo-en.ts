@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>Open in browser</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>The server rejected the API key.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>The request was refused before it reached Miniflux. Check the proxy in front of your server.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Could not unsubscribe: %1</translation>

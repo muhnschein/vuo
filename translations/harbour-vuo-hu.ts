@@ -669,6 +669,14 @@
         <source>Open in browser</source>
         <translation>Megnyitás böngészőben</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>A kiszolgáló elutasította az API-kulcsot.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>A kérést elutasították, mielőtt elérte volna a Minifluxot. Ellenőrizze a kiszolgálója előtt lévő proxyt.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Nem sikerült leiratkozni: %1</translation>

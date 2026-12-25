@@ -687,6 +687,14 @@
         <source>Open in browser</source>
         <translation>Atvērt pārlūkā</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Serveris noraidīja API atslēgu.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Pieprasījums tika noraidīts, pirms tas sasniedza Miniflux. Pārbaudi starpniekserveri sava servera priekšā.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Neizdevās atteikties no abonementa: %1</translation>

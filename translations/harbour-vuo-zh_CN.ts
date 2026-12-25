@@ -669,6 +669,14 @@
         <source>Open in browser</source>
         <translation>在浏览器中打开</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>服务器拒绝了该 API 密钥。</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>请求在到达 Miniflux 之前就被拒绝了。请检查你的服务器前面的代理。</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>无法取消订阅：%1</translation>

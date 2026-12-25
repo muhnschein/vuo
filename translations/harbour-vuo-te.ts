@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>బ్రౌజర్‌లో తెరువు</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>సర్వర్ API కీని తిరస్కరించింది.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>అభ్యర్థన Miniflux ను చేరకముందే తిరస్కరించబడింది. మీ సర్వర్ ముందున్న ప్రాక్సీని తనిఖీ చేయండి.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>చందాను రద్దు చేయలేకపోయాం: %1</translation>

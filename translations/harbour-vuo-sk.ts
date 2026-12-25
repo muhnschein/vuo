@@ -687,6 +687,14 @@
         <source>Open in browser</source>
         <translation>Otvoriť v prehliadači</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Server odmietol kľúč API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Požiadavka bola odmietnutá skôr, než sa dostala k Minifluxu. Skontrolujte proxy pred svojím serverom.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Nepodarilo sa zrušiť odber: %1</translation>

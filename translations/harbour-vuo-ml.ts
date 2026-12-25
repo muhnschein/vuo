@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>ബ്രൗസറിൽ തുറക്കുക</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>സെർവർ API കീ നിരസിച്ചു.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>അഭ്യർത്ഥന Miniflux ൽ എത്തുന്നതിനു മുമ്പേ നിരസിക്കപ്പെട്ടു. നിങ്ങളുടെ സെർവറിനു മുന്നിലുള്ള പ്രോക്സി പരിശോധിക്കുക.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>വരിസംഖ്യ റദ്ദാക്കാനായില്ല: %1</translation>

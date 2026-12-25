@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>બ્રાઉઝરમાં ખોલો</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>સર્વરે API કી નકારી.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>વિનંતી Miniflux સુધી પહોંચે તે પહેલાં જ નકારવામાં આવી. તમારા સર્વરની આગળનું પ્રોક્સી તપાસો.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>સબ્સ્ક્રિપ્શન રદ કરી શકાયું નહીં: %1</translation>

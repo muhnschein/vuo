@@ -669,6 +669,14 @@
         <source>Open in browser</source>
         <translation>Mở trong trình duyệt</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Máy chủ đã từ chối khoá API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Yêu cầu đã bị từ chối trước khi tới Miniflux. Hãy kiểm tra proxy đứng trước máy chủ của bạn.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Không huỷ đăng ký được: %1</translation>
