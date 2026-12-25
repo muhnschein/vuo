@@ -13,7 +13,7 @@
 
 use qmetaobject::{qt_base_class, qt_method, qt_property, qt_signal, QObject, QString};
 
-use crate::context::AppContext;
+use crate::context::{AppContext, Notice};
 use crate::worker::{self, Account, AppPaths, Command};
 
 /// How un-proxied third-party media treated. Integer to QML: this `qmetaobject`
@@ -311,17 +311,12 @@ impl Settings {
     /// `Settings::pollNotice` against explicit signal: worker → page round trip
     /// testable without QML engine or context.
     pub fn poll_notice_from(&mut self, signal: &crate::context::SyncSignal) -> bool {
-        match signal.take_notice() {
-            Some(crate::context::Notice::ConnectionTested { ok, message }) => {
-                self.on_connection_tested(ok, &message);
-                true
-            }
-            Some(other) => {
-                signal.post(other);
-                false
-            }
-            None => false,
-        }
+        let owned = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+        let Some(Notice::ConnectionTested { ok, message }) = signal.take_notice(owned) else {
+            return false;
+        };
+        self.on_connection_tested(ok, &message);
+        true
     }
 
     /// Fire the QML-visible signal. Reached through `Settings::pollNotice`.
@@ -533,7 +528,7 @@ mod tests {
 
         let writer = std::sync::Arc::clone(&signal);
         std::thread::spawn(move || {
-            writer.post(crate::context::Notice::ConnectionTested {
+            writer.post(Notice::ConnectionTested {
                 ok: true,
                 message: "alice".to_owned(),
             });
@@ -550,13 +545,13 @@ mod tests {
             "and it is one-shot: a drained notice must not repeat forever"
         );
 
-        signal.post(crate::context::Notice::SubscriptionChanged {
+        signal.post(Notice::Unsubscribed {
             ok: false,
             message: "no".to_owned(),
         });
         assert!(!s.poll_notice_from(&signal));
         assert!(
-            signal.take_notice().is_some(),
+            signal.take_notice(|_| true).is_some(),
             "a notice this page does not handle must stay for the one that does"
         );
     }

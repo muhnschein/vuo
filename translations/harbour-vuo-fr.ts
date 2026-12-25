@@ -678,6 +678,18 @@
         <source>Open in browser</source>
         <translation>Ouvrir dans le navigateur</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Désabonnement impossible : %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Enregistrement impossible : %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Impossible d&apos;ajouter le flux : %1</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>Audio sur %1</translation>

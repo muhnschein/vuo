@@ -35,7 +35,7 @@ use vuo_core::search::{MatchKind, SearchQuery};
 
 use crate::search::{Found, SearchPoll, SearchRequest};
 
-use crate::context::AppContext;
+use crate::context::{AppContext, Notice};
 use crate::worker::{self, Command};
 
 /// Rows loaded into list model at once, and what `loadMore` adds.
@@ -607,6 +607,7 @@ pub struct EntryModel {
     setReadMany: qt_method!(fn(&mut self, ids: QVariantList, read: bool)),
     setStarred: qt_method!(fn(&mut self, row: i32, starred: bool)),
     requestSync: qt_method!(fn(&mut self)),
+    cameToFront: qt_method!(fn(&self)),
     unreadTotal: qt_property!(i32; READ unread_total NOTIFY countChanged),
     syncing: qt_property!(bool; READ is_syncing NOTIFY syncingChanged),
     syncingChanged: qt_signal!(),
@@ -775,6 +776,12 @@ impl EntryModel {
         self.syncingChanged();
     }
 
+    fn cameToFront(&self) {
+        if let Some(ctx) = self.context() {
+            ctx.send(Command::CameToFront);
+        }
+    }
+
     fn is_syncing(&self) -> bool {
         self.context().is_some_and(|ctx| ctx.signal().is_running())
     }
@@ -803,17 +810,13 @@ impl EntryModel {
 
     /// Take sync failure off signal, if waiting.
     ///
-    /// Anything not owned put back for page that owns it (same discipline as
-    /// `Settings::poll_notice_from`).
+    /// Anything not owned stays for page that owns it.
     pub fn drain_notice(&mut self, signal: &crate::context::SyncSignal) {
-        match signal.take_notice() {
-            Some(crate::context::Notice::SyncFailed { auth, message }) => {
-                self.syncErrorIsAuth = auth;
-                self.syncError = QString::from(message);
-                self.syncStateChanged();
-            }
-            Some(other) => signal.post(other),
-            None => {}
+        let owned = |notice: &Notice| matches!(notice, Notice::SyncFailed { .. });
+        if let Some(Notice::SyncFailed { auth, message }) = signal.take_notice(owned) {
+            self.syncErrorIsAuth = auth;
+            self.syncError = QString::from(message);
+            self.syncStateChanged();
         }
     }
 
@@ -1393,11 +1396,11 @@ pub struct FeedModel {
     pollSync: qt_method!(fn(&mut self) -> bool),
     markFeedRead: qt_method!(fn(&mut self, row: i32)),
     subscribe: qt_method!(fn(&mut self, feed_url: QString)),
-    unsubscribe: qt_method!(fn(&mut self, row: i32)),
+    unsubscribe: qt_method!(fn(&mut self, feed_id: i64)),
     updateFeed: qt_method!(
         fn(
             &mut self,
-            row: i32,
+            feed_id: i64,
             title: QString,
             category_id: i64,
             crawler: bool,
@@ -1405,20 +1408,24 @@ pub struct FeedModel {
             hide_globally: bool,
         ) -> bool
     ),
-    /// Pending result of last `updateFeed`, drained by edit page.
-    ///
-    /// See `EntryModel::syncError`: worker can't call into QML-owned object;
-    /// one-shot slot plus poll carries answer back.
-    pub updateError: qt_property!(QString; NOTIFY updateStateChanged),
-    /// Whether the last `updateFeed` succeeded; read beside `updateError`.
-    pub updateOk: qt_property!(bool; NOTIFY updateStateChanged),
-    /// Bumped per finished save: page tells repeat answer from stale one.
-    pub updateSerial: qt_property!(i32; NOTIFY updateStateChanged),
-    updateStateChanged: qt_signal!(),
+    /// What failed at the server and hasn't been shown yet: `"subscribe"`,
+    /// `"unsubscribe"`, `"save"` (feed settings), or empty. Stays until a page has shown it, see
+    /// `failureShown`.
+    pub failedAction: qt_property!(QString; NOTIFY failureChanged),
+    /// The server's reason for `failedAction`. FOREIGN TEXT: plain text only.
+    pub failedReason: qt_property!(QString; NOTIFY failureChanged),
+    failureShown: qt_method!(fn(&mut self)),
+    failureChanged: qt_signal!(),
 
     rows: Vec<FeedRow>,
+    underway: HashMap<i64, EditsUnderway>,
     seen_generation: u64,
     ctx: Option<std::rc::Rc<AppContext>>,
+}
+
+struct EditsUnderway {
+    answers_due: usize,
+    as_sent: FeedRow,
 }
 
 impl FeedModel {
@@ -1437,9 +1444,9 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        self.drain_update_notice(ctx.signal());
+        let edits_answered = self.drain_notices(ctx.signal());
         let generation = ctx.signal().generation();
-        if generation == self.seen_generation {
+        if generation == self.seen_generation && !edits_answered {
             return false;
         }
         self.seen_generation = generation;
@@ -1473,12 +1480,25 @@ impl FeedModel {
         ctx.send(Command::Subscribe { feed_url: url });
     }
 
-    fn unsubscribe(&mut self, row: i32) {
+    fn unsubscribe(&mut self, feed_id: i64) {
         let Some(ctx) = self.context() else { return };
-        let Some(feed_id) = self.id_at(row) else {
+        let Some(at) = self.rows.iter().position(|r| r.id == feed_id) else {
             return;
         };
+        self.renew_row(at);
         ctx.send(Command::Unsubscribe { feed_id });
+    }
+
+    fn renew_row(&mut self, at: usize) {
+        let (Ok(index), Some(row)) = (i32::try_from(at), self.rows.get(at).cloned()) else {
+            return;
+        };
+        QAbstractListModel::begin_remove_rows(self, index, index);
+        self.rows.remove(at);
+        QAbstractListModel::end_remove_rows(self);
+        QAbstractListModel::begin_insert_rows(self, index, index);
+        self.rows.insert(at, row);
+        QAbstractListModel::end_insert_rows(self);
     }
 
     fn id_at(&self, row: i32) -> Option<i64> {
@@ -1491,7 +1511,7 @@ impl FeedModel {
     #[allow(clippy::fn_params_excessive_bools)]
     fn updateFeed(
         &mut self,
-        row: i32,
+        feed_id: i64,
         title: QString,
         category_id: i64,
         crawler: bool,
@@ -1501,9 +1521,11 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        let Some(current) = usize::try_from(row)
-            .ok()
-            .and_then(|i| self.rows.get(i))
+        let underway = self.underway.get(&feed_id);
+        let answers_due = underway.map_or(0, |edits| edits.answers_due);
+        let Some(mut feed) = underway
+            .map(|edits| &edits.as_sent)
+            .or_else(|| self.rows.iter().find(|r| r.id == feed_id))
             .cloned()
         else {
             return false;
@@ -1512,41 +1534,94 @@ impl FeedModel {
         let title = title.to_string();
         let trimmed = title.trim();
         let mut update = vuo_core::api::client::FeedPatch::default();
-        if !trimmed.is_empty() && trimmed != current.title {
+        if !trimmed.is_empty() && trimmed != feed.title {
+            trimmed.clone_into(&mut feed.title);
             update.title = Some(trimmed.to_owned());
         }
-        if category_id > 0 && category_id != current.category_id {
+        if category_id > 0 && category_id != feed.category_id {
+            feed.category_id = category_id;
             update.category_id = Some(category_id);
         }
-        if crawler != current.crawler {
+        if crawler != feed.crawler {
+            feed.crawler = crawler;
             update.crawler = Some(crawler);
         }
-        if disabled != current.disabled {
+        if disabled != feed.disabled {
+            feed.disabled = disabled;
             update.disabled = Some(disabled);
         }
-        if hide_globally != current.hide_globally {
+        if hide_globally != feed.hide_globally {
+            feed.hide_globally = hide_globally;
             update.hide_globally = Some(hide_globally);
         }
         if update.is_empty() {
             return false;
         }
-        ctx.send(Command::UpdateFeed {
-            feed_id: current.id,
-            update,
-        })
+        if !ctx.send(Command::UpdateFeed { feed_id, update }) {
+            return false;
+        }
+        self.underway.insert(
+            feed_id,
+            EditsUnderway {
+                answers_due: answers_due.saturating_add(1),
+                as_sent: feed,
+            },
+        );
+        true
     }
 
-    fn drain_update_notice(&mut self, signal: &crate::context::SyncSignal) {
-        match signal.take_notice() {
-            Some(crate::context::Notice::FeedUpdated { ok, message }) => {
-                self.updateOk = ok;
-                self.updateError = QString::from(message);
-                self.updateSerial = self.updateSerial.wrapping_add(1);
-                self.updateStateChanged();
+    fn edit_answered(&mut self, feed_id: i64) {
+        if let Some(edits) = self.underway.get_mut(&feed_id) {
+            edits.answers_due = edits.answers_due.saturating_sub(1);
+            if edits.answers_due == 0 {
+                self.underway.remove(&feed_id);
             }
-            Some(other) => signal.post(other),
-            None => {}
         }
+    }
+
+    fn drain_notices(&mut self, signal: &crate::context::SyncSignal) -> bool {
+        let mut edits_answered = false;
+        let owned = |notice: &Notice| {
+            matches!(
+                notice,
+                Notice::FeedUpdated { .. }
+                    | Notice::Subscribed { .. }
+                    | Notice::Unsubscribed { .. }
+            )
+        };
+        while let Some(notice) = signal.take_notice(owned) {
+            match notice {
+                Notice::FeedUpdated {
+                    feed_id,
+                    ok,
+                    message,
+                } => {
+                    edits_answered = true;
+                    self.edit_answered(feed_id);
+                    if !ok {
+                        self.set_failure("save", message);
+                    }
+                }
+                Notice::Subscribed { ok: false, message } => {
+                    self.set_failure("subscribe", message);
+                }
+                Notice::Unsubscribed { ok: false, message } => {
+                    self.set_failure("unsubscribe", message);
+                }
+                _ => {}
+            }
+        }
+        edits_answered
+    }
+
+    fn set_failure(&mut self, action: &str, reason: String) {
+        self.failedAction = QString::from(action);
+        self.failedReason = QString::from(reason);
+        self.failureChanged();
+    }
+
+    fn failureShown(&mut self) {
+        self.set_failure("", String::new());
     }
 
     fn refresh(&mut self) {
@@ -1666,7 +1741,7 @@ impl QAbstractListModel for FeedModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::{Notice, SyncSignal};
+    use crate::context::SyncSignal;
 
     fn attached() -> (tempfile::TempDir, std::rc::Rc<AppContext>, EntryModel) {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1755,7 +1830,7 @@ mod tests {
             "the settings screen's answer is not this page's to consume"
         );
         assert!(
-            signal.take_notice().is_some(),
+            signal.take_notice(|_| true).is_some(),
             "and it must still be there for the page that owns it"
         );
     }
@@ -1832,6 +1907,73 @@ mod row_decoration_tests {
         let instance = url::Url::parse("https://miniflux.example/").expect("url");
         let ctx = crate::context::context_for_test(db, instance);
         (dir, ctx)
+    }
+
+    fn feed_settings() -> (tempfile::TempDir, std::rc::Rc<AppContext>, FeedModel) {
+        let (dir, ctx) = seeded();
+        let mut feeds = FeedModel::default();
+        feeds.attach(std::rc::Rc::clone(&ctx));
+        (dir, ctx, feeds)
+    }
+
+    fn set_crawler(feeds: &mut FeedModel, on: bool) -> bool {
+        feeds.updateFeed(1, QString::from("Tagesschau"), 0, on, false, false)
+    }
+
+    fn mirror_crawler_off(ctx: &AppContext) {
+        ctx.write(|db| {
+            db.with_tx(|tx| Ok(tx.execute("UPDATE feeds SET crawler = 0", [])?))
+                .expect("the worker writes what the server took")
+        });
+    }
+
+    fn answer(ctx: &AppContext, feeds: &mut FeedModel, ok: bool) {
+        ctx.signal().post(Notice::FeedUpdated {
+            feed_id: 1,
+            ok,
+            message: String::new(),
+        });
+        feeds.pollSync();
+    }
+
+    #[test]
+    fn a_switch_flipped_back_before_the_server_answers_is_sent_too() {
+        let (_dir, ctx, mut feeds) = feed_settings();
+        assert!(set_crawler(&mut feeds, false), "off");
+        assert!(!set_crawler(&mut feeds, false), "off is on its way");
+        assert!(set_crawler(&mut feeds, true), "and back on");
+
+        mirror_crawler_off(&ctx);
+        answer(&ctx, &mut feeds, true);
+        assert!(!set_crawler(&mut feeds, true), "on is still on its way");
+        assert!(set_crawler(&mut feeds, false), "off once more");
+    }
+
+    #[test]
+    fn every_feed_setting_flipped_back_early_is_sent_too() {
+        let (_dir, _ctx, mut feeds) = feed_settings();
+        let mut send = |title: &str, category, disabled, hidden| {
+            feeds.updateFeed(1, QString::from(title), category, true, disabled, hidden)
+        };
+        assert!(send("News", 3, true, true));
+        assert!(!send("News", 3, true, true));
+        assert!(send("Tagesschau", 3, true, true));
+        assert!(send("Tagesschau", 4, true, true));
+        assert!(send("Tagesschau", 3, true, true));
+        assert!(send("Tagesschau", 3, false, true));
+        assert!(send("Tagesschau", 3, false, false));
+    }
+
+    #[test]
+    fn an_answered_feed_edit_is_measured_against_the_mirror_again() {
+        let (_dir, ctx, mut feeds) = feed_settings();
+        assert!(set_crawler(&mut feeds, false));
+        answer(&ctx, &mut feeds, false);
+        assert!(set_crawler(&mut feeds, false), "refused, so sent again");
+
+        mirror_crawler_off(&ctx);
+        answer(&ctx, &mut feeds, true);
+        assert!(!set_crawler(&mut feeds, false), "taken, so not sent again");
     }
 
     #[test]
