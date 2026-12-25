@@ -489,11 +489,55 @@ pub fn classify_scrape(previous: &str, scraped: &str) -> ScrapeVerdict {
     }
 }
 
+/// How long a feed change under way may go on once Vuo is closed.
+///
+/// Tap made just before must reach a server that answers: nothing sends it
+/// again. All else is broken off at once, next start picks it up; process
+/// living on = second Vuo beside it when reopened.
+pub const CLOSING_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+type ClosedAt = Option<tokio::time::Instant>;
+
+struct Requests {
+    runtime: tokio::runtime::Runtime,
+    closed: tokio::sync::watch::Receiver<ClosedAt>,
+    grace: std::time::Duration,
+}
+
+impl Requests {
+    fn block_on<T>(
+        &self,
+        request: impl std::future::Future<Output = vuo_core::Result<T>>,
+    ) -> vuo_core::Result<T> {
+        let mut closed = self.closed.clone();
+        let time_is_up = async move {
+            let closed_at = closed
+                .wait_for(Option::is_some)
+                .await
+                .ok()
+                .and_then(|at| *at);
+            if let Some(deadline) = closed_at.and_then(|at| at.checked_add(self.grace)) {
+                tokio::time::sleep_until(deadline).await;
+            }
+        };
+        self.runtime.block_on(async {
+            tokio::select! {
+                biased;
+                () = time_is_up => Err(vuo_core::Error::Cancelled),
+                answer = request => answer,
+            }
+        })
+    }
+}
+
 /// Handle to worker thread.
 ///
-/// Drop sends [`Command::Shutdown`], joins thread.
+/// Drop breaks off the running request (see [`CLOSING_GRACE`]), sends
+/// [`Command::Shutdown`], joins thread. Every write = one transaction, none open
+/// across a request: breaking off leaves mirror whole.
 pub struct Worker {
     tx: mpsc::Sender<Command>,
+    closed: tokio::sync::watch::Sender<ClosedAt>,
     handle: Option<thread::JoinHandle<()>>,
 }
 
@@ -567,6 +611,7 @@ impl Worker {
         network: impl Fn() -> vuo_core::net::Network + Send + 'static,
     ) -> Self {
         let (tx, rx) = mpsc::channel::<Command>();
+        let (closed, watcher) = tokio::sync::watch::channel(None);
 
         let handle = thread::Builder::new()
             .name("vuo-sync".to_owned())
@@ -583,6 +628,11 @@ impl Worker {
                         });
                         return;
                     }
+                };
+                let mut runtime = Requests {
+                    runtime,
+                    closed: watcher,
+                    grace: std::time::Duration::ZERO,
                 };
                 tracing::info!("the sync runtime is up");
 
@@ -731,6 +781,13 @@ impl Worker {
                             command,
                             Command::Sync | Command::FetchOriginal { .. }
                         ),
+                    };
+                    runtime.grace = match command {
+                        Command::FindFeeds { .. }
+                        | Command::Subscribe { .. }
+                        | Command::Unsubscribe { .. }
+                        | Command::UpdateFeed { .. } => CLOSING_GRACE,
+                        _ => std::time::Duration::ZERO,
                     };
                     match command {
                         Command::Shutdown
@@ -1030,6 +1087,7 @@ impl Worker {
                         }
                     }
                 }
+                runtime.runtime.shutdown_background();
             })
             .ok();
         if handle.is_some() {
@@ -1038,7 +1096,7 @@ impl Worker {
             tracing::warn!("the sync worker thread could not be created");
         }
 
-        Worker { tx, handle }
+        Worker { tx, closed, handle }
     }
 
     /// Ask the worker to do something. Returns `false` if it has stopped.
@@ -1056,6 +1114,7 @@ impl Worker {
 
 impl Drop for Worker {
     fn drop(&mut self) {
+        self.closed.send_replace(Some(tokio::time::Instant::now()));
         self.tx.send(Command::Shutdown).ok();
         if let Some(handle) = self.handle.take() {
             if handle.join().is_err() {
