@@ -236,8 +236,17 @@ pub enum Command {
         /// The server's id for the entry.
         entry_id: i64,
     },
+    /// Fetch open article anew: corrected text, re-signed image URLs. Skipped
+    /// once reader left it.
+    RefreshEntry {
+        /// The server's id for the entry.
+        entry_id: i64,
+    },
     /// Verify the configured credentials, for the settings screen.
-    TestConnection,
+    TestConnection {
+        /// Which test; comes back in [`Notice::ConnectionTested`].
+        test: u64,
+    },
     /// Serve this account from now on, replacing previous.
     ///
     /// Boxed: much largest `Command` payload; else every variant padded to its
@@ -294,7 +303,8 @@ impl Command {
             Command::Unsubscribe { .. } => "Unsubscribe",
             Command::UpdateFeed { .. } => "UpdateFeed",
             Command::FetchOriginal { .. } => "FetchOriginal",
-            Command::TestConnection => "TestConnection",
+            Command::RefreshEntry { .. } => "RefreshEntry",
+            Command::TestConnection { .. } => "TestConnection",
             Command::Configure(_) => "Configure",
             Command::SetSyncInterval { .. } => "SetSyncInterval",
             Command::SetRetention { .. } => "SetRetention",
@@ -369,6 +379,8 @@ pub enum Event {
         ok: bool,
         /// The username on success, the error text otherwise.
         message: String,
+        /// Server's version when too old to take favourites.
+        old_version: Option<String>,
     },
 }
 
@@ -443,6 +455,10 @@ pub fn apply_feed_patch(
     }
     Ok(())
 }
+
+/// Longest worker waits for open article fetched anew. Everything else queued
+/// (refresh user pulled) waits behind it.
+pub const REFRESH_ENTRY_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What to do with a body the server scraped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -744,6 +760,9 @@ impl Worker {
                     }
 
                     let (Some(db), Some(client)) = (db.as_mut(), client.as_ref()) else {
+                        if let Command::RefreshEntry { entry_id } = command {
+                            signal.post_entry_refreshed(entry_id, false);
+                        }
                         tracing::warn!(
                             command = command.name(),
                             "no account is configured; dropping the command"
@@ -982,27 +1001,56 @@ impl Worker {
                                 }
                             }
                         }
-                        Command::TestConnection => {
+                        Command::RefreshEntry { entry_id } => {
+                            if signal.open_entry() == entry_id {
+                                let fetch = sync::pull::entry(db, client, EntryId(entry_id));
+                                let fetched = runtime.block_on(async {
+                                    tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch)
+                                        .await
+                                        .unwrap_or(Err(vuo_core::Error::Cancelled))
+                                });
+                                guard.changed = match fetched {
+                                    Ok(changed) => changed,
+                                    Err(e) => {
+                                        tracing::info!(error = %e, "keeping the article as held");
+                                        false
+                                    }
+                                };
+                            }
+                            signal.post_entry_refreshed(entry_id, guard.changed);
+                        }
+                        Command::TestConnection { test } => {
                             tracing::info!("asking the server who we are");
                             match runtime.block_on(client.me()) {
                                 Ok(user) => {
+                                    let old_version = runtime
+                                        .block_on(client.version())
+                                        .ok()
+                                        .filter(|version| !version.supports_starred_writes())
+                                        .map(|version| version.raw);
                                     signal.post(Notice::ConnectionTested {
+                                        test,
                                         ok: true,
                                         message: user.username.clone(),
+                                        old_version: old_version.clone(),
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: true,
                                         message: user.username,
+                                        old_version,
                                     });
                                 }
                                 Err(e) => {
                                     signal.post(Notice::ConnectionTested {
+                                        test,
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
+                                        old_version: None,
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: false,
                                         message: e.to_string(),
+                                        old_version: None,
                                     });
                                 }
                             }
@@ -1094,8 +1142,13 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
             });
             signal.set_running(false);
         }
-        Command::TestConnection => {
-            signal.post(Notice::ConnectionTested { ok: false, message });
+        Command::TestConnection { test } => {
+            signal.post(Notice::ConnectionTested {
+                test: *test,
+                ok: false,
+                message,
+                old_version: None,
+            });
         }
         Command::FindFeeds { .. } | Command::Subscribe { .. } => {
             signal.post(Notice::Subscribed { ok: false, message });
@@ -1118,6 +1171,7 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
             });
         }
         Command::FlushOutbox
+        | Command::RefreshEntry { .. }
         | Command::Configure(_)
         | Command::SetSyncInterval { .. }
         | Command::SetRetention { .. }
@@ -1529,7 +1583,7 @@ mod tests {
                 "{probe:?} survived the redaction: {printed}"
             );
         }
-        assert_eq!(Command::TestConnection.name(), "TestConnection");
+        assert_eq!(Command::TestConnection { test: 1 }.name(), "TestConnection");
     }
 
     #[test]
@@ -1667,6 +1721,66 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert!(!signal.is_running(), "an early return must still clear");
     }
 
+    fn server_answering(status: u16, body: &'static str) -> url::Url {
+        use std::io::{BufRead as _, BufReader, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let base = format!("http://{}/", listener.local_addr().expect("address"));
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream);
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
+                    line.clear();
+                }
+                write!(
+                    reader.get_mut(),
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .expect("reply");
+            }
+        });
+        url::Url::parse(&base).expect("url")
+    }
+
+    fn connection_test_against(server: url::Url) -> Notice {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let (seen, events) = mpsc::channel();
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), move |event| {
+            seen.send(event).ok();
+        });
+        assert!(worker.send(Command::Configure(Box::new(WorkerAccount {
+            database: dir.path().join("vuo.sqlite"),
+            server,
+            token: ApiToken::new("t"),
+            transport: TransportConfig::default(),
+        }))));
+        assert!(worker.send(Command::TestConnection { test: 1 }));
+        let event = events
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("the test ends");
+        assert!(matches!(event, Event::ConnectionTested { .. }), "{event:?}");
+        signal.take_notice(|_| true).expect("an answer")
+    }
+
+    #[test]
+    fn the_connection_test_hands_over_the_reason() {
+        for (body, reason) in [
+            (r#"{"error_message":"access unauthorized"}"#, "key|"),
+            ("<html><body>Sign in</body></html>", "proxy|"),
+        ] {
+            let answer = connection_test_against(server_answering(401, body));
+            let expected = Notice::ConnectionTested {
+                test: 1,
+                ok: false,
+                message: reason.to_owned(),
+                old_version: None,
+            };
+            assert_eq!(answer, expected, "{body}");
+        }
+    }
+
     struct RefusedWorker {
         worker: Worker,
         signal: std::sync::Arc<crate::context::SyncSignal>,
@@ -1735,9 +1849,9 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
 
     #[test]
     fn a_connection_test_for_an_account_the_worker_cannot_use_says_why() {
-        let answer = RefusedWorker::new().answer_to(Command::TestConnection);
+        let answer = RefusedWorker::new().answer_to(Command::TestConnection { test: 3 });
         assert!(
-            matches!(&answer, Some(Notice::ConnectionTested { ok: false, message })
+            matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message, .. })
                 if message.contains("certificate")),
             "{answer:?}"
         );
@@ -1788,6 +1902,15 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         let outcome = refused.signal.take_fetch_outcome(7).expect("an answer");
         assert_eq!(outcome.status, crate::article::FETCH_FAILED);
         assert!(outcome.message.contains("certificate"), "{outcome:?}");
+    }
+
+    #[test]
+    fn an_opened_article_gets_its_answer_from_a_worker_without_an_account() {
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), |_| {});
+        assert!(worker.send(Command::RefreshEntry { entry_id: 7 }));
+        drop(worker);
+        assert_eq!(signal.take_entry_refreshed(7), Some(false));
     }
 
     #[test]

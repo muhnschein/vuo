@@ -88,8 +88,8 @@ async fn the_server_reports_a_version_we_can_parse() {
         version.raw, version.major, version.minor, version.patch
     );
     assert!(
-        version.supports_entry_state_writes(),
-        "Vuo needs Miniflux 2.3.2+; this instance says {}",
+        version.supports_starred_writes(),
+        "the contract tests below need Miniflux 2.3.2+; this instance says {}",
         version.raw
     );
 }
@@ -249,7 +249,7 @@ async fn the_entry_ids_endpoint_matches_its_declared_total() {
     let version = client.version().await.expect("version");
     assert!(
         version.has_entry_ids_endpoint(),
-        "/v1/entries/ids needs Miniflux 2.3.2+, which Vuo needs anyway; this \
+        "/v1/entries/ids needs Miniflux 2.3.2+; this \
          instance says {}",
         version.raw
     );

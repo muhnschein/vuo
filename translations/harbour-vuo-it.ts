@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>Apri nel browser</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Il server ha rifiutato la chiave API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>La richiesta è stata rifiutata prima di raggiungere Miniflux. Controlla il proxy davanti al tuo server.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Impossibile annullare l&apos;iscrizione: %1</translation>
@@ -697,6 +705,14 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>Nessun feed trovato in %1</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo può inviare i preferiti solo a Miniflux 2.3.2 o versioni successive. Questo server usa Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo può inviare i preferiti solo a Miniflux 2.3.2 o versioni successive. Questo server usa Miniflux %1.</translation>
     </message>
 </context>
 </TS>

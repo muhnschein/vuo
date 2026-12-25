@@ -129,7 +129,7 @@
     </message>
     <message id="vuo-search-empty-filtered-hint">
         <source>Remove a filter to search more articles.</source>
-        <translation>Távolíts el egy szűrőt, hogy több cikkben keress.</translation>
+        <translation>Távolítson el egy szűrőt, hogy több cikkben keressen.</translation>
     </message>
     <message id="vuo-search-empty-hint">
         <source>Vuo searches the title and text of every article on this device, and the names of your feeds.</source>
@@ -669,6 +669,14 @@
         <source>Open in browser</source>
         <translation>Megnyitás böngészőben</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>A kiszolgáló elutasította az API-kulcsot.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>A kérést elutasították, mielőtt elérte volna a Minifluxot. Ellenőrizze a kiszolgálója előtt lévő proxyt.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Nem sikerült leiratkozni: %1</translation>
@@ -688,6 +696,14 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>Nem található hírforrás ezen a címen: %1</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>A Vuo csak a Miniflux 2.3.2-es vagy újabb verziójának tud kedvenceket küldeni. Ezen a kiszolgálón a Miniflux %1 fut.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>A Vuo csak a Miniflux 2.3.2-es vagy újabb verziójának tud kedvenceket küldeni. Ezen a kiszolgálón a Miniflux %1 fut.</translation>
     </message>
 </context>
 </TS>
