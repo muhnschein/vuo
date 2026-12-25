@@ -678,5 +678,17 @@
         <source>Open in browser</source>
         <translation>Openen in browser</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Kon abonnement niet opzeggen: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Kon niet opslaan: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Kon de feed niet toevoegen: %1</translation>
+    </message>
 </context>
 </TS>

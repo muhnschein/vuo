@@ -253,7 +253,8 @@ pub struct ServerVersion {
     pub major: u32,
     /// Minor version; `0` when missing or unparseable.
     pub minor: u32,
-    /// Patch version; `0` when missing or unparseable.
+    /// Patch version; `0` when missing or unparseable, `u32::MAX` for `x`
+    /// (development build: `2.3.x-dev`).
     pub patch: u32,
 }
 
@@ -266,7 +267,10 @@ impl ServerVersion {
         let mut parts = core.split('.');
         let major = parts.next()?.parse().ok()?;
         let minor = parts.next().unwrap_or("0").parse().unwrap_or(0);
-        let patch = parts.next().unwrap_or("0").parse().unwrap_or(0);
+        let patch = match parts.next().unwrap_or("0") {
+            "x" => u32::MAX,
+            number => number.parse().unwrap_or(0),
+        };
         Some(ServerVersion {
             raw: raw.trim().to_owned(),
             major,
@@ -350,6 +354,20 @@ mod tests {
         assert_eq!(ServerVersion::parse("2.3.2-dev").map(|v| v.patch), Some(2));
         assert!(ServerVersion::parse("").is_none());
         assert!(ServerVersion::parse("not-a-version").is_none());
+    }
+
+    #[test]
+    fn a_development_build_counts_as_its_series_newest_release() {
+        let nightly = ServerVersion::parse("2.3.x-dev").unwrap();
+        assert!(nightly.supports_entry_state_writes());
+        assert!(nightly.has_entry_ids_endpoint());
+
+        let last_series = ServerVersion::parse("2.2.x-dev").unwrap();
+        assert!(!last_series.supports_entry_state_writes());
+        assert!(!last_series.enforces_entry_limit_cap());
+
+        let other_word = ServerVersion::parse("2.3.beta").unwrap();
+        assert!(!other_word.supports_entry_state_writes());
     }
 
     #[test]

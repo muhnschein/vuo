@@ -79,7 +79,7 @@ pub const FETCH_FAILED: i32 = 4;
 pub const FETCH_AUTH: i32 = 5;
 
 /// A flattened block, ready for a delegate.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BlockRow {
     /// One of: `heading`, `paragraph`, `list_item`, `code`, `image`, `table`,
     /// `rule`. String, not enum: this `qmetaobject` has no `qml_register_enum`
@@ -430,15 +430,37 @@ impl ArticleModel {
         let rows: Vec<BlockRow> = document.blocks.iter().map(row_for).collect();
         let blocked = rows.iter().filter(|r| r.needs_consent).count();
 
-        QAbstractListModel::begin_reset_model(self);
-        self.rows = rows;
-        QAbstractListModel::end_reset_model(self);
+        self.show_rows(rows);
 
         self.truncated = document.truncated.is_some();
         self.blockedImages = i32::try_from(blocked).unwrap_or(i32::MAX);
         self.countChanged();
         self.truncatedChanged();
         self.blockedImagesChanged();
+    }
+
+    fn show_rows(&mut self, rows: Vec<BlockRow>) {
+        if rows.len() != self.rows.len() {
+            QAbstractListModel::begin_reset_model(self);
+            self.rows = rows;
+            QAbstractListModel::end_reset_model(self);
+            return;
+        }
+        let changed: Vec<usize> = self
+            .rows
+            .iter()
+            .zip(&rows)
+            .enumerate()
+            .filter(|(_, (held, new))| held != new)
+            .map(|(at, _)| at)
+            .collect();
+        self.rows = rows;
+        for at in changed {
+            if let Ok(row) = i32::try_from(at) {
+                let index = self.row_index(row);
+                self.data_changed(index, index);
+            }
+        }
     }
 
     fn mark_read_delay_ms(&self) -> i32 {
