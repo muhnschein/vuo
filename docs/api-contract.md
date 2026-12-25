@@ -260,13 +260,33 @@ SVG is refused outright — exposing an XML parser to feed operators for a
 
 ---
 
-## 6. Formulas in article HTML
+## 6. Adding a feed
+
+`POST /v1/feeds` wants the feed's exact address: a site's address is a 500,
+already subscribed is a 400. So Vuo asks `POST /v1/discover` first, body
+`{"url": "https://blog.example"}`:
+
+| Answer | Vuo does |
+| --- | --- |
+| 200, one `{title, url, type}` | Subscribes to its `url`. A feed's own address finds itself. |
+| 200, several | Reader picks one, then subscribes. |
+| 404 | Says no feed was found at that address. |
+| 500, `error_message` | Server's reason: site unreachable, not readable. |
+
+`url` needs scheme, else 400: Vuo puts `https://` before address typed without
+one. Fetching and searching happen on server (§3).
+
+---
+
+## 7. Formulas in article HTML
 
 Miniflux's sanitizer keeps MathML elements, `annotation` included, but strips
 every attribute except `xmlns` on `math`. So no `stretchy`, no `linethickness`:
 binomial looks the same as fraction in brackets. `span` and `svg` go, their text
 stays: KaTeX's second copy arrives as bare text right behind `</math>`, without
 signs KaTeX draws as pictures.
+
+---
 
 ## Version gating
 

@@ -681,6 +681,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Không thêm được nguồn tin: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Chọn nguồn tin</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Không tìm thấy nguồn tin tại %1</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>Âm thanh trên %1</translation>

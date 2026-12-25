@@ -699,6 +699,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Не удалось добавить ленту: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Выбор ленты</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Не удалось найти ленту по адресу %1</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>Аудио на %1</translation>

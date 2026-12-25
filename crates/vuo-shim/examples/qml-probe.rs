@@ -14,8 +14,8 @@ fn main() {
     };
     if std::env::var_os("VUO_PROBE_CONTEXT").is_some() {
         match vuo_shim::context::refresh_current() {
-            Some(_) => eprintln!("qml-probe: context built from $HOME"),
-            None => eprintln!("qml-probe: NO context -- is there an account.json?"),
+            Ok(_) => eprintln!("qml-probe: context built from $HOME"),
+            Err(e) => eprintln!("qml-probe: NO context -- is there an account.json? {e}"),
         }
     }
     vuo_shim::register_qml_types();

@@ -699,6 +699,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Fluxul nu a putut fi adăugat: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Alege un flux</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Nu s-a găsit niciun flux la %1</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>Audio pe %1</translation>

@@ -681,6 +681,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Nem sikerült hozzáadni a hírforrást: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Hírforrás kiválasztása</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Nem található hírforrás ezen a címen: %1</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>Hang itt: %1</translation>

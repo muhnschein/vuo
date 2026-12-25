@@ -690,6 +690,14 @@
         <source>Could not add the feed: %1</source>
         <translation>ഫീഡ് ചേർക്കാനായില്ല: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>ഒരു ഫീഡ് തിരഞ്ഞെടുക്കുക</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 എന്ന വിലാസത്തിൽ ഫീഡ് കണ്ടെത്താനായില്ല</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>%1 ൽ ഓഡിയോ</translation>
