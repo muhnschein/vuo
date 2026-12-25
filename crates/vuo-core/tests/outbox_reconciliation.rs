@@ -402,14 +402,20 @@ async fn a_permanent_rejection_is_dropped_rather_than_blocking_the_queue() {
 }
 
 #[tokio::test]
-async fn a_pre_2_3_2_server_keeps_intents_queued_instead_of_dropping_them() {
+async fn a_pre_2_3_2_server_takes_read_marks_and_leaves_stars_queued() {
     let server = MockServer::start().await;
     mount_version(&server, "2.2.13").await;
     Mock::given(method("PUT"))
         .and(path("/v1/entries"))
-        .respond_with(ResponseTemplate::new(400).set_body_json(serde_json::json!({
-            "error_message": "invalid entry status, valid status values are: \"read\", \"unread\" and \"removed\""
-        })))
+        .respond_with(|request: &Request| {
+            let body: Value = request.body_json().unwrap();
+            if body.get("status").is_some() {
+                return ResponseTemplate::new(204);
+            }
+            ResponseTemplate::new(400).set_body_json(serde_json::json!({
+                "error_message": "invalid entry status, valid status values are: \"read\", \"unread\" and \"removed\""
+            }))
+        })
         .mount(&server)
         .await;
     let client = client_for(&server);
@@ -423,17 +429,21 @@ async fn a_pre_2_3_2_server_keeps_intents_queued_instead_of_dropping_them() {
 
     let outcome = replay::flush(&mut db, &client).await.unwrap();
     assert_eq!(outcome.dropped, 0, "an old server must not cost user data");
-    assert_eq!(outcome.confirmed, 0);
+    assert_eq!(outcome.confirmed, 1, "every version sets a status");
+    let left = outbox::pending(db.conn()).unwrap();
     assert_eq!(
-        outcome.deferred, 2,
-        "both intents stay queued: a server upgrade later replays them"
+        left.iter().map(|p| p.value).collect::<Vec<_>>(),
+        [DesiredValue::Starred(true)],
+        "the star stays queued: a server upgrade later replays it"
     );
-    assert_eq!(outbox::len(db.conn()).unwrap(), 2);
 
     let sent = update_bodies(&server.received_requests().await.unwrap());
-    assert!(
-        sent.is_empty(),
-        "the refusal happens before anything is sent; the 400 must never \
+    assert_eq!(
+        sent.iter()
+            .map(|body| body.get("status").and_then(|s| s.as_str()))
+            .collect::<Vec<_>>(),
+        [Some("read")],
+        "the star is held back before anything is sent; the 400 must never \
          reach the outbox's discard rule"
     );
 }

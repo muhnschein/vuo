@@ -86,3 +86,10 @@ if "$ROOT/scripts/check-main-export.sh" "$BIN" "$BINDIR/readelf"; then
 else
     echo "WARNING: the package is being built anyway; Harbour would refuse it." >&2
 fi
+
+echo "-- glibc required by the package --"
+if "$ROOT/scripts/check-glibc-requires.sh" "$BIN" "$ROOT/rpm/harbour-vuo-cross.spec" "$BINDIR/readelf"; then
+    :
+else
+    echo "WARNING: the package is being built anyway; an older phone may install it and not start it." >&2
+fi
