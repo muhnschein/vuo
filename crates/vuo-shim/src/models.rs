@@ -35,7 +35,7 @@ use vuo_core::search::{MatchKind, SearchQuery};
 
 use crate::search::{Found, SearchPoll, SearchRequest};
 
-use crate::context::AppContext;
+use crate::context::{AppContext, Notice};
 use crate::worker::{self, Command};
 
 /// Rows loaded into list model at once, and what `loadMore` adds.
@@ -803,17 +803,13 @@ impl EntryModel {
 
     /// Take sync failure off signal, if waiting.
     ///
-    /// Anything not owned put back for page that owns it (same discipline as
-    /// `Settings::poll_notice_from`).
+    /// Anything not owned stays for page that owns it.
     pub fn drain_notice(&mut self, signal: &crate::context::SyncSignal) {
-        match signal.take_notice() {
-            Some(crate::context::Notice::SyncFailed { auth, message }) => {
-                self.syncErrorIsAuth = auth;
-                self.syncError = QString::from(message);
-                self.syncStateChanged();
-            }
-            Some(other) => signal.post(other),
-            None => {}
+        let owned = |notice: &Notice| matches!(notice, Notice::SyncFailed { .. });
+        if let Some(Notice::SyncFailed { auth, message }) = signal.take_notice(owned) {
+            self.syncErrorIsAuth = auth;
+            self.syncError = QString::from(message);
+            self.syncStateChanged();
         }
     }
 
@@ -1393,7 +1389,7 @@ pub struct FeedModel {
     pollSync: qt_method!(fn(&mut self) -> bool),
     markFeedRead: qt_method!(fn(&mut self, row: i32)),
     subscribe: qt_method!(fn(&mut self, feed_url: QString)),
-    unsubscribe: qt_method!(fn(&mut self, row: i32)),
+    unsubscribe: qt_method!(fn(&mut self, feed_id: i64)),
     updateFeed: qt_method!(
         fn(
             &mut self,
@@ -1415,6 +1411,13 @@ pub struct FeedModel {
     /// Bumped per finished save: page tells repeat answer from stale one.
     pub updateSerial: qt_property!(i32; NOTIFY updateStateChanged),
     updateStateChanged: qt_signal!(),
+    /// What failed at the server and hasn't been shown yet: `"unsubscribe"`, or
+    /// empty. Stays until feed list has shown it, see `failureShown`.
+    pub failedAction: qt_property!(QString; NOTIFY failureChanged),
+    /// The server's reason for `failedAction`. FOREIGN TEXT: plain text only.
+    pub failedReason: qt_property!(QString; NOTIFY failureChanged),
+    failureShown: qt_method!(fn(&mut self)),
+    failureChanged: qt_signal!(),
 
     rows: Vec<FeedRow>,
     seen_generation: u64,
@@ -1437,7 +1440,7 @@ impl FeedModel {
         let Some(ctx) = self.context() else {
             return false;
         };
-        self.drain_update_notice(ctx.signal());
+        self.drain_notices(ctx.signal());
         let generation = ctx.signal().generation();
         if generation == self.seen_generation {
             return false;
@@ -1473,12 +1476,25 @@ impl FeedModel {
         ctx.send(Command::Subscribe { feed_url: url });
     }
 
-    fn unsubscribe(&mut self, row: i32) {
+    fn unsubscribe(&mut self, feed_id: i64) {
         let Some(ctx) = self.context() else { return };
-        let Some(feed_id) = self.id_at(row) else {
+        let Some(at) = self.rows.iter().position(|r| r.id == feed_id) else {
             return;
         };
+        self.renew_row(at);
         ctx.send(Command::Unsubscribe { feed_id });
+    }
+
+    fn renew_row(&mut self, at: usize) {
+        let (Ok(index), Some(row)) = (i32::try_from(at), self.rows.get(at).cloned()) else {
+            return;
+        };
+        QAbstractListModel::begin_remove_rows(self, index, index);
+        self.rows.remove(at);
+        QAbstractListModel::end_remove_rows(self);
+        QAbstractListModel::begin_insert_rows(self, index, index);
+        self.rows.insert(at, row);
+        QAbstractListModel::end_insert_rows(self);
     }
 
     fn id_at(&self, row: i32) -> Option<i64> {
@@ -1529,17 +1545,37 @@ impl FeedModel {
         ctx.send(Command::UpdateFeed { feed_id, update })
     }
 
-    fn drain_update_notice(&mut self, signal: &crate::context::SyncSignal) {
-        match signal.take_notice() {
-            Some(crate::context::Notice::FeedUpdated { ok, message }) => {
-                self.updateOk = ok;
-                self.updateError = QString::from(message);
-                self.updateSerial = self.updateSerial.wrapping_add(1);
-                self.updateStateChanged();
+    fn drain_notices(&mut self, signal: &crate::context::SyncSignal) {
+        let owned = |notice: &Notice| {
+            matches!(
+                notice,
+                Notice::FeedUpdated { .. } | Notice::Unsubscribed { .. }
+            )
+        };
+        while let Some(notice) = signal.take_notice(owned) {
+            match notice {
+                Notice::FeedUpdated { ok, message } => {
+                    self.updateOk = ok;
+                    self.updateError = QString::from(message);
+                    self.updateSerial = self.updateSerial.wrapping_add(1);
+                    self.updateStateChanged();
+                }
+                Notice::Unsubscribed { ok: false, message } => {
+                    self.set_failure("unsubscribe", message);
+                }
+                _ => {}
             }
-            Some(other) => signal.post(other),
-            None => {}
         }
+    }
+
+    fn set_failure(&mut self, action: &str, reason: String) {
+        self.failedAction = QString::from(action);
+        self.failedReason = QString::from(reason);
+        self.failureChanged();
+    }
+
+    fn failureShown(&mut self) {
+        self.set_failure("", String::new());
     }
 
     fn refresh(&mut self) {
@@ -1659,7 +1695,7 @@ impl QAbstractListModel for FeedModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::{Notice, SyncSignal};
+    use crate::context::SyncSignal;
 
     fn attached() -> (tempfile::TempDir, std::rc::Rc<AppContext>, EntryModel) {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -1748,7 +1784,7 @@ mod tests {
             "the settings screen's answer is not this page's to consume"
         );
         assert!(
-            signal.take_notice().is_some(),
+            signal.take_notice(|_| true).is_some(),
             "and it must still be there for the page that owns it"
         );
     }

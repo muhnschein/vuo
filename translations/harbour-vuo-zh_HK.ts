@@ -669,5 +669,9 @@
         <source>Open in browser</source>
         <translation>在瀏覽器中開啟</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>無法取消訂閱：%1</translation>
+    </message>
 </context>
 </TS>

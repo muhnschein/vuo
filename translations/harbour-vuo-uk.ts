@@ -687,5 +687,9 @@
         <source>Open in browser</source>
         <translation>Відкрити у браузері</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Не вдалося відписатися: %1</translation>
+    </message>
 </context>
 </TS>

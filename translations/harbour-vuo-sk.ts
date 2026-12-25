@@ -687,5 +687,9 @@
         <source>Open in browser</source>
         <translation>Otvoriť v prehliadači</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Nepodarilo sa zrušiť odber: %1</translation>
+    </message>
 </context>
 </TS>
