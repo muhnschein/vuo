@@ -82,14 +82,14 @@ fn answer(stream: TcpStream, body: &Mutex<String>, asked: &mpsc::Sender<String>)
         line.clear();
     }
     let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
-    let json = if path == "/v1/me" {
-        r#"{"id":1,"username":"alice"}"#.to_owned()
-    } else {
-        serde_json::json!({
+    let json = match path.as_str() {
+        "/v1/me" => r#"{"id":1,"username":"alice"}"#.to_owned(),
+        "/v1/version" => r#"{"version":"2.3.3"}"#.to_owned(),
+        _ => serde_json::json!({
             "id": 7, "feed_id": 1, "status": "unread", "title": "t", "url": "",
             "content": *body.lock().unwrap(),
         })
-        .to_string()
+        .to_string(),
     };
     write!(
         reader.into_inner(),
@@ -149,7 +149,9 @@ fn a_corrected_article_shows_its_new_text_without_moving_the_reader() {
     let next_request = || asked.recv_timeout(HANG_GUARD).expect("a request");
     let worker_is_idle = || {
         assert!(ctx.send(Command::TestConnection { test: 1 }));
-        next_request()
+        let first = next_request();
+        assert_eq!(next_request(), "/v1/version");
+        first
     };
 
     let mut held = "abcdefghij";
