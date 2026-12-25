@@ -58,7 +58,10 @@ impl fmt::Display for TransportKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = match self {
             TransportKind::Connect => "could not reach the server",
-            TransportKind::Tls => "TLS handshake or certificate verification failed",
+            TransportKind::Tls => {
+                "the server does not use https, or its certificate could not be verified. \
+                 Your own CA certificate can be added in the settings"
+            }
             TransportKind::Timeout => "timed out",
             TransportKind::BodyTooLarge => "response body exceeded the size cap",
             TransportKind::RedirectRefused => "redirect refused by policy",

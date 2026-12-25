@@ -462,7 +462,7 @@ impl Builder {
             return;
         }
         let trailing_space = match self.spans.last() {
-            Some(prev) => prev.text.ends_with(' '),
+            Some(prev) => prev.text.ends_with([' ', '\n']),
             None => true,
         };
         let collapsed = if trailing_space && collapsed.starts_with(' ') {
@@ -1092,6 +1092,12 @@ mod tests {
         assert_eq!(items.first(), Some(&(true, Some(1), 0, "one".to_owned())));
         assert_eq!(items.get(1), Some(&(true, Some(2), 0, "two".to_owned())));
         assert_eq!(items.get(2), Some(&(false, None, 1, "inner".to_owned())));
+    }
+
+    #[test]
+    fn a_line_after_a_br_starts_without_the_source_indentation() {
+        let doc = transform("<p>Street 1<br>\n  00100 Helsinki</p>", &lenient_ctx());
+        assert_eq!(text_of(&doc), "Street 1\n00100 Helsinki");
     }
 
     #[test]
