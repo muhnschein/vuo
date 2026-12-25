@@ -10,7 +10,7 @@
 >
 > 📱 **Modern SailfishOS-only:** Vuo currently targets the 
 > Jolla Phone 2026 and nothing else. No effort is made to accommodate older
-> targets. [Buy a Jolla Phone 2026](https://commerce.jolla.com/) and support
+> targets. It needs Sailfish OS 5.2.0.15 or newer. [Buy a Jolla Phone 2026](https://commerce.jolla.com/) and support
 > European-made alternatives. 👊🇪🇺🔥
 
 ## Overview
