@@ -273,3 +273,6 @@ SVG is refused outright — exposing an XML parser to feed operators for a
 An unparseable version (self-built servers report `dev` or a commit hash)
 assumes the **oldest** supported behaviour. Guessing high would mean calling
 endpoints that 404.
+
+`2.3.x-dev` (nightly image, build from source) counts as newest patch release
+of its series.
