@@ -7,6 +7,8 @@ use crate::error::{Error, Result};
 /// Address the user typed → base URL of the Miniflux server.
 ///
 /// No scheme → `https`: key never leaves in clear unless user typed `http://`.
+/// Trailing `/v1` goes: Miniflux shows it as "API Endpoint" beside key;
+/// [`MinifluxClient`](super::MinifluxClient) adds it itself.
 ///
 /// # Errors
 ///
@@ -18,7 +20,7 @@ pub fn server_address(typed: &str) -> Result<Url> {
     } else {
         Url::parse(&format!("https://{typed}"))
     };
-    parsed
+    let mut url = parsed
         .ok()
         .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
         .ok_or_else(|| {
@@ -26,7 +28,12 @@ pub fn server_address(typed: &str) -> Result<Url> {
                 "the server address is not a web address like https://miniflux.example.com/"
                     .to_owned(),
             )
-        })
+        })?;
+    if let Some(base) = url.path().trim_end_matches('/').strip_suffix("/v1") {
+        let base = format!("{base}/");
+        url.set_path(&base);
+    }
+    Ok(url)
 }
 
 #[cfg(test)]
@@ -51,6 +58,19 @@ mod tests {
         for (typed, meant) in [
             ("http://nas.local:8080", "http://nas.local:8080/"),
             ("HTTPS://h.example/reader/", "https://h.example/reader/"),
+        ] {
+            let url = server_address(typed).expect(typed);
+            assert_eq!(url.as_str(), meant, "{typed}");
+        }
+    }
+
+    #[test]
+    fn the_api_endpoint_miniflux_shows_beside_the_key_means_its_server() {
+        for (typed, meant) in [
+            ("https://h.example/v1/", "https://h.example/"),
+            ("https://h.example/v1", "https://h.example/"),
+            ("https://h.example/reader/v1/", "https://h.example/reader/"),
+            ("https://h.example/dev1", "https://h.example/dev1"),
         ] {
             let url = server_address(typed).expect(typed);
             assert_eq!(url.as_str(), meant, "{typed}");
