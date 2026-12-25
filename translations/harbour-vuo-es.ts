@@ -678,5 +678,25 @@
         <source>Open in browser</source>
         <translation>Abrir en el navegador</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>No se pudo cancelar la suscripción: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>No se pudo guardar: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>No se pudo añadir el feed: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Elegir un feed</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>No se encontró ningún feed en %1</translation>
+    </message>
 </context>
 </TS>

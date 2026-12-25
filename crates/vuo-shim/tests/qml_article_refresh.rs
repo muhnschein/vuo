@@ -148,7 +148,7 @@ fn a_corrected_article_shows_its_new_text_without_moving_the_reader() {
     }
     let next_request = || asked.recv_timeout(HANG_GUARD).expect("a request");
     let worker_is_idle = || {
-        assert!(ctx.send(Command::TestConnection));
+        assert!(ctx.send(Command::TestConnection { test: 1 }));
         next_request()
     };
 

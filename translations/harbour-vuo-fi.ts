@@ -678,5 +678,25 @@
         <source>Open in browser</source>
         <translation>Avaa selaimessa</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Tilauksen lopettaminen epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Tallennus epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Syötteen lisääminen epäonnistui: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Valitse syöte</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Osoitteesta %1 ei löytynyt syötettä</translation>
+    </message>
 </context>
 </TS>
