@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>Ava brauseris</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Server lükkas API-võtme tagasi.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Päring lükati tagasi enne Minifluxini jõudmist. Kontrolli oma serveri ees olevat proksit.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Tellimuse lõpetamine ebaõnnestus: %1</translation>
@@ -697,6 +705,82 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>Aadressilt %1 ei leitud voogu</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo saab lemmikuid saata ainult Minifluxi versioonile 2.3.2 või uuemale. Selles serveris töötab Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo saab lemmikuid saata ainult Minifluxi versioonile 2.3.2 või uuemale. Selles serveris töötab Miniflux %1.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Serveriga ei saadud ühendust.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Server ei vastanud õigel ajal.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Ühendus serveriga katkes.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Server ei kasuta https-i või selle sertifikaati ei saanud kontrollida. Oma CA-sertifikaadi saab lisada seadetes.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Server suunab edasi aadressile %1. Kasuta seda aadressi.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Server suunab edasi teisele lehele. Kontrolli serveri aadressi.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Server vastas veaga %1.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Server vastas: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Serveri vastust ei saanud lugeda. Kontrolli serveri aadressi.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Serveri aadress peab olema kujul https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Sinu oma CA-sertifikaat puudub või on rikutud.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Sisesta kõigepealt serveri aadress ja API-võti.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Selles telefonis olevaid artikleid ei saanud lugeda ega muuta: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>See kuulub veel eelmisele kontole. Värskenda kõigepealt.</translation>
+    </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Heli saidil %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Video saidil %1</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>Fail saidil %1</translation>
     </message>
 </context>
 </TS>

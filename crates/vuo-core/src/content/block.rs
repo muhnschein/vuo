@@ -177,6 +177,18 @@ pub enum MediaFetch {
     NeedsConsent,
 }
 
+/// What a link to media leads to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Medium {
+    /// Moving pictures.
+    Video,
+    /// Sound only.
+    Audio,
+    /// Any other file, opened by whatever app takes it.
+    File,
+}
+
 /// A table cell: a span run plus whether it came from `<th>`.
 #[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct TableCell {
@@ -266,6 +278,16 @@ pub enum BlockKind {
         /// The table's rows, each a list of cells.
         rows: Vec<Vec<TableCell>>,
     },
+    /// Video, audio or attached file: a link to it, never fetched or played
+    /// here (§3).
+    Media {
+        /// Where a tap goes.
+        src: MediaUrl,
+        /// What waits there.
+        medium: Medium,
+        /// Bytes, as feed claims; 0 = unknown.
+        size: u64,
+    },
     /// A horizontal rule, `<hr>`.
     Rule,
 }
@@ -305,6 +327,7 @@ impl RenderBlock {
             | BlockKind::ListItem { spans, .. } => Span::render_plain_text(spans),
             BlockKind::Code { text, .. } => text.clone(),
             BlockKind::Image { alt, .. } => alt.clone(),
+            BlockKind::Media { src, .. } => src.as_str().to_owned(),
             BlockKind::Table { rows } => {
                 let mut out = String::new();
                 for row in rows {

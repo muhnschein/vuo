@@ -36,7 +36,7 @@ Page {
             //% "Could not save: %1"
             save: qsTrId("vuo-feeds-notice-save-failed")
         }
-        notice.post(texts[page.model.failedAction].arg(page.model.failedReason), true, "")
+        notice.post(texts[page.model.failedAction].arg(failure.of(page.model.failedReason)), true, "")
         page.model.failureShown()
     }
 
@@ -191,6 +191,8 @@ Page {
 
         VerticalScrollDecorator {}
     }
+
+    FailureText { id: failure }
 
     NoticeBanner {
         id: notice

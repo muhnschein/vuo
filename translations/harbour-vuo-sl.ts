@@ -696,6 +696,14 @@
         <source>Open in browser</source>
         <translation>Odpri v brskalniku</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>Strežnik je zavrnil ključ API.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>Zahteva je bila zavrnjena, preden je dosegla Miniflux. Preverite posredniški strežnik pred svojim strežnikom.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>Odjava naročnine ni uspela: %1</translation>
@@ -715,6 +723,82 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>Na naslovu %1 ni bilo mogoče najti vira</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo lahko pošilja priljubljene članke samo v Miniflux 2.3.2 ali novejši. V tem strežniku teče Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo lahko pošilja priljubljene članke samo v Miniflux 2.3.2 ali novejši. V tem strežniku teče Miniflux %1.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Strežnik ni dosegljiv.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Strežnik ni odgovoril pravočasno.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Povezava s strežnikom je bila prekinjena.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Strežnik ne uporablja https ali pa njegovega potrdila ni bilo mogoče preveriti. Lastno potrdilo CA lahko dodate v nastavitvah.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Strežnik preusmerja na %1. Uporabite ta naslov.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Strežnik preusmerja na drugo stran. Preverite naslov strežnika.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Strežnik je odgovoril z napako %1.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Strežnik je odgovoril: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Odgovora strežnika ni bilo mogoče prebrati. Preverite naslov strežnika.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Naslov strežnika mora biti takšne oblike: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Vaše lastno potrdilo CA manjka ali je poškodovano.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Najprej vnesite naslov strežnika in ključ API.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Člankov, shranjenih v tem telefonu, ni bilo mogoče prebrati ali spremeniti: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>To še pripada prejšnjemu računu. Najprej osvežite.</translation>
+    </message>
+    <message id="vuo-article-media-audio">
+        <source>Audio on %1</source>
+        <translation>Zvok na spletišču %1</translation>
+    </message>
+    <message id="vuo-article-media-video">
+        <source>Video on %1</source>
+        <translation>Video na spletišču %1</translation>
+    </message>
+    <message id="vuo-article-media-file">
+        <source>File on %1</source>
+        <translation>Datoteka na spletišču %1</translation>
     </message>
 </context>
 </TS>
