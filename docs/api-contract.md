@@ -91,7 +91,8 @@ Covered by `api::client::tests` and `tests/sync_pull.rs`.
 cutover is recent:
 
 - **Through 2.2.x**, deletion was a *soft* delete: the retention job flipped
-  `status` to a third value, `removed`, which the API exposed.
+  `status` to a third value, `removed`. `/v1/entries` leaves those entries out
+  (`WithoutStatus(removed)`, read in 2.2.14), so deletion shows there neither.
 - **From 2.3.0**, `removed` was deleted from the model, a migration
   hard-deleted every such row, and both retention and flush-history now issue
   real `DELETE FROM entries`. Tombstones exist only in a server-internal table
@@ -142,7 +143,7 @@ changes and bookmark toggling, and whether they are idempotent under replay.
 
 | Endpoint | Body | Idempotent? |
 | --- | --- | --- |
-| `PUT /v1/entries` | `{entry_ids, status?, starred?}` | **Yes — absolute set. Use this for everything.** |
+| `PUT /v1/entries` | `{entry_ids, status?, starred?}` | **Yes — absolute set. Use this for everything.** `status` in every version, `starred` from 2.3.2 only. |
 | `PUT /v1/entries/{id}/star` | none | **No.** The SQL is `SET starred = NOT starred`. |
 | `PUT /v1/entries/{id}/bookmark` | none | **No** — the same handler as `/star`. |
 | `PUT /v1/feeds/{id}/mark-all-as-read` | none | Monotonic, but see below. |
@@ -284,7 +285,8 @@ one. Fetching and searching happen on server (§3).
 
 | Version | Consequence |
 | --- | --- |
-| ≥ 2.3.2 | `/v1/entries/ids` exists; deletion reconcile is cheap. |
+| ≥ 2.3.2 | `/v1/entries/ids` exists; deletion reconcile is cheap. `PUT /v1/entries` takes `starred`. |
+| < 2.3.2 | Read and unread marks are sent; stars stay queued. "Test connection" says so. |
 | ≥ 2.3.0 | Hard deletes; `limit > 1000` is a 400; `removed` status is gone. |
 | < 2.3.0 | Soft deletes via `removed`; `limit=0` means unlimited. |
 

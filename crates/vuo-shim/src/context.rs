@@ -464,6 +464,8 @@ pub enum Notice {
         ok: bool,
         /// The username, or the error text.
         message: String,
+        /// Server's version when too old to take favourites.
+        old_version: Option<String>,
     },
     /// Server looked for feeds at an address and found none, or several to
     /// choose from.

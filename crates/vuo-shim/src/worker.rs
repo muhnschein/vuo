@@ -372,6 +372,8 @@ pub enum Event {
         ok: bool,
         /// The username on success, the error text otherwise.
         message: String,
+        /// Server's version when too old to take favourites.
+        old_version: Option<String>,
     },
 }
 
@@ -932,14 +934,21 @@ impl Worker {
                             tracing::info!("asking the server who we are");
                             match runtime.block_on(client.me()) {
                                 Ok(user) => {
+                                    let old_version = runtime
+                                        .block_on(client.version())
+                                        .ok()
+                                        .filter(|version| !version.supports_starred_writes())
+                                        .map(|version| version.raw);
                                     signal.post(Notice::ConnectionTested {
                                         test,
                                         ok: true,
                                         message: user.username.clone(),
+                                        old_version: old_version.clone(),
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: true,
                                         message: user.username,
+                                        old_version,
                                     });
                                 }
                                 Err(e) => {
@@ -947,10 +956,12 @@ impl Worker {
                                         test,
                                         ok: false,
                                         message: e.to_string(),
+                                        old_version: None,
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: false,
                                         message: e.to_string(),
+                                        old_version: None,
                                     });
                                 }
                             }
@@ -1045,6 +1056,7 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
                 test: *test,
                 ok: false,
                 message,
+                old_version: None,
             });
         }
         Command::FindFeeds { .. } | Command::Subscribe { .. } => {
@@ -1687,7 +1699,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
     fn a_connection_test_for_an_account_the_worker_cannot_use_says_why() {
         let answer = RefusedWorker::new().answer_to(Command::TestConnection { test: 3 });
         assert!(
-            matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message })
+            matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message, .. })
                 if message.contains("certificate")),
             "{answer:?}"
         );

@@ -1976,6 +1976,7 @@ mod tests {
             test: 1,
             ok: true,
             message: "alice".to_owned(),
+            old_version: None,
         });
         model.drain_notice(&signal);
         assert_eq!(

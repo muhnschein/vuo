@@ -698,5 +698,13 @@
         <source>Could not find a feed at %1</source>
         <translation>%1 ನಲ್ಲಿ ಯಾವುದೇ ಫೀಡ್ ಸಿಗಲಿಲ್ಲ</translation>
     </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ಮೆಚ್ಚಿನ ಲೇಖನಗಳನ್ನು Miniflux 2.3.2 ಅಥವಾ ನಂತರದ ಆವೃತ್ತಿಗೆ ಮಾತ್ರ ಕಳಿಸಬಲ್ಲದು. ಈ ಸರ್ವರ್‌ನಲ್ಲಿ Miniflux %1 ಚಾಲನೆಯಲ್ಲಿದೆ.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ಮೆಚ್ಚಿನ ಲೇಖನಗಳನ್ನು Miniflux 2.3.2 ಅಥವಾ ನಂತರದ ಆವೃತ್ತಿಗೆ ಮಾತ್ರ ಕಳಿಸಬಲ್ಲದು. ಈ ಸರ್ವರ್‌ನಲ್ಲಿ Miniflux %1 ಚಾಲನೆಯಲ್ಲಿದೆ.</translation>
+    </message>
 </context>
 </TS>

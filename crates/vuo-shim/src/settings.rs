@@ -117,7 +117,7 @@ pub struct Settings {
     configured: qt_property!(bool; READ is_configured NOTIFY changed),
 
     changed: qt_signal!(),
-    connectionTested: qt_signal!(ok: bool, message: QString),
+    connectionTested: qt_signal!(ok: bool, message: QString, oldVersion: QString),
 
     save: qt_method!(fn(&mut self)),
     savePreferences: qt_method!(fn(&mut self)),
@@ -348,7 +348,7 @@ impl Settings {
 
     fn pollNotice(&mut self) -> bool {
         if let Some((ok, message)) = self.local_notice.take() {
-            self.on_connection_tested(ok, &message);
+            self.on_connection_tested(ok, &message, "");
             return true;
         }
         let Some(ctx) = self.ctx.clone().or_else(crate::context::current) else {
@@ -363,19 +363,30 @@ impl Settings {
     /// dropped: page shows what it asked last.
     pub fn poll_notice_from(&mut self, signal: &crate::context::SyncSignal) -> bool {
         let owned = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
-        let Some(Notice::ConnectionTested { test, ok, message }) = signal.take_notice(owned) else {
+        let Some(Notice::ConnectionTested {
+            test,
+            ok,
+            message,
+            old_version,
+        }) = signal.take_notice(owned)
+        else {
             return false;
         };
         if test != self.awaited_test {
             return false;
         }
-        self.on_connection_tested(ok, &message);
+        self.on_connection_tested(ok, &message, old_version.as_deref().unwrap_or_default());
         true
     }
 
     /// Fire the QML-visible signal. Reached through `Settings::pollNotice`.
-    pub fn on_connection_tested(&mut self, ok: bool, message: &str) {
-        self.connectionTested(ok, QString::from(message.to_owned()));
+    /// `old_version` empty unless server too old to take favourites.
+    pub fn on_connection_tested(&mut self, ok: bool, message: &str, old_version: &str) {
+        self.connectionTested(
+            ok,
+            QString::from(message.to_owned()),
+            QString::from(old_version.to_owned()),
+        );
     }
 
     /// The chosen sync interval in minutes, or `None` for "Manual only".
@@ -684,6 +695,7 @@ mod tests {
                 test: 1,
                 ok: true,
                 message: "alice".to_owned(),
+                old_version: None,
             });
         })
         .join()
@@ -789,6 +801,7 @@ mod tests {
             test: 1,
             ok: true,
             message: "alice".to_owned(),
+            old_version: None,
         });
         assert!(!s.poll_notice_from(&signal), "an answer nobody waits for");
     }
