@@ -29,7 +29,8 @@
 //!
 //! No way to disable verification: no setting, feature flag, env var.
 
-use std::time::Duration;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 
 use futures_util::StreamExt as _;
 use url::Url;
@@ -56,6 +57,7 @@ pub struct TransportConfig {
     ///
     /// Covers requests of one sync. Longer → next refresh goes out on
     /// connection that network change killed, waits whole read timeout.
+    /// Time phone slept counts.
     pub pool_idle_timeout: Duration,
     /// Hard cap on any response body (§9.1: this is a phone).
     pub max_response_bytes: usize,
@@ -98,13 +100,71 @@ pub struct BoundedResponse {
 /// An HTTP transport bound to one Miniflux origin.
 #[derive(Debug, Clone)]
 pub struct Transport {
-    api: reqwest::Client,
+    api: Arc<Mutex<ApiClient>>,
     media: reqwest::Client,
     origin: Url,
     token: ApiToken,
-    config_max_bytes: usize,
-    max_redirects: usize,
-    request_timeout: Duration,
+    config: TransportConfig,
+}
+
+#[derive(Debug)]
+struct ApiClient {
+    client: reqwest::Client,
+    last_used: Option<LastUsed>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct LastUsed {
+    awake_clock: Instant,
+    wall_clock: SystemTime,
+}
+
+impl LastUsed {
+    fn now() -> Self {
+        LastUsed {
+            awake_clock: Instant::now(),
+            wall_clock: SystemTime::now(),
+        }
+    }
+
+    fn outlived_only_by_sleep(self, limit: Duration, now: Self) -> bool {
+        let awake = now.awake_clock.saturating_duration_since(self.awake_clock);
+        let slept_too_long = now
+            .wall_clock
+            .duration_since(self.wall_clock)
+            .map_or(true, |passed| passed > limit);
+        awake <= limit && slept_too_long
+    }
+}
+
+fn client_builder(config: &TransportConfig) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .user_agent(config.user_agent.clone())
+        .connect_timeout(config.connect_timeout)
+        .read_timeout(config.read_timeout)
+        .timeout(config.request_timeout)
+        .pool_idle_timeout(config.pool_idle_timeout)
+        .redirect(reqwest::redirect::Policy::none())
+}
+
+fn build_api_client(config: &TransportConfig) -> Result<reqwest::Client> {
+    let mut builder = client_builder(config);
+    if let Some(pem) = &config.extra_ca_pem {
+        let certs = reqwest::Certificate::from_pem_bundle(pem).map_err(|e| {
+            Error::Config(format!("the supplied CA certificate is not valid PEM: {e}"))
+        })?;
+        if certs.is_empty() {
+            return Err(Error::Config(
+                "the supplied CA file contains no certificates".to_owned(),
+            ));
+        }
+        for cert in certs {
+            builder = builder.add_root_certificate(cert);
+        }
+    }
+    builder
+        .build()
+        .map_err(|e| Error::Config(format!("could not build the HTTP client: {e}")))
 }
 
 impl Transport {
@@ -131,48 +191,41 @@ impl Transport {
             return Err(Error::Config("server URL has no host".to_owned()));
         }
 
-        let base = || {
-            reqwest::Client::builder()
-                .user_agent(config.user_agent.clone())
-                .connect_timeout(config.connect_timeout)
-                .read_timeout(config.read_timeout)
-                .timeout(config.request_timeout)
-                .pool_idle_timeout(config.pool_idle_timeout)
-                .redirect(reqwest::redirect::Policy::none())
-        };
+        let api = build_api_client(config)?;
 
-        let mut api_builder = base();
-        if let Some(pem) = &config.extra_ca_pem {
-            let certs = reqwest::Certificate::from_pem_bundle(pem).map_err(|e| {
-                Error::Config(format!("the supplied CA certificate is not valid PEM: {e}"))
-            })?;
-            if certs.is_empty() {
-                return Err(Error::Config(
-                    "the supplied CA file contains no certificates".to_owned(),
-                ));
-            }
-            for cert in certs {
-                api_builder = api_builder.add_root_certificate(cert);
-            }
-        }
-
-        let api = api_builder
-            .build()
-            .map_err(|e| Error::Config(format!("could not build the HTTP client: {e}")))?;
-
-        let media = base()
+        let media = client_builder(config)
             .build()
             .map_err(|e| Error::Config(format!("could not build the media HTTP client: {e}")))?;
 
         Ok(Transport {
-            api,
+            api: Arc::new(Mutex::new(ApiClient {
+                client: api,
+                last_used: None,
+            })),
             media,
             origin,
             token,
-            config_max_bytes: config.max_response_bytes,
-            max_redirects: config.max_redirects,
-            request_timeout: config.request_timeout,
+            config: config.clone(),
         })
+    }
+
+    fn api_client(&self) -> Result<reqwest::Client> {
+        let mut api = self.api.lock().unwrap_or_else(PoisonError::into_inner);
+        let limit = self.config.pool_idle_timeout;
+        if api
+            .last_used
+            .is_some_and(|used| used.outlived_only_by_sleep(limit, LastUsed::now()))
+        {
+            api.client = build_api_client(&self.config)?;
+        }
+        Ok(api.client.clone())
+    }
+
+    fn mark_used(&self) {
+        self.api
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .last_used = Some(LastUsed::now());
     }
 
     /// Configured server origin; only one token goes to.
@@ -228,9 +281,23 @@ impl Transport {
     /// missing/invalid `Location`, https downgrade, off configured origin;
     /// [`TransportKind::Moved`] when server moved to another address), or
     /// body over [`TransportConfig::max_response_bytes`] (declared or read).
-    /// [`Error::Http`] for 304, 305, 306.
+    /// [`Error::Http`] for 304, 305, 306. [`Error::Config`] when HTTP client
+    /// can't be rebuilt after sleep.
     pub async fn send(
         &self,
+        method: reqwest::Method,
+        url: Url,
+        body: Option<Vec<u8>>,
+    ) -> Result<BoundedResponse> {
+        let api = self.api_client()?;
+        let answer = self.send_with(&api, method, url, body).await;
+        self.mark_used();
+        answer
+    }
+
+    async fn send_with(
+        &self,
+        api: &reqwest::Client,
         method: reqwest::Method,
         url: Url,
         body: Option<Vec<u8>>,
@@ -238,12 +305,12 @@ impl Transport {
         let requested = url.clone();
         let mut current = url;
         let mut hops = 0usize;
-        let started = std::time::Instant::now();
+        let started = Instant::now();
 
         loop {
             let safe = SafeUrl::from(&current);
 
-            let remaining = self.request_timeout.checked_sub(started.elapsed());
+            let remaining = self.config.request_timeout.checked_sub(started.elapsed());
             let Some(remaining) = remaining.filter(|r| !r.is_zero()) else {
                 return Err(Error::Transport {
                     endpoint: safe,
@@ -252,8 +319,7 @@ impl Transport {
                 });
             };
 
-            let mut req = self
-                .api
+            let mut req = api
                 .request(method.clone(), current.clone())
                 .timeout(remaining);
             if self.is_configured_origin(&current) {
@@ -277,11 +343,11 @@ impl Transport {
             }
 
             if status.is_redirection() {
-                if hops >= self.max_redirects {
+                if hops >= self.config.max_redirects {
                     return Err(Error::Transport {
                         endpoint: safe,
                         kind: TransportKind::RedirectRefused,
-                        detail: format!("more than {} redirects", self.max_redirects),
+                        detail: format!("more than {} redirects", self.config.max_redirects),
                     });
                 }
                 let location = response
@@ -340,7 +406,7 @@ impl Transport {
                 .and_then(time::OffsetDateTime::checked_to_utc);
 
             if let Some(len) = response.content_length() {
-                if len > self.config_max_bytes as u64 {
+                if len > self.config.max_response_bytes as u64 {
                     return Err(Error::Transport {
                         endpoint: safe,
                         kind: TransportKind::BodyTooLarge,
@@ -363,11 +429,11 @@ impl Transport {
         let mut stream = response.bytes_stream();
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|e| classify(&e, safe))?;
-            if out.len().saturating_add(chunk.len()) > self.config_max_bytes {
+            if out.len().saturating_add(chunk.len()) > self.config.max_response_bytes {
                 return Err(Error::Transport {
                     endpoint: safe.clone(),
                     kind: TransportKind::BodyTooLarge,
-                    detail: format!("exceeded {} bytes", self.config_max_bytes),
+                    detail: format!("exceeded {} bytes", self.config.max_response_bytes),
                 });
             }
             out.extend_from_slice(&chunk);
@@ -422,6 +488,10 @@ fn classify(e: &reqwest::Error, endpoint: &SafeUrl) -> Error {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
 
     fn transport(origin: &str) -> Result<Transport> {
@@ -462,6 +532,93 @@ mod tests {
             ),
             other => panic!("expected a transport error, got {other:?}"),
         }
+    }
+
+    const SLEEP: Duration = Duration::from_secs(8 * 3600);
+
+    fn sleep_phone(t: &Transport) {
+        let mut api = t.api.lock().unwrap();
+        api.last_used.as_mut().unwrap().wall_clock -= SLEEP;
+    }
+
+    fn server_answering(per_connection: usize) -> (Transport, Url, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let connections = Arc::new(AtomicUsize::new(0));
+        let accepted = connections.clone();
+        std::thread::spawn(move || {
+            for mut socket in listener.incoming().flatten() {
+                accepted.fetch_add(1, Ordering::SeqCst);
+                std::thread::spawn(move || {
+                    let mut request = [0; 4096];
+                    let mut answered = 0;
+                    while matches!(socket.read(&mut request), Ok(read) if read > 0) {
+                        if answered < per_connection {
+                            let _ =
+                                socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+                        }
+                        answered += 1;
+                    }
+                });
+            }
+        });
+        let config = TransportConfig {
+            pool_idle_timeout: SLEEP / 2,
+            read_timeout: Duration::from_secs(5),
+            ..TransportConfig::default()
+        };
+        let transport = Transport::new(url.clone(), ApiToken::new("t"), &config).unwrap();
+        (transport, url, connections)
+    }
+
+    async fn get(t: &Transport, url: &Url) -> Result<BoundedResponse> {
+        let answer = t.send(reqwest::Method::GET, url.clone(), None).await;
+        for _ in 0..100 {
+            tokio::task::yield_now().await;
+        }
+        answer
+    }
+
+    #[tokio::test]
+    async fn the_first_request_after_sleep_does_not_wait_on_a_dead_connection() {
+        let (t, url, _) = server_answering(1);
+        get(&t, &url).await.expect("a fresh connection answers");
+        sleep_phone(&t);
+        get(&t, &url).await.expect("answered on a new connection");
+    }
+
+    #[tokio::test]
+    async fn requests_share_a_connection_until_the_phone_sleeps() {
+        let (t, url, connections) = server_answering(usize::MAX);
+        let mut seen = Vec::new();
+        for asleep_before in [false, false, true, false] {
+            if asleep_before {
+                sleep_phone(&t);
+            }
+            get(&t, &url).await.expect("the server answers");
+            seen.push(connections.load(Ordering::SeqCst));
+        }
+        assert_eq!(seen, [1, 1, 2, 2], "connections opened by each request");
+    }
+
+    #[test]
+    fn only_sleep_past_the_limit_or_a_clock_set_back_drops_connections() {
+        let limit = Duration::from_secs(10);
+        let used = LastUsed::now();
+        let after = |awake: u64, wall: u64| LastUsed {
+            awake_clock: used.awake_clock + Duration::from_secs(awake),
+            wall_clock: used.wall_clock + Duration::from_secs(wall),
+        };
+        assert!(!used.outlived_only_by_sleep(limit, after(3, 3)));
+        assert!(!used.outlived_only_by_sleep(limit, after(3, 10)));
+        assert!(used.outlived_only_by_sleep(limit, after(3, 11)));
+        assert!(used.outlived_only_by_sleep(limit, after(10, 600)));
+        assert!(!used.outlived_only_by_sleep(limit, after(11, 600)));
+        let set_back = LastUsed {
+            wall_clock: used.wall_clock - Duration::from_secs(3600),
+            ..after(3, 0)
+        };
+        assert!(used.outlived_only_by_sleep(limit, set_back));
     }
 
     #[test]
