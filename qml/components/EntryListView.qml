@@ -44,6 +44,12 @@ SilicaListView {
     property string scopeLabel: ""
     property string title: ""
 
+    property bool appActive: Qt.application.active
+    property int timesOpened: 0
+    onAppActiveChanged: if (listView.appActive) {
+        listView.timesOpened++
+    }
+
     property bool selecting: false
     property var selectedIds: ({})
     property int selectedCount: 0
@@ -845,7 +851,7 @@ SilicaListView {
                                                 : Theme.secondaryColor
                         truncationMode: TruncationMode.Fade
 
-                        function build() {
+                        function build(timesOpened) {
                             var date = published > 0 ? new Date(published * 1000) : null
                             var age = date ? Format.formatDate(date, Formatter.DurationElapsed) : ""
                             var shortAge = date ? Format.formatDate(date, Formatter.DurationElapsedShort)
@@ -913,8 +919,9 @@ SilicaListView {
                         }
 
                         text: detailLabel.width <= 0 ? ""
-                              : (listView.searching ? detailLabel.styled(detailLabel.build())
-                                                    : detailLabel.build())
+                              : (listView.searching
+                                 ? detailLabel.styled(detailLabel.build(listView.timesOpened))
+                                 : detailLabel.build(listView.timesOpened))
                     }
 
                     Loader {
