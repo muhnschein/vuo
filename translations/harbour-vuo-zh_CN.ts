@@ -681,6 +681,14 @@
         <source>Could not add the feed: %1</source>
         <translation>无法添加订阅源：%1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>选择订阅源</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>在 %1 未找到订阅源</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>%1 上的音频</translation>

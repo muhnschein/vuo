@@ -690,6 +690,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Klarte ikke å legge til kilden: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Velg en kilde</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Fant ingen kilde på %1</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>Lyd på %1</translation>

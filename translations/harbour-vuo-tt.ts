@@ -681,6 +681,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Тасманы өстәп булмады: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Тасма сайлау</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 адресында тасма табылмады</translation>
+    </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>
         <translation>%1 сайтында аудио</translation>

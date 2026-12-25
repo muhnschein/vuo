@@ -13,12 +13,14 @@
 //! size-bounded, deserialised without assumptions, validated individually: one
 //! absurd entry costs one row, not the sync.
 
+pub mod address;
 pub mod client;
 pub mod convert;
 pub mod icon;
 pub mod transport;
 pub mod wire;
 
+pub use address::server_address;
 pub use client::{EntriesQuery, EntryMutation, EntryOrder, MinifluxClient, SortDirection};
 pub use icon::{decode_icon, IconLimits};
 pub use transport::{Transport, TransportConfig};

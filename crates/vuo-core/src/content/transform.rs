@@ -249,7 +249,6 @@ struct OpenElement {
     saved_link: Option<Option<MediaUrl>>,
     children: usize,
     closes_bracket: bool,
-    stacked: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -306,26 +305,42 @@ struct Builder {
 #[derive(Debug, Default)]
 struct Formula {
     glyphs: Vec<char>,
-    in_stretched_sign: bool,
+    maybe_pictures: Vec<char>,
     after_function_name: Option<SpanStyle>,
+}
+
+impl Formula {
+    fn is_too_long(&self) -> bool {
+        self.glyphs.len().saturating_add(self.maybe_pictures.len()) > LONGEST_ECHO
+    }
 }
 
 #[derive(Debug)]
 struct Echo {
     left: Vec<char>,
+    maybe_pictures: Vec<char>,
     held: String,
 }
 
 const LONGEST_ECHO: usize = 1000;
 const FUNCTION_APPLICATION: char = '\u{2061}';
 
-fn is_overlay(c: char) -> bool {
-    matches!(c, '\u{300}'..='\u{36f}' | '\u{20d0}'..='\u{20ff}' | '\u{e000}'..='\u{f8ff}')
+fn is_bracket(c: char) -> bool {
+    matches!(
+        c,
+        '(' | ')' | '[' | ']' | '{' | '}' | '|' | '\u{2016}' | '\u{2223}' | '\u{2225}' | '\u{2308}'
+            ..='\u{230b}' | '\u{27e8}' | '\u{27e9}'
+    )
 }
 
-fn is_stack(tag: &Tag) -> bool {
-    tag.name.as_ref() == "mfrac"
-        && non_empty_attr(tag, "linethickness").is_some_and(|width| width.starts_with('0'))
+fn is_overlay(c: char) -> bool {
+    matches!(
+        c,
+        '\u{300}'..='\u{36f}'
+            | '\u{20d0}'..='\u{20ff}'
+            | '\u{239b}'..='\u{23b3}'
+            | '\u{e000}'..='\u{f8ff}'
+    )
 }
 
 fn is_invisible(c: char) -> bool {
@@ -614,17 +629,24 @@ impl Builder {
             return;
         };
         let shown: String = text.chars().filter(|c| !is_invisible(*c)).collect();
-        let token = self.open.last().map_or("", |element| &element.name);
+        let (parent, token) = match self.open.as_slice() {
+            [.., parent, token] => (parent.name.as_str(), token.name.as_str()),
+            _ => ("", ""),
+        };
         let shown = match token {
             "mtext" | "ms" => shown.as_str(),
             _ => shown.trim(),
         };
-        if !formula.in_stretched_sign && formula.glyphs.len() <= LONGEST_ECHO {
-            formula.glyphs.extend(
-                shown
-                    .chars()
-                    .filter(|c| !c.is_whitespace() && !is_overlay(*c)),
-            );
+        let stretches = token == "mo" && matches!(parent, "mover" | "munder" | "munderover");
+        for c in shown.chars() {
+            if c.is_whitespace() || is_overlay(c) || formula.is_too_long() {
+                continue;
+            }
+            if stretches || is_bracket(c) {
+                formula.maybe_pictures.push(c);
+            } else {
+                formula.glyphs.push(c);
+            }
         }
 
         let after_name = formula.after_function_name == Some(self.style);
@@ -651,17 +673,17 @@ impl Builder {
             return text;
         };
         for (at, c) in text.char_indices() {
-            if echo.left.is_empty() {
+            let no_sign = is_invisible(c) || is_overlay(c);
+            let in_formula = echo.left.iter().position(|&left| left == c);
+            let maybe_picture = echo.maybe_pictures.iter().position(|&sign| sign == c);
+            if let Some(known) = in_formula {
+                echo.left.swap_remove(known);
+            } else if let Some(known) = maybe_picture {
+                echo.maybe_pictures.swap_remove(known);
+            } else if echo.left.is_empty() && !no_sign {
                 self.echo = None;
                 return text.get(at..).unwrap_or_default();
-            }
-            let known = echo.left.iter().position(|&left| left == c);
-            if let Some(known) = known {
-                echo.left.swap_remove(known);
-            } else if !is_invisible(c)
-                && !is_overlay(c)
-                && (echo.held.is_empty() || !c.is_whitespace())
-            {
+            } else if !no_sign && (echo.held.is_empty() || !c.is_whitespace()) {
                 self.end_echo();
                 return text.get(at..).unwrap_or_default();
             }
@@ -678,11 +700,7 @@ impl Builder {
         }
     }
 
-    fn formula_part(&mut self, name: &str, tag: &Tag) -> bool {
-        if let Some(formula) = self.formula.as_mut() {
-            formula.in_stretched_sign =
-                name == "mo" && non_empty_attr(tag, "stretchy").as_deref() == Some("true");
-        }
+    fn formula_part(&mut self, name: &str) -> bool {
         let Some(parent) = self.open.last_mut() else {
             return false;
         };
@@ -693,7 +711,6 @@ impl Builder {
                 self.style.superscript = true;
             }
             ("msub" | "munder" | "msubsup" | "munderover", 1) => self.style.subscript = true,
-            ("mfrac", 1) if parent.stacked => self.push_break(),
             ("mfrac", 1) => self.push_text("/"),
             ("mroot", 1) => {
                 self.push_text(")");
@@ -800,7 +817,6 @@ impl Builder {
                     saved_link: None,
                     children: 0,
                     closes_bracket: false,
-                    stacked: false,
                 });
             }
             return TokenSinkResult::Continue;
@@ -824,7 +840,6 @@ impl Builder {
                 saved_link: None,
                 children: 0,
                 closes_bracket: false,
-                stacked: false,
             });
             return raw;
         }
@@ -846,7 +861,7 @@ impl Builder {
             self.formula = Some(Formula::default());
         } else if self.formula.is_some() {
             saved_style = Some(self.style);
-            closes_bracket = self.formula_part(if childless { "" } else { &name }, tag);
+            closes_bracket = self.formula_part(if childless { "" } else { &name });
         }
 
         match disposition {
@@ -881,7 +896,6 @@ impl Builder {
                 saved_link,
                 children: 0,
                 closes_bracket,
-                stacked: is_stack(tag),
             });
         } else if let Some(style) = saved_style {
             self.style = style;
@@ -1098,10 +1112,10 @@ impl Builder {
             self.echo = self
                 .formula
                 .take()
-                .map(|formula| formula.glyphs)
-                .filter(|left| !left.is_empty() && left.len() <= LONGEST_ECHO)
-                .map(|left| Echo {
-                    left,
+                .filter(|formula| !formula.glyphs.is_empty() && !formula.is_too_long())
+                .map(|formula| Echo {
+                    left: formula.glyphs,
+                    maybe_pictures: formula.maybe_pictures,
                     held: String::new(),
                 });
         }
@@ -1819,14 +1833,6 @@ mod tests {
                 "(xy)1/(n+1)",
             ),
             (
-                "<mo>(</mo><mfrac linethickness=\"0px\"><mi>n</mi><mi>k</mi></mfrac><mo>)</mo>",
-                "(n\nk)",
-            ),
-            (
-                "<mfrac linethickness=\"2px\"><mi>n</mi><mi>k</mi></mfrac>",
-                "n/k",
-            ),
-            (
                 "<mtable>\n <mtr>\n <mtd><mi>a</mi></mtd> <mtd><mi>b</mi></mtd></mtr>\
                  <mtr><mtd><mi>c</mi></mtd></mtr></mtable>",
                 "a b\nc",
@@ -1921,11 +1927,25 @@ mod tests {
 
     #[test]
     fn a_formula_with_signs_drawn_as_pictures_in_its_second_copy_shows_once() {
+        const MATRIX: &str = "<mrow><mo>(</mo><mtable><mtr><mtd><mn>1</mn></mtd></mtr>\
+            <mtr><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd></mtr></mtable>\
+            <mo>)</mo></mrow>";
         for (math, visual, shown) in [
             (
-                "<mover><mi>x</mi><mo stretchy=\"true\">\u{203e}</mo></mover><mi>y</mi>",
-                "xy",
-                "x\u{203e}y",
+                "<mover><mi>x</mi><mo>\u{203e}</mo></mover>",
+                "x",
+                "x\u{203e}",
+            ),
+            ("<mover><mi>x</mi><mo>^</mo></mover>", "x^", "x^"),
+            (
+                "<munder><mi>x</mi><mo>\u{23df}</mo></munder><mi>y</mi>",
+                "x\u{200b}y",
+                "x\u{23df}y",
+            ),
+            (
+                "<munderover><mo>\u{2192}</mo><mi>a</mi><mi>b</mi></munderover>",
+                "ba",
+                "\u{2192}ab",
             ),
             (
                 "<mover><mi>v</mi><mo>\u{20d7}</mo></mover>",
@@ -1936,6 +1956,17 @@ mod tests {
                 "<mi>a</mi><mo>=\u{338}</mo><mi>b</mi>",
                 "a\u{e020}=b",
                 "a=\u{338}b",
+            ),
+            (MATRIX, "\u{200b}123\u{200b}\u{200b}", "(1\n2\n3)"),
+            (
+                MATRIX,
+                "\u{239d}\u{239c}\u{239b}\u{200b}123\u{200b}\u{23a0}\u{239f}\u{239e}\u{200b}",
+                "(1\n2\n3)",
+            ),
+            (
+                "<mo>(</mo><mfrac><mi>a</mi><mi>b</mi></mfrac><mo>)</mo>",
+                "(ba\u{200b})",
+                "(a/b)",
             ),
         ] {
             let doc = transform(
@@ -1964,6 +1995,23 @@ mod tests {
         }
         let doc = transform("<math><mi>x</mi></math>x", &lenient_ctx());
         assert_eq!(text_of(&doc), "x");
+        let doc = transform(
+            "<p>(<math><mo>(</mo><mi>x</mi><mo>)</mo></math>(x)) holds</p>",
+            &lenient_ctx(),
+        );
+        assert_eq!(text_of(&doc), "((x)) holds");
+    }
+
+    #[test]
+    fn a_formula_too_long_to_compare_keeps_its_second_copy() {
+        for sign in ["a", "("] {
+            let long = sign.repeat(LONGEST_ECHO * 2);
+            let doc = transform(
+                &format!("<math><mi>b</mi><mo>{long}</mo></math>b{long}"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), format!("b{long}b{long}"));
+        }
     }
 
     #[test]
@@ -1971,6 +2019,7 @@ mod tests {
         for (after, shown) in [
             ("ab is short", "abcab is short"),
             ("ab<b>c</b>", "abcabc"),
+            ("abc)", "abc)"),
             ("ab", "abcab"),
             (" abc", "abc abc"),
         ] {
@@ -1980,8 +2029,13 @@ mod tests {
             );
             assert_eq!(text_of(&doc), shown);
         }
-        let doc = transform("<math><mi>abc</mi></math>ab", &lenient_ctx());
-        assert_eq!(text_of(&doc), "abcab");
+        for (after, shown) in [("ab", "f(ab)ab"), (") c", "f(ab)) c")] {
+            let doc = transform(
+                &format!("<math><mi>f</mi><mo>(</mo><mi>ab</mi><mo>)</mo></math>{after}"),
+                &lenient_ctx(),
+            );
+            assert_eq!(text_of(&doc), shown);
+        }
     }
 
     #[test]
