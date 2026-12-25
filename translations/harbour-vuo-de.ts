@@ -714,5 +714,57 @@
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo kann Favoriten nur an Miniflux 2.3.2 oder neuer senden. Auf diesem Server läuft Miniflux %1.</translation>
     </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Der Server ist nicht erreichbar.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Der Server hat nicht rechtzeitig geantwortet.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Die Verbindung zum Server wurde unterbrochen.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Der Server verwendet kein https, oder sein Zertifikat konnte nicht überprüft werden. Ein eigenes CA-Zertifikat lässt sich in den Einstellungen hinzufügen.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Der Server leitet zu %1 weiter. Verwenden Sie diese Adresse.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Der Server leitet zu einer anderen Seite weiter. Prüfen Sie die Serveradresse.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Der Server hat mit Fehler %1 geantwortet.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Der Server hat geantwortet: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Die Antwort des Servers konnte nicht gelesen werden. Prüfen Sie die Serveradresse.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Die Serveradresse muss so aussehen: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Ihr eigenes CA-Zertifikat fehlt oder ist beschädigt.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Geben Sie zuerst die Serveradresse und den API-Schlüssel ein.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Die auf diesem Telefon gespeicherten Artikel konnten nicht gelesen oder geändert werden: %1</translation>
+    </message>
 </context>
 </TS>

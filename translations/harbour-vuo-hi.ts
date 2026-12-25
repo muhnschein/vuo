@@ -714,5 +714,57 @@
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo केवल Miniflux 2.3.2 या उसके बाद के संस्करण पर पसंदीदा लेख भेज सकता है। इस सर्वर पर Miniflux %1 चल रहा है।</translation>
     </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>सर्वर तक नहीं पहुँचा जा सका।</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>सर्वर ने समय पर उत्तर नहीं दिया।</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>सर्वर से कनेक्शन टूट गया।</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>सर्वर https का उपयोग नहीं करता, या उसके प्रमाणपत्र की पुष्टि नहीं हो सकी। आप सेटिंग्स में अपना CA प्रमाणपत्र जोड़ सकते हैं।</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>सर्वर %1 पर भेजता है। उसी पते का उपयोग करें।</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>सर्वर किसी दूसरे पेज पर भेजता है। सर्वर का पता जाँचें।</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>सर्वर ने त्रुटि %1 के साथ उत्तर दिया।</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>सर्वर का उत्तर: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>सर्वर का उत्तर पढ़ा नहीं जा सका। सर्वर का पता जाँचें।</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>सर्वर का पता ऐसा होना चाहिए: https://miniflux.example.com/।</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>आपका अपना CA प्रमाणपत्र मौजूद नहीं है या खराब है।</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>पहले सर्वर का पता और API कुंजी दर्ज करें।</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>इस फ़ोन पर सहेजे गए लेख पढ़े या बदले नहीं जा सके: %1</translation>
+    </message>
 </context>
 </TS>

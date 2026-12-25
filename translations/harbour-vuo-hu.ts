@@ -705,5 +705,57 @@
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>A Vuo csak a Miniflux 2.3.2-es vagy újabb verziójának tud kedvenceket küldeni. Ezen a kiszolgálón a Miniflux %1 fut.</translation>
     </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>A kiszolgáló nem érhető el.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>A kiszolgáló nem válaszolt időben.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>A kapcsolat a kiszolgálóval megszakadt.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>A kiszolgáló nem használ https-t, vagy a tanúsítványát nem sikerült ellenőrizni. Saját CA-tanúsítvány a beállításokban adható meg.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>A kiszolgáló ide irányít át: %1. Használja ezt a címet.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>A kiszolgáló egy másik oldalra irányít át. Ellenőrizze a kiszolgáló címét.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>A kiszolgáló %1 hibával válaszolt.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>A kiszolgáló válasza: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>A kiszolgáló válaszát nem sikerült beolvasni. Ellenőrizze a kiszolgáló címét.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>A kiszolgáló címének így kell kinéznie: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>A saját CA-tanúsítványa hiányzik vagy sérült.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Először adja meg a kiszolgáló címét és az API-kulcsot.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>A telefonon tárolt cikkeket nem sikerült beolvasni vagy módosítani: %1</translation>
+    </message>
 </context>
 </TS>

@@ -406,6 +406,8 @@ Page {
         VerticalScrollDecorator {}
     }
 
+    FailureText { id: failure }
+
     NoticeBanner {
         id: notice
         anchors.bottom: parent.bottom
@@ -440,7 +442,7 @@ Page {
         } else {
             //% "Could not fetch the original article: %1"
             notice.post(qsTrId("vuo-article-notice-fetch-error")
-                            .arg(article.fetchMessage), true, "")
+                            .arg(failure.of(article.fetchMessage)), true, "")
         }
         article.clearFetchStatus()
     }

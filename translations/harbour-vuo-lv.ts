@@ -723,5 +723,57 @@
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo var nosūtīt izlasi tikai uz Miniflux 2.3.2 vai jaunāku versiju. Šajā serverī darbojas Miniflux %1.</translation>
     </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Neizdevās sasniegt serveri.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Serveris laikus neatbildēja.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Savienojums ar serveri tika pārtraukts.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Serveris neizmanto https, vai arī neizdevās pārbaudīt tā sertifikātu. Savu SI sertifikātu var pievienot iestatījumos.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Serveris novirza uz %1. Izmanto šo adresi.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Serveris novirza uz citu lapu. Pārbaudi servera adresi.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Serveris atbildēja ar kļūdu %1.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Serveris atbildēja: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Neizdevās nolasīt servera atbildi. Pārbaudi servera adresi.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Servera adresei jāizskatās šādi: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Tavs SI sertifikāts nav atrodams vai ir bojāts.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Vispirms ievadi servera adresi un API atslēgu.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Neizdevās nolasīt vai mainīt šajā tālrunī saglabātos rakstus: %1</translation>
+    </message>
 </context>
 </TS>

@@ -705,5 +705,57 @@
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo chỉ có thể gửi bài ưa thích đến Miniflux 2.3.2 trở lên. Máy chủ này đang chạy Miniflux %1.</translation>
     </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>Không thể kết nối tới máy chủ.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>Máy chủ không trả lời kịp thời.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>Kết nối tới máy chủ đã bị gián đoạn.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>Máy chủ không dùng https, hoặc không thể xác minh chứng chỉ của máy chủ. Bạn có thể thêm chứng chỉ CA riêng trong phần cài đặt.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>Máy chủ chuyển hướng tới %1. Hãy dùng địa chỉ đó.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>Máy chủ chuyển hướng tới một trang khác. Hãy kiểm tra địa chỉ máy chủ.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>Máy chủ trả lời với lỗi %1.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>Máy chủ trả lời: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>Không thể đọc câu trả lời của máy chủ. Hãy kiểm tra địa chỉ máy chủ.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>Địa chỉ máy chủ phải có dạng https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>Chứng chỉ CA riêng của bạn bị thiếu hoặc bị hỏng.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>Trước tiên hãy nhập địa chỉ máy chủ và khoá API.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>Không thể đọc hoặc thay đổi các bài viết lưu trên điện thoại này: %1</translation>
+    </message>
 </context>
 </TS>

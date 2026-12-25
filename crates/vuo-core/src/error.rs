@@ -94,6 +94,14 @@ pub enum Error {
     #[error("configuration error: {0}")]
     Config(String),
 
+    /// Server address not usable. Raised before any I/O.
+    #[error("{0}")]
+    Address(String),
+
+    /// User's own CA certificate missing or unusable. Raised before any I/O.
+    #[error("{0}")]
+    CustomCa(String),
+
     /// No HTTP response was obtained.
     #[error("{}", transport_text(*kind, endpoint, detail))]
     Transport {
@@ -232,21 +240,41 @@ impl Error {
         )
     }
 
-    /// What UI shows: `code|detail` where `FailureText.qml` has words for
-    /// `code`, else plain text.
+    /// What UI shows: `code|detail`. `FailureText.qml` has words for each
+    /// `code`; detail = address, status, server's own words (foreign, plain
+    /// text), else this error's `Display`.
     ///
     /// 401 or 403 without Miniflux's `error_message` = proxy in front refused
     /// request; key may be fine.
     #[must_use]
     pub fn reason(&self) -> String {
-        match self {
+        let (code, detail) = match self {
+            Error::Transport { kind, detail, .. } => match kind {
+                TransportKind::Connect => ("connect", None),
+                TransportKind::Tls => ("tls", None),
+                TransportKind::Timeout => ("timeout", None),
+                TransportKind::Moved => ("moved", Some(detail.clone())),
+                TransportKind::RedirectRefused => ("redirect", None),
+                TransportKind::BodyTooLarge => ("answer", None),
+                TransportKind::Cancelled | TransportKind::Other => ("interrupted", None),
+            },
             Error::Http {
                 status: 401 | 403,
                 message,
                 ..
-            } => if message.is_some() { "key|" } else { "proxy|" }.to_owned(),
-            _ => self.to_string(),
-        }
+            } => (if message.is_some() { "key" } else { "proxy" }, None),
+            Error::Http {
+                message: Some(message),
+                ..
+            } => ("server", Some(message.clone())),
+            Error::Http { status, .. } => ("status", Some(status.to_string())),
+            Error::Protocol(_) | Error::Item { .. } => ("answer", None),
+            Error::Db(_) | Error::Migration { .. } => ("storage", None),
+            Error::Address(_) => ("address", None),
+            Error::CustomCa(_) => ("certificate", None),
+            Error::Config(_) | Error::Content(_) | Error::Cancelled => ("other", None),
+        };
+        format!("{code}|{}", detail.unwrap_or_else(|| self.to_string()))
     }
 
     pub(crate) fn item(kind: &'static str, id: Option<i64>, reason: impl Into<String>) -> Self {
@@ -309,6 +337,11 @@ mod tests {
         assert!(server.is_transient());
     }
 
+    fn code(error: &Error) -> String {
+        let reason = error.reason();
+        reason.split_once('|').expect("a code").0.to_owned()
+    }
+
     #[test]
     fn the_key_is_blamed_only_when_miniflux_itself_rejected_it() {
         let refused = |status, message: Option<&str>| Error::Http {
@@ -317,14 +350,27 @@ mod tests {
             message: message.map(str::to_owned),
         };
         for status in [401, 403] {
-            assert_eq!(
-                refused(status, Some("access unauthorized")).reason(),
-                "key|"
-            );
-            assert_eq!(refused(status, None).reason(), "proxy|");
+            assert_eq!(code(&refused(status, Some("access unauthorized"))), "key");
+            assert_eq!(code(&refused(status, None)), "proxy");
         }
-        let broken = refused(500, Some("database is locked"));
-        assert_eq!(broken.reason(), broken.to_string());
+        assert_eq!(
+            refused(500, Some("database is locked")).reason(),
+            "server|database is locked"
+        );
+        assert_eq!(refused(502, None).reason(), "status|502");
+    }
+
+    #[test]
+    fn a_reason_without_an_argument_of_its_own_keeps_the_full_text() {
+        let unreachable = Error::Transport {
+            endpoint: ep(),
+            kind: TransportKind::Connect,
+            detail: "the server could not be reached".to_owned(),
+        };
+        assert_eq!(
+            unreachable.reason(),
+            "connect|could not reach the server (https://miniflux.example/v1/entries)"
+        );
     }
 
     #[test]

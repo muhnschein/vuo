@@ -782,7 +782,7 @@ impl EntryModel {
             Err(e) => {
                 tracing::warn!(error = %e, "no usable account to refresh");
                 self.syncErrorIsAuth = false;
-                self.syncError = QString::from(e.to_string());
+                self.syncError = QString::from(e.reason());
                 self.syncErrorSerial = self.syncErrorSerial.wrapping_sub(1);
                 self.syncStateChanged();
                 return;
@@ -1943,7 +1943,7 @@ mod tests {
         model.request_sync_with(crate::context::refresh(&paths));
 
         assert!(
-            model.syncError.to_string().contains("server address"),
+            model.syncError.to_string().starts_with("address|"),
             "the list must name the reason: {:?}",
             model.syncError.to_string()
         );

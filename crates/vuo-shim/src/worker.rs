@@ -570,7 +570,7 @@ fn tell_subscribed(
     on_event: &impl Fn(Event),
 ) {
     let ok = outcome.is_ok();
-    let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+    let message = outcome.err().map(|e| e.reason()).unwrap_or_default();
     signal.post(Notice::Subscribed {
         ok,
         message: message.clone(),
@@ -706,7 +706,7 @@ impl Worker {
                             (db, client, account_error) = match open_account(*account) {
                                 Ok((db, client)) => (Some(db), Some(client), None),
                                 Err(e) => {
-                                    let message = e.to_string();
+                                    let message = e.reason();
                                     on_event(Event::SyncFailed {
                                         message: message.clone(),
                                     });
@@ -835,7 +835,7 @@ impl Worker {
                                 }
                                 Err(e) => {
                                     guard.changed = true;
-                                    let message = e.to_string();
+                                    let message = e.reason();
                                     signal.post(Notice::SyncFailed {
                                         auth: false,
                                         message: message.clone(),
@@ -885,7 +885,7 @@ impl Worker {
                                 Err(e) => Err(e),
                             };
                             let ok = outcome.is_ok();
-                            let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+                            let message = outcome.err().map(|e| e.reason()).unwrap_or_default();
                             signal.post(Notice::Unsubscribed {
                                 ok,
                                 message: message.clone(),
@@ -913,12 +913,12 @@ impl Worker {
                                     signal.post(Notice::FeedUpdated {
                                         feed_id,
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
                                     });
                                     on_event(Event::FeedUpdated {
                                         feed_id,
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
                                     });
                                 }
                             }
@@ -993,7 +993,7 @@ impl Worker {
                                         message: if e.is_auth_failure() {
                                             String::new()
                                         } else {
-                                            e.to_string()
+                                            e.reason()
                                         },
                                     });
                                     on_event(Event::OriginalContentFetched {
@@ -1051,7 +1051,7 @@ impl Worker {
                                     });
                                     on_event(Event::ConnectionTested {
                                         ok: false,
-                                        message: e.to_string(),
+                                        message: e.reason(),
                                         old_version: None,
                                     });
                                 }
@@ -1076,7 +1076,7 @@ impl Worker {
                                     });
                                 }
                                 Err(e) => {
-                                    let message = e.to_string();
+                                    let message = e.reason();
                                     if !e.is_transient() {
                                         signal.post(Notice::SyncFailed {
                                             auth: false,
@@ -1539,7 +1539,7 @@ pub fn save_account(path: &std::path::Path, account: &Account) -> vuo_core::Resu
 ///
 /// # Errors
 ///
-/// [`vuo_core::Error::Config`] if account uses custom CA with `https` server
+/// [`vuo_core::Error::CustomCa`] if account uses custom CA with `https` server
 /// and certificate unreadable.
 pub fn transport_config_for(
     paths: &AppPaths,
@@ -1550,7 +1550,7 @@ pub fn transport_config_for(
         vuo_core::api::server_address(&account.server_url).is_ok_and(|url| url.scheme() == "https");
     if account.use_custom_ca && uses_tls {
         let pem = std::fs::read(&paths.ca_certificate).map_err(|e| {
-            vuo_core::Error::Config(format!(
+            vuo_core::Error::CustomCa(format!(
                 "the custom CA certificate at {} could not be read: {e}",
                 paths.ca_certificate.display()
             ))
@@ -1745,7 +1745,80 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         url::Url::parse(&base).expect("url")
     }
 
-    fn connection_test_against(server: url::Url) -> Notice {
+    fn answers_from(server: url::Url, commands: Vec<Command>) -> Vec<Notice> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let (seen, events) = mpsc::channel();
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), move |event| {
+            if !matches!(event, Event::SyncStarted) {
+                seen.send(event).ok();
+            }
+        });
+        assert!(worker.send(Command::Configure(Box::new(WorkerAccount {
+            database: dir.path().join("vuo.sqlite"),
+            server,
+            token: ApiToken::new("t"),
+            transport: TransportConfig::default(),
+        }))));
+        commands
+            .into_iter()
+            .map(|command| {
+                let syncs = matches!(command, Command::Sync);
+                assert!(worker.send(command));
+                events
+                    .recv_timeout(std::time::Duration::from_secs(20))
+                    .expect("the command ends");
+                if syncs {
+                    let last = signal.last_sync_after(0).expect("the sync ended");
+                    let failure = last.failure.expect("a failure");
+                    Notice::SyncFailed {
+                        auth: failure.auth,
+                        message: failure.message,
+                    }
+                } else {
+                    signal.take_notice(|_| true).expect("an answer")
+                }
+            })
+            .collect()
+    }
+
+    fn message_of(notice: &Notice) -> &str {
+        match notice {
+            Notice::ConnectionTested { message, .. }
+            | Notice::Unsubscribed { message, .. }
+            | Notice::Subscribed { message, .. }
+            | Notice::FeedUpdated { message, .. }
+            | Notice::SyncFailed { message, .. } => message,
+            Notice::FeedsFound { .. } => "",
+        }
+    }
+
+    #[test]
+    fn every_page_gets_a_reason_it_has_words_for() {
+        let commands = vec![
+            Command::Sync,
+            Command::TestConnection { test: 1 },
+            Command::FindFeeds {
+                address: "https://blog.example".to_owned(),
+            },
+            Command::Subscribe {
+                feed_url: "https://blog.example/feed.xml".to_owned(),
+            },
+            Command::Unsubscribe { feed_id: 1 },
+            Command::UpdateFeed {
+                feed_id: 1,
+                update: vuo_core::api::client::FeedPatch::default(),
+            },
+        ];
+        let answers = answers_from(server_answering(502, ""), commands);
+        assert_eq!(answers.len(), 6);
+        for answer in answers {
+            assert_eq!(message_of(&answer), "status|502", "{answer:?}");
+        }
+    }
+
+    #[test]
+    fn a_failed_full_text_fetch_gives_a_reason_the_page_has_words_for() {
         let dir = tempfile::tempdir().expect("tempdir");
         let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
         let (seen, events) = mpsc::channel();
@@ -1754,16 +1827,16 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         });
         assert!(worker.send(Command::Configure(Box::new(WorkerAccount {
             database: dir.path().join("vuo.sqlite"),
-            server,
+            server: server_answering(502, ""),
             token: ApiToken::new("t"),
             transport: TransportConfig::default(),
         }))));
-        assert!(worker.send(Command::TestConnection { test: 1 }));
-        let event = events
+        assert!(worker.send(Command::FetchOriginal { entry_id: 7 }));
+        events
             .recv_timeout(std::time::Duration::from_secs(20))
-            .expect("the test ends");
-        assert!(matches!(event, Event::ConnectionTested { .. }), "{event:?}");
-        signal.take_notice(|_| true).expect("an answer")
+            .expect("the fetch ends");
+        let outcome = signal.take_fetch_outcome(7).expect("an answer");
+        assert_eq!(outcome.message, "status|502");
     }
 
     #[test]
@@ -1772,14 +1845,13 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             (r#"{"error_message":"access unauthorized"}"#, "key|"),
             ("<html><body>Sign in</body></html>", "proxy|"),
         ] {
-            let answer = connection_test_against(server_answering(401, body));
-            let expected = Notice::ConnectionTested {
-                test: 1,
-                ok: false,
-                message: reason.to_owned(),
-                old_version: None,
-            };
-            assert_eq!(answer, expected, "{body}");
+            let test = vec![Command::TestConnection { test: 1 }];
+            let answers = answers_from(server_answering(401, body), test);
+            assert!(
+                matches!(&answers[..], [Notice::ConnectionTested { ok: false, message, .. }]
+                    if message.starts_with(reason)),
+                "{body}: {answers:?}"
+            );
         }
     }
 
@@ -1845,7 +1917,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         let last = refused.signal.last_sync_after(0).expect("an answer");
         let failure = last.failure.expect("a failure");
         assert!(!failure.auth);
-        assert!(failure.message.contains("certificate"), "{failure:?}");
+        assert!(failure.message.starts_with("certificate|"), "{failure:?}");
     }
 
     #[test]
@@ -1853,7 +1925,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         let answer = RefusedWorker::new().answer_to(Command::TestConnection { test: 3 });
         assert!(
             matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message, .. })
-                if message.contains("certificate")),
+                if message.starts_with("certificate|")),
             "{answer:?}"
         );
     }
@@ -1873,7 +1945,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             let answer = refused.answer_to(command);
             assert!(
                 matches!(&answer, Some(Notice::Subscribed { ok: false, message })
-                    if message.contains("certificate")),
+                    if message.starts_with("certificate|")),
                 "{name}: {answer:?}"
             );
         }
@@ -1891,7 +1963,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         });
         assert!(
             matches!(&answer, Some(Notice::FeedUpdated { feed_id: 5, ok: false, message })
-                if message.contains("certificate")),
+                if message.starts_with("certificate|")),
             "{answer:?}"
         );
     }
@@ -1902,7 +1974,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         refused.handle(Command::FetchOriginal { entry_id: 7 });
         let outcome = refused.signal.take_fetch_outcome(7).expect("an answer");
         assert_eq!(outcome.status, crate::article::FETCH_FAILED);
-        assert!(outcome.message.contains("certificate"), "{outcome:?}");
+        assert!(outcome.message.starts_with("certificate|"), "{outcome:?}");
     }
 
     #[test]
