@@ -26,12 +26,15 @@ Page {
         if (page.status !== PageStatus.Active || !page.model || !page.model.failedAction) {
             return
         }
-        var text = page.model.failedAction === "save"
-                   //% "Could not save: %1"
-                   ? qsTrId("vuo-feeds-notice-save-failed")
-                   //% "Could not unsubscribe: %1"
-                   : qsTrId("vuo-feeds-notice-unsubscribe-failed")
-        notice.post(text.arg(page.model.failedReason), true, "")
+        var texts = {
+            //% "Could not add the feed: %1"
+            subscribe: qsTrId("vuo-feeds-notice-add-failed"),
+            //% "Could not unsubscribe: %1"
+            unsubscribe: qsTrId("vuo-feeds-notice-unsubscribe-failed"),
+            //% "Could not save: %1"
+            save: qsTrId("vuo-feeds-notice-save-failed")
+        }
+        notice.post(texts[page.model.failedAction].arg(page.model.failedReason), true, "")
         page.model.failureShown()
     }
 

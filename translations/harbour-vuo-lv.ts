@@ -695,5 +695,9 @@
         <source>Could not save: %1</source>
         <translation>Neizdevās saglabāt: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Neizdevās pievienot barotni: %1</translation>
+    </message>
 </context>
 </TS>

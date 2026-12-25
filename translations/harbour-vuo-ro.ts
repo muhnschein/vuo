@@ -695,5 +695,9 @@
         <source>Could not save: %1</source>
         <translation>Nu s-a putut salva: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Fluxul nu a putut fi adăugat: %1</translation>
+    </message>
 </context>
 </TS>

@@ -677,5 +677,9 @@
         <source>Could not save: %1</source>
         <translation>無法儲存：%1</translation>
     </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>無法新增訂閱源：%1</translation>
+    </message>
 </context>
 </TS>

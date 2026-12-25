@@ -686,5 +686,9 @@
         <source>Could not save: %1</source>
         <translation>जतन करता आले नाही: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>फीड जोडता आले नाही: %1</translation>
+    </message>
 </context>
 </TS>
