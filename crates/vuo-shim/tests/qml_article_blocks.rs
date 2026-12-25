@@ -12,6 +12,7 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
+    clippy::float_cmp,
     clippy::indexing_slicing
 )]
 
@@ -46,6 +47,9 @@ const PROBE_QML: &str = r#"
             for (var i = 0; i < kinds.length; i++) {
                 fake.append(fake.row(kinds[i], kinds[i] + " words"))
             }
+            var continued = fake.row("list_item", "more words")
+            continued.marker = ""
+            fake.append(continued)
             // Article's own delegate, its scope (page, article) intact.
             view.delegate = blocks.delegate
             view.forceLayout()
@@ -77,6 +81,15 @@ const PROBE_QML: &str = r#"
                 if (at === row && kids[i].height > 0) { return kids[i] }
             }
             return null
+        }
+        function textX(row) {
+            var all = walk(delegateAt(row), [])
+            for (var i = 0; i < all.length; i++) {
+                if (('' + all[i].text).indexOf(" words") >= 0) {
+                    return '' + all[i].mapToItem(view.contentItem, 0, 0).x
+                }
+            }
+            return 'no text'
         }
         // "items|texts|images|height": everything one block built.
         function block(row) {
@@ -162,4 +175,12 @@ fn every_block_builds_its_own_kind_only() {
             "row {row} built {items} items; other kinds built and hidden? {got}"
         );
     }
+
+    let item: f64 = call!("textX", 2).parse().expect("a text position");
+    let continued: f64 = call!("textX", 7).parse().expect("a text position");
+    assert!(item > 0.0);
+    assert_eq!(
+        item, continued,
+        "text that continues an item lines up with it"
+    );
 }
