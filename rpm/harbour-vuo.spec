@@ -163,7 +163,8 @@ install -Dm 644 LICENSE %{buildroot}%{_datadir}/harbour-vuo/LICENSE
   filtered by feed, unread, favourite and date.
 - Add a feed by its site's address, as in Miniflux's web page.
 - Articles show their attached files and pictures. Embedded videos and audio
-  leave a link that opens them in the browser.
+  leave a link that opens them in the browser. An opened article shows the
+  server's current text.
 - Read marks now reach Miniflux older than 2.3.2. Favourites still need 2.3.2
   or later, and "Test connection" says so.
 - A server address typed without http:// or https:// means https://. A server
@@ -183,8 +184,11 @@ install -Dm 644 LICENSE %{buildroot}%{_datadir}/harbour-vuo/LICENSE
 - Refreshing no longer hangs after a network change or sleep, gives up after
   one try when the server can't be reached, and stops at once when Vuo is
   closed. An overdue sync starts when Vuo is opened.
-- Errors name the real cause, such as a certificate problem, a wrong API key or
-  a server that moved to https, in the phone's language.
+- A failed refresh is shown each time and cleared once one works. Errors name
+  the real cause, such as a certificate problem, a wrong API key or a server
+  that moved to https, in the phone's language.
+- Feed icons all arrive within a few syncs, and a feed renamed or moved on the
+  web shows after a refresh.
 - Renaming, unsubscribing, marking a feed as read and feed settings work
   reliably. Settings survive closing Vuo, and a new custom certificate works
   without a restart.
