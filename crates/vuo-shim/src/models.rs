@@ -608,6 +608,7 @@ pub struct EntryModel {
     setReadMany: qt_method!(fn(&mut self, ids: QVariantList, read: bool)),
     setStarred: qt_method!(fn(&mut self, row: i32, starred: bool)),
     requestSync: qt_method!(fn(&mut self)),
+    total: qt_property!(i32; READ total NOTIFY countChanged),
     cameToFront: qt_method!(fn(&self)),
     unreadTotal: qt_property!(i32; READ unread_total NOTIFY countChanged),
     syncing: qt_property!(bool; READ is_syncing NOTIFY syncingChanged),
@@ -832,6 +833,18 @@ impl EntryModel {
             self.syncError = QString::from(message);
             self.syncStateChanged();
         }
+    }
+
+    fn total(&self) -> i32 {
+        let total = match self.scope.and_then(Scope::to_filter) {
+            Some(filter) => self
+                .context()
+                .and_then(|ctx| ctx.read(|db| store::count_entries(db.conn(), filter).unwrap_or(0)))
+                .and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(0),
+            None => self.matches.title.saturating_add(self.matches.text),
+        };
+        i32::try_from(total).unwrap_or(i32::MAX)
     }
 
     fn unread_total(&self) -> i32 {

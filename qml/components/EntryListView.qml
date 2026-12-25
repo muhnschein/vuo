@@ -177,9 +177,9 @@ SilicaListView {
                 visible: !heading.wide
                 height: heading.wide ? 0 : implicitHeight
                 title: listView.scopeLabel
-                description: listView.entryModel && listView.entryModel.count > 0
+                description: listView.entryModel && listView.entryModel.total > 0
                              //% "%n article(s)"
-                             ? qsTrId("vuo-list-header-count", listView.entryModel.count)
+                             ? qsTrId("vuo-list-header-count", listView.entryModel.total)
                              : "\u00a0"
             }
 
@@ -462,9 +462,10 @@ SilicaListView {
             description: listView.selecting
                          //% "%n selected"
                          ? qsTrId("vuo-list-header-selected", listView.selectedCount)
-                         : (listView.entryModel && listView.entryModel.count > 0
+                         : (!listView.showScopeTabs && !listView.searching
+                            && listView.entryModel && listView.entryModel.total > 0
                             //% "%n article(s)"
-                            ? qsTrId("vuo-list-header-count", listView.entryModel.count) : "")
+                            ? qsTrId("vuo-list-header-count", listView.entryModel.total) : "")
         }
 
         Label {
