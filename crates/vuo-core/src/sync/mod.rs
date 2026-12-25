@@ -45,8 +45,9 @@ pub mod replay;
 
 use crate::api::{decode_icon, IconLimits, MinifluxClient};
 use crate::db::{store, Database};
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, TransportKind};
 use crate::model::ServerVersion;
+use crate::redact::SafeUrl;
 
 /// Tuning for a [`sync`] pass.
 #[derive(Debug, Clone, Copy)]
@@ -118,6 +119,8 @@ pub struct SyncReport {
 ///
 /// - [`Error::Transport`], [`Error::Http`] or [`Error::Protocol`] when pulling
 ///   categories, feeds, entries fails.
+/// - [`Error::Transport`] when flush couldn't connect: rest of pass would only
+///   wait out same time limit again.
 /// - [`Error::Http`] when server rejects credentials during id listing.
 /// - [`Error::Db`] when mirror read/write fails at any step.
 ///
@@ -143,6 +146,14 @@ pub async fn sync(
         report.replay = replay::flush(db, client).await?;
         if report.replay.auth_failed {
             return Ok(report);
+        }
+        if let Some(kind @ (TransportKind::Connect | TransportKind::Tls)) = report.replay.unanswered
+        {
+            return Err(Error::Transport {
+                endpoint: SafeUrl::from(client.transport().origin()),
+                kind,
+                detail: "the pass ended with the first queued action".to_owned(),
+            });
         }
     }
 
