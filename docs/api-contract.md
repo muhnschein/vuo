@@ -260,6 +260,14 @@ SVG is refused outright — exposing an XML parser to feed operators for a
 
 ---
 
+## 6. Formulas in article HTML
+
+Miniflux's sanitizer keeps MathML elements, `annotation` included, but strips
+every attribute except `xmlns` on `math`. So no `stretchy`, no `linethickness`:
+binomial looks the same as fraction in brackets. `span` and `svg` go, their text
+stays: KaTeX's second copy arrives as bare text right behind `</math>`, without
+signs KaTeX draws as pictures.
+
 ## Version gating
 
 `GET /v1/version` is called once per sync. What depends on it:
