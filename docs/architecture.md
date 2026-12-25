@@ -160,6 +160,11 @@ So a string says what the thing does, once, in a finished sentence:
   catalog already uses.
 - Sentence case, and `…` rather than three dots.
 
+Reasons for failures: core and shim hand QML `code|detail` (`Error::reason`),
+`qml/components/FailureText.qml` holds words per code. `Display` text = logs
+only. New error a reader can meet → code there, words here; text without known
+code shows as it is, in English.
+
 A subtitle under a control earns its place only by saying what the label
 cannot: a consequence that is not obvious (what "Keep read articles" never
 deletes, what loading an unproxied image tells its website) or a thing to do

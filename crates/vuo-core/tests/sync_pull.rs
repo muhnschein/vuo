@@ -646,6 +646,82 @@ async fn unsubscribing_a_feed_takes_its_queued_intents_with_it() {
     );
 }
 
+async fn taxonomy_reports_change(
+    db: &mut vuo_core::db::Database,
+    category: &str,
+    feeds: Vec<serde_json::Value>,
+) -> bool {
+    let server = MockServer::start().await;
+    for (at, body) in [
+        (
+            "/v1/categories",
+            vec![category_json(1, category), category_json(2, "Tech")],
+        ),
+        ("/v1/feeds", feeds),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(at))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+    }
+    pull::taxonomy(db, &client_for(&server), 1)
+        .await
+        .unwrap()
+        .changed
+}
+
+#[tokio::test]
+async fn whatever_the_reader_sees_of_a_feed_counts_as_a_change() {
+    let feed = || feed_json(1, "Feed", 1);
+    let mut renamed = feed();
+    renamed["title"] = "Renamed".into();
+    let mut moved = feed();
+    moved["category"] = category_json(2, "Tech");
+    let mut failing = feed();
+    failing["parsing_error_message"] = "gone".into();
+    let removed = vec![feed()];
+    let added = vec![feed(), feed_json(2, "Second", 1), feed_json(3, "Third", 1)];
+    let both = || vec![feed(), feed_json(2, "Second", 1)];
+    let second = || feed_json(2, "Second", 1);
+
+    for (what, category, feeds) in [
+        ("renamed", "News", vec![renamed, second()]),
+        ("moved", "News", vec![moved, second()]),
+        ("failing", "News", vec![failing, second()]),
+        ("removed", "News", removed),
+        ("added", "News", added),
+        ("category renamed", "Papers", both()),
+    ] {
+        let mut db = memory_db();
+        assert!(taxonomy_reports_change(&mut db, "News", both()).await);
+        assert!(
+            taxonomy_reports_change(&mut db, category, feeds).await,
+            "{what}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_only_checked_its_feeds_again_changes_nothing() {
+    let mut db = memory_db();
+    let mut feed = feed_json(1, "Feed", 1);
+    assert!(taxonomy_reports_change(&mut db, "News", vec![feed.clone()]).await);
+
+    feed["checked_at"] = "2026-06-07T08:09:10Z".into();
+    feed["parsing_error_count"] = 4.into();
+
+    assert!(
+        !taxonomy_reports_change(&mut db, "News", vec![feed]).await,
+        "every list would reload on every sync"
+    );
+    assert_eq!(
+        store::feeds(db.conn()).unwrap()[0].parsing_error_count,
+        4,
+        "the mirror still takes it"
+    );
+}
+
 const FIXTURE_CREATED_AT: i64 = 1_767_323_045;
 
 async fn serve_entries(server: &MockServer, entries: Vec<serde_json::Value>) {
@@ -775,4 +851,76 @@ async fn a_pass_that_fails_after_its_first_page_keeps_that_pages_arrivals() {
         250,
         "the first page's arrivals were committed with its rows"
     );
+}
+
+async fn serve_entry(server: &MockServer, entry: serde_json::Value) {
+    Mock::given(method("GET"))
+        .and(path("/v1/entries/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(entry))
+        .mount(server)
+        .await;
+}
+
+async fn held_entry(server: &MockServer) -> vuo_core::db::Database {
+    serve_entries(server, vec![entry_json(1, 1, "unread", false)]).await;
+    let mut db = memory_db();
+    pull::entries(&mut db, &client_for(server), None, 1)
+        .await
+        .unwrap();
+    db
+}
+
+#[tokio::test]
+async fn an_opened_entry_takes_the_servers_corrected_text_once() {
+    let server = MockServer::start().await;
+    let mut db = held_entry(&server).await;
+    let mut corrected = entry_json(1, 1, "unread", false);
+    corrected["title"] = "Corrected title".into();
+    corrected["content"] = "<p>Corrected body</p>".into();
+    serve_entry(&server, corrected).await;
+    let client = client_for(&server);
+
+    assert!(pull::entry(&mut db, &client, EntryId(1)).await.unwrap());
+    let held = store::entry(db.conn(), EntryId(1)).unwrap().unwrap();
+    assert_eq!(held.title, "Corrected title");
+    assert_eq!(held.content, "<p>Corrected body</p>");
+    assert!(
+        !pull::entry(&mut db, &client, EntryId(1)).await.unwrap(),
+        "the same text again is no change"
+    );
+}
+
+#[tokio::test]
+async fn an_opened_entry_keeps_a_scraped_body_and_a_mark_not_yet_sent() {
+    let server = MockServer::start().await;
+    let mut db = held_entry(&server).await;
+    db.with_tx(|tx| {
+        tx.execute_batch("UPDATE entries SET content = 'scraped', content_scraped = 1")?;
+        let read = vuo_core::db::outbox::DesiredValue::Status(vuo_core::model::EntryStatus::Read);
+        vuo_core::db::outbox::queue(tx, EntryId(1), read, 1)
+    })
+    .unwrap();
+    serve_entry(&server, entry_json(1, 1, "unread", false)).await;
+
+    pull::entry(&mut db, &client_for(&server), EntryId(1))
+        .await
+        .unwrap();
+    let held = store::entry(db.conn(), EntryId(1)).unwrap().unwrap();
+    assert_eq!(held.content, "scraped");
+    assert_eq!(held.status, vuo_core::model::EntryStatus::Read);
+}
+
+#[tokio::test]
+async fn an_opened_entry_the_mirror_dropped_meanwhile_stays_gone() {
+    let server = MockServer::start().await;
+    let mut db = held_entry(&server).await;
+    db.with_tx(|tx| store::delete_entry(tx, EntryId(1)))
+        .unwrap();
+    serve_entry(&server, entry_json(1, 1, "unread", false)).await;
+
+    let changed = pull::entry(&mut db, &client_for(&server), EntryId(1))
+        .await
+        .unwrap();
+    assert!(!changed);
+    assert_eq!(store::entry(db.conn(), EntryId(1)).unwrap(), None);
 }

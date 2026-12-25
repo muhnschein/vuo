@@ -678,6 +678,14 @@
         <source>Open in browser</source>
         <translation>ಬ್ರೌಸರ್‌ನಲ್ಲಿ ತೆರೆ</translation>
     </message>
+    <message id="vuo-failure-key-rejected">
+        <source>The server rejected the API key.</source>
+        <translation>ಸರ್ವರ್ API ಕೀಲಿಯನ್ನು ತಿರಸ್ಕರಿಸಿತು.</translation>
+    </message>
+    <message id="vuo-failure-proxy-refused">
+        <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
+        <translation>ವಿನಂತಿಯು Miniflux ತಲುಪುವ ಮೊದಲೇ ನಿರಾಕರಿಸಲಾಯಿತು. ನಿಮ್ಮ ಸರ್ವರ್‌ನ ಮುಂದಿರುವ ಪ್ರಾಕ್ಸಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.</translation>
+    </message>
     <message id="vuo-feeds-notice-unsubscribe-failed">
         <source>Could not unsubscribe: %1</source>
         <translation>ಚಂದಾ ರದ್ದುಗೊಳಿಸಲಾಗಲಿಲ್ಲ: %1</translation>
@@ -697,6 +705,70 @@
     <message id="vuo-feeds-notice-none-found">
         <source>Could not find a feed at %1</source>
         <translation>%1 ನಲ್ಲಿ ಯಾವುದೇ ಫೀಡ್ ಸಿಗಲಿಲ್ಲ</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ಮೆಚ್ಚಿನ ಲೇಖನಗಳನ್ನು Miniflux 2.3.2 ಅಥವಾ ನಂತರದ ಆವೃತ್ತಿಗೆ ಮಾತ್ರ ಕಳಿಸಬಲ್ಲದು. ಈ ಸರ್ವರ್‌ನಲ್ಲಿ Miniflux %1 ಚಾಲನೆಯಲ್ಲಿದೆ.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo ಮೆಚ್ಚಿನ ಲೇಖನಗಳನ್ನು Miniflux 2.3.2 ಅಥವಾ ನಂತರದ ಆವೃತ್ತಿಗೆ ಮಾತ್ರ ಕಳಿಸಬಲ್ಲದು. ಈ ಸರ್ವರ್‌ನಲ್ಲಿ Miniflux %1 ಚಾಲನೆಯಲ್ಲಿದೆ.</translation>
+    </message>
+    <message id="vuo-failure-unreachable">
+        <source>The server could not be reached.</source>
+        <translation>ಸರ್ವರ್ ಅನ್ನು ತಲುಪಲು ಆಗಲಿಲ್ಲ.</translation>
+    </message>
+    <message id="vuo-failure-timeout">
+        <source>The server did not answer in time.</source>
+        <translation>ಸರ್ವರ್ ಸಮಯಕ್ಕೆ ಉತ್ತರಿಸಲಿಲ್ಲ.</translation>
+    </message>
+    <message id="vuo-failure-interrupted">
+        <source>The connection to the server was interrupted.</source>
+        <translation>ಸರ್ವರ್ ಜೊತೆಗಿನ ಸಂಪರ್ಕ ಕಡಿದುಹೋಯಿತು.</translation>
+    </message>
+    <message id="vuo-failure-certificate-untrusted">
+        <source>The server does not use https, or its certificate could not be verified. Your own CA certificate can be added in the settings.</source>
+        <translation>ಸರ್ವರ್ https ಬಳಸುವುದಿಲ್ಲ, ಅಥವಾ ಅದರ ಪ್ರಮಾಣಪತ್ರವನ್ನು ಪರಿಶೀಲಿಸಲು ಆಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸ್ವಂತ CA ಪ್ರಮಾಣಪತ್ರವನ್ನು ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಸೇರಿಸಬಹುದು.</translation>
+    </message>
+    <message id="vuo-failure-moved">
+        <source>The server redirects to %1. Use that address.</source>
+        <translation>ಸರ್ವರ್ %1 ಗೆ ಕಳುಹಿಸುತ್ತದೆ. ಆ ವಿಳಾಸವನ್ನು ಬಳಸಿ.</translation>
+    </message>
+    <message id="vuo-failure-redirected">
+        <source>The server redirects to another page. Check the server address.</source>
+        <translation>ಸರ್ವರ್ ಬೇರೊಂದು ಪುಟಕ್ಕೆ ಕಳುಹಿಸುತ್ತದೆ. ಸರ್ವರ್ ವಿಳಾಸವನ್ನು ಪರಿಶೀಲಿಸಿ.</translation>
+    </message>
+    <message id="vuo-failure-status">
+        <source>The server answered with error %1.</source>
+        <translation>ಸರ್ವರ್ %1 ದೋಷದೊಂದಿಗೆ ಉತ್ತರಿಸಿತು.</translation>
+    </message>
+    <message id="vuo-failure-server-words">
+        <source>The server answered: %1</source>
+        <translation>ಸರ್ವರ್ ಉತ್ತರ: %1</translation>
+    </message>
+    <message id="vuo-failure-answer-unreadable">
+        <source>The answer of the server could not be read. Check the server address.</source>
+        <translation>ಸರ್ವರ್ ಉತ್ತರವನ್ನು ಓದಲು ಆಗಲಿಲ್ಲ. ಸರ್ವರ್ ವಿಳಾಸವನ್ನು ಪರಿಶೀಲಿಸಿ.</translation>
+    </message>
+    <message id="vuo-failure-address-invalid">
+        <source>The server address must look like https://miniflux.example.com/.</source>
+        <translation>ಸರ್ವರ್ ವಿಳಾಸ ಹೀಗಿರಬೇಕು: https://miniflux.example.com/.</translation>
+    </message>
+    <message id="vuo-failure-ca-unusable">
+        <source>Your own CA certificate is missing or damaged.</source>
+        <translation>ನಿಮ್ಮ ಸ್ವಂತ CA ಪ್ರಮಾಣಪತ್ರ ಇಲ್ಲ ಅಥವಾ ಹಾಳಾಗಿದೆ.</translation>
+    </message>
+    <message id="vuo-failure-field-missing">
+        <source>Enter the server address and the API key first.</source>
+        <translation>ಮೊದಲು ಸರ್ವರ್ ವಿಳಾಸ ಮತ್ತು API ಕೀಲಿಯನ್ನು ನಮೂದಿಸಿ.</translation>
+    </message>
+    <message id="vuo-failure-storage">
+        <source>The articles stored on this phone could not be read or changed: %1</source>
+        <translation>ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಿದ ಲೇಖನಗಳನ್ನು ಓದಲು ಅಥವಾ ಬದಲಿಸಲು ಆಗಲಿಲ್ಲ: %1</translation>
+    </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>ಇದು ಇನ್ನೂ ಹಿಂದಿನ ಖಾತೆಗೆ ಸೇರಿದೆ. ಮೊದಲು ರಿಫ್ರೆಶ್ ಮಾಡಿ.</translation>
     </message>
     <message id="vuo-article-media-audio">
         <source>Audio on %1</source>

@@ -44,6 +44,12 @@ SilicaListView {
     property string scopeLabel: ""
     property string title: ""
 
+    property bool appActive: Qt.application.active
+    property int timesOpened: 0
+    onAppActiveChanged: if (listView.appActive) {
+        listView.timesOpened++
+    }
+
     property bool selecting: false
     property var selectedIds: ({})
     property int selectedCount: 0
@@ -171,9 +177,9 @@ SilicaListView {
                 visible: !heading.wide
                 height: heading.wide ? 0 : implicitHeight
                 title: listView.scopeLabel
-                description: listView.entryModel && listView.entryModel.count > 0
+                description: listView.entryModel && listView.entryModel.total > 0
                              //% "%n article(s)"
-                             ? qsTrId("vuo-list-header-count", listView.entryModel.count)
+                             ? qsTrId("vuo-list-header-count", listView.entryModel.total)
                              : "\u00a0"
             }
 
@@ -273,12 +279,14 @@ SilicaListView {
 
                         FilterPill {
                             objectName: "feedPill"
-                            maxLabelWidth: Math.max(
-                                               Theme.itemSizeSmall,
-                                               filters.stripRoom - 2 * Theme.horizontalPageMargin
-                                               - unreadPill.width - favouritePill.width
-                                               - datePill.width - 3 * pills.spacing
-                                               - 2 * Theme.paddingLarge)
+                            maxLabelWidth: listView.searchFeedId === 0
+                                           ? Infinity
+                                           : Math.max(
+                                                 Theme.itemSizeSmall,
+                                                 filters.stripRoom - 2 * Theme.horizontalPageMargin
+                                                 - unreadPill.width - favouritePill.width
+                                                 - datePill.width - 3 * pills.spacing
+                                                 - 2 * Theme.paddingLarge)
                             text: listView.searchFeedId !== 0 ? listView.offeredFeedName
                                                               //% "Feed"
                                                               : qsTrId("vuo-search-pill-feed")
@@ -403,8 +411,9 @@ SilicaListView {
         var next = {}
         var n = 0
         if (on && listView.entryModel) {
-            for (var row = 0; row < listView.count; row++) {
-                next[listView.entryModel.entryIdAt(row)] = true
+            var ids = listView.entryModel.allIds()
+            for (var i = 0; i < ids.length; i++) {
+                next[ids[i]] = true
                 n++
             }
         }
@@ -456,9 +465,10 @@ SilicaListView {
             description: listView.selecting
                          //% "%n selected"
                          ? qsTrId("vuo-list-header-selected", listView.selectedCount)
-                         : (listView.entryModel && listView.entryModel.count > 0
+                         : (!listView.showScopeTabs && !listView.searching
+                            && listView.entryModel && listView.entryModel.total > 0
                             //% "%n article(s)"
-                            ? qsTrId("vuo-list-header-count", listView.entryModel.count) : "")
+                            ? qsTrId("vuo-list-header-count", listView.entryModel.total) : "")
         }
 
         Label {
@@ -486,6 +496,9 @@ SilicaListView {
 
         property bool refreshPending: false
 
+        readonly property bool allSelected: listView.selecting && !!listView.entryModel
+                                            && listView.selectedCount >= listView.entryModel.total
+
         onActiveChanged: {
             if (!pulley.active && pulley.refreshPending) {
                 pulley.refreshPending = false
@@ -496,10 +509,10 @@ SilicaListView {
         MenuItem {
             visible: listView.selecting
             //% "Select all"
-            text: listView.selectedCount < listView.count ? qsTrId("vuo-list-menu-select-all")
-                                                          //% "Deselect all"
-                                                          : qsTrId("vuo-list-menu-deselect-all")
-            onClicked: listView.selectAll(listView.selectedCount < listView.count)
+            text: !pulley.allSelected ? qsTrId("vuo-list-menu-select-all")
+                                      //% "Deselect all"
+                                      : qsTrId("vuo-list-menu-deselect-all")
+            onClicked: listView.selectAll(!pulley.allSelected)
         }
         MenuItem {
             visible: listView.selecting && listView.selectedCount > 0
@@ -845,7 +858,7 @@ SilicaListView {
                                                 : Theme.secondaryColor
                         truncationMode: TruncationMode.Fade
 
-                        function build() {
+                        function build(timesOpened) {
                             var date = published > 0 ? new Date(published * 1000) : null
                             var age = date ? Format.formatDate(date, Formatter.DurationElapsed) : ""
                             var shortAge = date ? Format.formatDate(date, Formatter.DurationElapsedShort)
@@ -913,8 +926,9 @@ SilicaListView {
                         }
 
                         text: detailLabel.width <= 0 ? ""
-                              : (listView.searching ? detailLabel.styled(detailLabel.build())
-                                                    : detailLabel.build())
+                              : (listView.searching
+                                 ? detailLabel.styled(detailLabel.build(listView.timesOpened))
+                                 : detailLabel.build(listView.timesOpened))
                     }
 
                     Loader {
