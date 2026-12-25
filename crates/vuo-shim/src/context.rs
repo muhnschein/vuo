@@ -436,6 +436,7 @@ pub struct SyncSignal {
     generation: std::sync::atomic::AtomicU64,
     running: std::sync::atomic::AtomicBool,
     refresh_epoch: std::sync::atomic::AtomicU64,
+    tests: std::sync::atomic::AtomicU64,
     notices: std::sync::Mutex<std::collections::VecDeque<Notice>>,
     fetch_outcome: std::sync::Mutex<Option<FetchOutcome>>,
 }
@@ -457,6 +458,8 @@ pub struct FetchOutcome {
 pub enum Notice {
     /// `GET /v1/me` answered. `message` is the username, or the error.
     ConnectionTested {
+        /// Which test this answers; see [`SyncSignal::next_test`].
+        test: u64,
         /// Whether the server accepted the credentials.
         ok: bool,
         /// The username, or the error text.
@@ -548,6 +551,17 @@ impl SyncSignal {
             }
             held.push_back(notice);
         }
+    }
+
+    /// Number for a new connection test, never 0.
+    ///
+    /// Counted here, not per page: two pages test connections, and an answer
+    /// may outlive the page that asked.
+    #[must_use]
+    pub fn next_test(&self) -> u64 {
+        self.tests
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            .wrapping_add(1)
     }
 
     /// Leave a scrape result for the open article. Called from the worker.
@@ -702,7 +716,7 @@ mod tests {
         let ctx = refresh(&paths).expect("a stored account must yield a context");
         assert_eq!(ctx.instance().as_str(), "http://127.0.0.1:9/");
         assert!(
-            ctx.send(Command::TestConnection),
+            ctx.send(Command::TestConnection { test: 1 }),
             "the worker must be alive"
         );
 
@@ -776,7 +790,7 @@ mod tests {
             "but the same worker thread, handed the new account"
         );
         assert!(
-            second.send(Command::TestConnection),
+            second.send(Command::TestConnection { test: 1 }),
             "and it is still listening"
         );
     }

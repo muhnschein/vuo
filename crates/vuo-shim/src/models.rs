@@ -1973,6 +1973,7 @@ mod tests {
         let mut model = EntryModel::default();
 
         signal.post(Notice::ConnectionTested {
+            test: 1,
             ok: true,
             message: "alice".to_owned(),
         });

@@ -29,6 +29,11 @@ Page {
         }
     }
 
+    function forgetTest() {
+        noticePoll.running = false
+        testResult.visible = false
+    }
+
     Component.onCompleted: {
         settings.reload()
         serverField.text = settings.serverUrl
@@ -68,7 +73,12 @@ Page {
                 //% "https://miniflux.example.com"
                 placeholderText: qsTrId("vuo-settings-server-placeholder")
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
-                onTextChanged: if (page.ready) settings.serverUrl = text
+                onTextChanged: {
+                    page.forgetTest()
+                    if (page.ready) {
+                        settings.serverUrl = text
+                    }
+                }
             }
 
             TextField {
@@ -78,7 +88,12 @@ Page {
                 label: qsTrId("vuo-settings-key-label")
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                onTextChanged: if (page.ready) settings.apiKey = text
+                onTextChanged: {
+                    page.forgetTest()
+                    if (page.ready) {
+                        settings.apiKey = text
+                    }
+                }
             }
 
             Label {
@@ -96,11 +111,19 @@ Page {
                 anchors.horizontalCenter: parent.horizontalCenter
                 //% "Test connection"
                 text: qsTrId("vuo-settings-test-button")
+                enabled: !noticePoll.running
                 onClicked: {
                     testResult.visible = false
                     settings.testConnection()
                     noticePoll.running = true
                 }
+            }
+
+            BusyIndicator {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: BusyIndicatorSize.Small
+                running: noticePoll.running
+                visible: running
             }
 
             Label {
