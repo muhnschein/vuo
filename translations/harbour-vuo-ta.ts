@@ -682,5 +682,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>சந்தாவை நீக்க முடியவில்லை: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>சேமிக்க முடியவில்லை: %1</translation>
+    </message>
 </context>
 </TS>

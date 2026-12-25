@@ -26,8 +26,12 @@ Page {
         if (page.status !== PageStatus.Active || !page.model || !page.model.failedAction) {
             return
         }
-        //% "Could not unsubscribe: %1"
-        notice.post(qsTrId("vuo-feeds-notice-unsubscribe-failed").arg(page.model.failedReason), true, "")
+        var text = page.model.failedAction === "save"
+                   //% "Could not save: %1"
+                   ? qsTrId("vuo-feeds-notice-save-failed")
+                   //% "Could not unsubscribe: %1"
+                   : qsTrId("vuo-feeds-notice-unsubscribe-failed")
+        notice.post(text.arg(page.model.failedReason), true, "")
         page.model.failureShown()
     }
 

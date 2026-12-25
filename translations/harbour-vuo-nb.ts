@@ -682,5 +682,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>Klarte ikke å avslutte abonnementet: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Klarte ikke å lagre: %1</translation>
+    </message>
 </context>
 </TS>

@@ -682,5 +682,9 @@
         <source>Could not unsubscribe: %1</source>
         <translation>വരിസംഖ്യ റദ്ദാക്കാനായില്ല: %1</translation>
     </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>സൂക്ഷിക്കാനായില്ല: %1</translation>
+    </message>
 </context>
 </TS>

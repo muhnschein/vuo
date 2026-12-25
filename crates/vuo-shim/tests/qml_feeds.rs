@@ -111,14 +111,20 @@ const PROBE_QML: &str = r#"
             list.item.status = parseInt(status)
             return ''
         }
+        function bannerIn(page) {
+            return find(page, function(n) { return n.autoHideMs !== undefined })
+        }
         function dismissBanner() {
-            find(list.item, function(n) { return n.autoHideMs !== undefined }).dismiss()
+            bannerIn(list.item).dismiss()
+            if (settings.item) { bannerIn(settings.item).dismiss() }
             return ''
         }
-        function banner() {
-            var banner = find(list.item, function(n) { return n.autoHideMs !== undefined })
+        function bannerOf(page) {
+            var banner = bannerIn(page)
             return banner.open ? banner.message : 'silent'
         }
+        function banner() { return bannerOf(list.item) }
+        function settingsBanner() { return bannerOf(settings.item) }
         function openSettingsOf(name) {
             var chosen = choose(name, "Feed settings")
             if (chosen !== 'ok') { return chosen }
@@ -137,6 +143,17 @@ const PROBE_QML: &str = r#"
             if (name !== "") { nameField().text = name }
             settings.item.status = 3
             settings.item.status = 2
+            return ''
+        }
+        function flip(text) {
+            var knob = find(settings.item, function(n) {
+                return n.automaticCheck !== undefined && n.text === text
+            })
+            knob.checked = !knob.checked
+            return ''
+        }
+        function leaveSettings() {
+            settings.item.status = 3
             return ''
         }
         function poll() { return feeds.pollSync() ? 'changed' : 'same' }
@@ -314,6 +331,38 @@ fn a_rename_that_moves_the_feed_leaves_its_neighbour_alone(engine: &mut QmlEngin
     );
 }
 
+fn a_refused_edit_is_told_on_the_page_the_reader_is_on(engine: &mut QmlEngine) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (server, _requests) = miniflux(500, r#"{"error_message":"no such luck"}"#);
+    mirror(&dir, server, THREE_FEEDS);
+    open_list(engine);
+    assert_eq!(call(engine, "openSettingsOf", &["Beta"]), "Beta");
+    call(engine, "setListStatus", &["0"]);
+
+    call(engine, "flip", &["Hide from Unread and All"]);
+    poll_until(engine, "settingsBanner", |told| told != "silent");
+    let told = call(engine, "settingsBanner", &[]);
+    assert!(told.starts_with("Could not save: "), "{told}");
+    assert!(told.contains("no such luck"), "{told}");
+    assert_eq!(call(engine, "failure", &[]), "", "told once");
+
+    call(engine, "dismissBanner", &[]);
+    call(engine, "flip", &["Do not refresh this feed"]);
+    poll_until(engine, "settingsBanner", |told| {
+        told.contains("no such luck")
+    });
+
+    call(engine, "leaveSettings", &[]);
+    poll_until(engine, "failure", |failed| failed == "save");
+    assert_eq!(call(engine, "banner", &[]), "silent", "not on screen yet");
+
+    call(engine, "setListStatus", &["2"]);
+    let told = call(engine, "banner", &[]);
+    assert!(told.starts_with("Could not save: "), "{told}");
+    assert!(told.contains("no such luck"), "{told}");
+    assert_eq!(call(engine, "failure", &[]), "", "told once");
+}
+
 const THREE_FEEDS: &str =
     "INSERT INTO feeds (id, title) VALUES (1, 'Alpha'), (2, 'Beta'), (3, 'Gamma');";
 
@@ -416,5 +465,6 @@ fn feed_pages_act_on_the_feed_they_were_opened_for() {
     unsubscribe_reaches_the_server_after_its_menu_is_gone(&mut engine);
     unsubscribe_removes_the_feed_it_was_chosen_for_after_the_list_reordered(&mut engine);
     a_refused_unsubscribe_keeps_the_row_in_sight_and_says_why(&mut engine);
+    a_refused_edit_is_told_on_the_page_the_reader_is_on(&mut engine);
     the_app_hears_of_a_refusal_that_changed_no_article(&mut engine);
 }
