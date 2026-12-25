@@ -1,15 +1,54 @@
 import QtQuick 2.6
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     id: page
-    property var model
+    property var model: null
     property var entryModel
     property var searchModel: null
     property var noticeModel: null
 
-    onStatusChanged: if (status === PageStatus.Activating && page.model) {
-        page.model.refresh()
+    onStatusChanged: {
+        if (status === PageStatus.Activating && page.model) {
+            page.model.refresh()
+        }
+        page.showFailure()
+    }
+
+    Connections {
+        target: page.model
+        ignoreUnknownSignals: true
+        onFailureChanged: page.showFailure()
+    }
+
+    function showFailure() {
+        if (page.status !== PageStatus.Active || !page.model || !page.model.failedAction) {
+            return
+        }
+        var texts = {
+            //% "Could not add the feed: %1"
+            subscribe: qsTrId("vuo-feeds-notice-add-failed"),
+            //% "Could not find a feed at %1"
+            find: qsTrId("vuo-feeds-notice-none-found"),
+            //% "Could not unsubscribe: %1"
+            unsubscribe: qsTrId("vuo-feeds-notice-unsubscribe-failed"),
+            //% "Could not save: %1"
+            save: qsTrId("vuo-feeds-notice-save-failed")
+        }
+        notice.post(texts[page.model.failedAction].arg(page.model.failedReason), true, "")
+        page.model.failureShown()
+    }
+
+    Timer {
+        interval: 1
+        running: page.status === PageStatus.Active && !pageStack.busy
+                 && !!page.model && page.model.foundFeeds.length > 0
+        onTriggered: {
+            pageStack.push(Qt.resolvedUrl("ChooseFeedPage.qml"),
+                           { model: page.model, feeds: page.model.foundFeeds })
+            page.model.foundFeedsShown()
+        }
     }
 
     allowedOrientations: Orientation.All
@@ -121,7 +160,7 @@ Page {
                         text: qsTrId("vuo-feeds-row-menu-settings")
                         onClicked: pageStack.push(Qt.resolvedUrl("EditFeedPage.qml"), {
                             model: page.model,
-                            row: index,
+                            feedId: feedId,
                             feedTitle: title,
                             categoryId: categoryId,
                             crawler: crawler,
@@ -137,15 +176,24 @@ Page {
                     MenuItem {
                         //% "Unsubscribe"
                         text: qsTrId("vuo-feeds-row-menu-unsubscribe")
-                        //% "Unsubscribing"
-                        onClicked: feedRow.remorseAction(qsTrId("vuo-feeds-remorse-unsubscribe"), function() {
-                            page.model.unsubscribe(index)
-                        })
+                        onClicked: {
+                            var model = page.model
+                            var id = feedId
+                            //% "Unsubscribing"
+                            feedRow.remorseAction(qsTrId("vuo-feeds-remorse-unsubscribe"), function() {
+                                model.unsubscribe(id)
+                            })
+                        }
                     }
                 }
             }
         }
 
         VerticalScrollDecorator {}
+    }
+
+    NoticeBanner {
+        id: notice
+        anchors.bottom: parent.bottom
     }
 }

@@ -147,6 +147,15 @@ pub struct Enclosure {
     pub size: i64,
 }
 
+/// A feed the server found at an address, not subscribed yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundFeed {
+    /// The site's name for the feed, or its address. Foreign text, plain text.
+    pub title: String,
+    /// What to subscribe to.
+    pub url: MediaUrl,
+}
+
 /// A subscribed feed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Feed {
@@ -253,7 +262,8 @@ pub struct ServerVersion {
     pub major: u32,
     /// Minor version; `0` when missing or unparseable.
     pub minor: u32,
-    /// Patch version; `0` when missing or unparseable.
+    /// Patch version; `0` when missing or unparseable, `u32::MAX` for `x`
+    /// (development build: `2.3.x-dev`).
     pub patch: u32,
 }
 
@@ -266,7 +276,10 @@ impl ServerVersion {
         let mut parts = core.split('.');
         let major = parts.next()?.parse().ok()?;
         let minor = parts.next().unwrap_or("0").parse().unwrap_or(0);
-        let patch = parts.next().unwrap_or("0").parse().unwrap_or(0);
+        let patch = match parts.next().unwrap_or("0") {
+            "x" => u32::MAX,
+            number => number.parse().unwrap_or(0),
+        };
         Some(ServerVersion {
             raw: raw.trim().to_owned(),
             major,
@@ -302,13 +315,12 @@ impl ServerVersion {
     ///
     /// Verified by live contract tests and handler source either side: 2.2.13,
     /// 2.3.1 reject starred-only body with 400 ("invalid entry status"); 2.3.2,
-    /// 2.3.3 accept. Below floor absolute-set design can't be honoured: Vuo
-    /// refuses entry-state writes ENTIRELY (status too, though accepted) and
-    /// keeps every intent queued. Partial support would let star write's 400
-    /// match `would_discard` and drop intent as malformed. See
+    /// 2.3.3 accept. Below floor Vuo never sends star, keeps intent queued:
+    /// server's 400 would match `would_discard` and drop it as malformed.
+    /// `status` has no floor: absolute set in every version. See
     /// `api::client::update_entries`.
     #[must_use]
-    pub fn supports_entry_state_writes(&self) -> bool {
+    pub fn supports_starred_writes(&self) -> bool {
         self.at_least(2, 3, 2)
     }
 }
@@ -353,6 +365,20 @@ mod tests {
     }
 
     #[test]
+    fn a_development_build_counts_as_its_series_newest_release() {
+        let nightly = ServerVersion::parse("2.3.x-dev").unwrap();
+        assert!(nightly.supports_starred_writes());
+        assert!(nightly.has_entry_ids_endpoint());
+
+        let last_series = ServerVersion::parse("2.2.x-dev").unwrap();
+        assert!(!last_series.supports_starred_writes());
+        assert!(!last_series.enforces_entry_limit_cap());
+
+        let other_word = ServerVersion::parse("2.3.beta").unwrap();
+        assert!(!other_word.supports_starred_writes());
+    }
+
+    #[test]
     fn feature_gates_follow_the_version() {
         let new = ServerVersion::parse("2.3.2").unwrap();
         let older = ServerVersion::parse("2.3.1").unwrap();
@@ -368,12 +394,12 @@ mod tests {
         assert!(new.enforces_entry_limit_cap());
         assert!(!old.enforces_entry_limit_cap());
 
-        assert!(new.supports_entry_state_writes());
+        assert!(new.supports_starred_writes());
         assert!(
-            !older.supports_entry_state_writes(),
+            !older.supports_starred_writes(),
             "absolute starred lands in 2.3.2, same boundary as the id listing"
         );
-        assert!(!old.supports_entry_state_writes());
+        assert!(!old.supports_starred_writes());
     }
 
     #[test]
@@ -382,6 +408,6 @@ mod tests {
         assert_eq!((v.major, v.minor, v.patch), (2, 0, 0));
         assert!(!v.has_entry_ids_endpoint());
         assert!(!v.enforces_entry_limit_cap());
-        assert!(!v.supports_entry_state_writes());
+        assert!(!v.supports_starred_writes());
     }
 }
