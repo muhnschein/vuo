@@ -147,6 +147,15 @@ pub struct Enclosure {
     pub size: i64,
 }
 
+/// A feed the server found at an address, not subscribed yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundFeed {
+    /// The site's name for the feed, or its address. Foreign text, plain text.
+    pub title: String,
+    /// What to subscribe to.
+    pub url: MediaUrl,
+}
+
 /// A subscribed feed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Feed {

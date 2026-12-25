@@ -699,5 +699,13 @@
         <source>Could not add the feed: %1</source>
         <translation>Nie udało się dodać kanału: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Wybierz kanał</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Nie znaleziono kanału pod adresem %1</translation>
+    </message>
 </context>
 </TS>
