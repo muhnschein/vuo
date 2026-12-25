@@ -11,7 +11,7 @@
 //! 4. **Check divergence** with one cheap counters request; reconcile deletions
 //!    only if something disagrees or enough time passed.
 //! 5. **Fetch bounded batch of missing icons**, never all at once.
-//! 6. **Persist cursor**, last, only if all above succeeded.
+//! 6. **Persist cursor**, last, only if flush and both pulls succeeded.
 //!
 //! No transaction held across await. Each step: network I/O, then short
 //! transaction. Transaction open during request blocks UI readers as long as
@@ -45,7 +45,7 @@ pub mod replay;
 
 use crate::api::{decode_icon, IconLimits, MinifluxClient};
 use crate::db::{store, Database};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::model::ServerVersion;
 
 /// Tuning for a [`sync`] pass.
@@ -112,12 +112,13 @@ pub struct SyncReport {
 ///
 /// Credential failure during flush not error: pass stops, returns `Ok` with
 /// [`ReplayOutcome::auth_failed`] set. Failures fetching server version,
-/// counters, icon absorbed.
+/// counters, id listing, icon absorbed; failed id listing leaves reconcile due.
 ///
 /// # Errors
 ///
 /// - [`Error::Transport`], [`Error::Http`] or [`Error::Protocol`] when pulling
-///   categories, feeds, entries fails, or reconcile's id listing fails.
+///   categories, feeds, entries fails.
+/// - [`Error::Http`] when server rejects credentials during id listing.
 /// - [`Error::Db`] when mirror read/write fails at any step.
 ///
 /// Cursor saved only at end: next pass re-reads window failed one didn't
@@ -182,9 +183,18 @@ pub async fn sync(
         Vec::new()
     };
     if version.has_entry_ids_endpoint() && (due || !diverging.is_empty()) {
-        let outcome = pull::reconcile(db, client).await?;
-        report.entries_deleted = outcome.deleted;
-        report.reconciled = outcome.completed;
+        match pull::reconcile(db, client).await {
+            Ok(outcome) => {
+                report.entries_deleted = outcome.deleted;
+                report.reconciled = outcome.completed;
+            }
+            Err(e @ (Error::Transport { .. } | Error::Http { .. } | Error::Protocol(_)))
+                if !e.is_auth_failure() =>
+            {
+                tracing::warn!(error = %e, "could not list the server's entry ids; the reconcile stays due");
+            }
+            Err(e) => return Err(e),
+        }
     }
 
     report.icons_fetched = fetch_icons(db, client, options.icons_per_pass).await?;
