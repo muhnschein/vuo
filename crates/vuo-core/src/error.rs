@@ -102,6 +102,11 @@ pub enum Error {
     #[error("{0}")]
     CustomCa(String),
 
+    /// Mirror holds another account than server serves: its ids mean something
+    /// else there. Raised before request naming one; sync starts mirror over.
+    #[error("this still belongs to the previous account; refresh first")]
+    AnotherAccount,
+
     /// No HTTP response was obtained.
     #[error("{}", transport_text(*kind, endpoint, detail))]
     Transport {
@@ -272,6 +277,7 @@ impl Error {
             Error::Db(_) | Error::Migration { .. } => ("storage", None),
             Error::Address(_) => ("address", None),
             Error::CustomCa(_) => ("certificate", None),
+            Error::AnotherAccount => ("account", None),
             Error::Config(_) | Error::Content(_) | Error::Cancelled => ("other", None),
         };
         format!("{code}|{}", detail.unwrap_or_else(|| self.to_string()))

@@ -808,7 +808,9 @@ impl Worker {
                                 retention_secs: retention,
                                 ..SyncOptions::default()
                             };
-                            let pass = sync::sync_announcing(db, client, options, || signal.bump());
+                            let pass = sync::sync_announcing(db, client, options, || {
+                                signal.bump();
+                            });
                             match runtime.block_on(pass) {
                                 Ok(report) if report.replay.auth_failed => {
                                     account_confirmed = true;
@@ -1025,7 +1027,10 @@ impl Worker {
                         }
                         Command::RefreshEntry { entry_id } => {
                             if signal.open_entry() == entry_id {
-                                let fetch = sync::pull::entry(db, client, EntryId(entry_id));
+                                let fetch = async {
+                                    own_account_only(db, client, &mut account_confirmed).await?;
+                                    sync::pull::entry(db, client, EntryId(entry_id)).await
+                                };
                                 let fetched = runtime.block_on(async {
                                     tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch)
                                         .await
@@ -1411,16 +1416,13 @@ pub fn record_sync_time(stamp: &std::path::Path) {
     }
 }
 
-const STALE_LISTS: &str =
-    "these lists are still the previous account's. Refresh first, then try again";
-
 /// Refuse to name a mirrored feed or article to a server mirror wasn't filled
 /// from: same number, something else there. `confirmed` as in
 /// [`flush_to_own_account`].
 ///
 /// # Errors
 ///
-/// - [`vuo_core::Error::Config`] when server is another account's.
+/// - [`vuo_core::Error::AnotherAccount`] when server is another account's.
 /// - Transport, HTTP or protocol error when feed list can't be fetched.
 /// - [`vuo_core::Error::Db`] when mirror read fails.
 pub async fn own_account_only(
@@ -1434,7 +1436,7 @@ pub async fn own_account_only(
     if *confirmed {
         Ok(())
     } else {
-        Err(vuo_core::Error::Config(STALE_LISTS.to_owned()))
+        Err(vuo_core::Error::AnotherAccount)
     }
 }
 

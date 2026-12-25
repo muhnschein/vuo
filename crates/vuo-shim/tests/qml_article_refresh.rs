@@ -85,6 +85,7 @@ fn answer(stream: TcpStream, body: &Mutex<String>, asked: &mpsc::Sender<String>)
     let json = match path.as_str() {
         "/v1/me" => r#"{"id":1,"username":"alice"}"#.to_owned(),
         "/v1/version" => r#"{"version":"2.3.3"}"#.to_owned(),
+        "/v1/feeds" => "[]".to_owned(),
         _ => serde_json::json!({
             "id": 7, "feed_id": 1, "status": "unread", "title": "t", "url": "",
             "content": *body.lock().unwrap(),
@@ -97,7 +98,9 @@ fn answer(stream: TcpStream, body: &Mutex<String>, asked: &mpsc::Sender<String>)
         json.len()
     )
     .unwrap();
-    asked.send(path).unwrap();
+    if path != "/v1/feeds" {
+        asked.send(path).unwrap();
+    }
 }
 
 #[test]

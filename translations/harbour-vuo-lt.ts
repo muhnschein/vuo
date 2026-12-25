@@ -775,5 +775,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>Nepavyko perskaityti ar pakeisti šiame telefone saugomų straipsnių: %1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Tai vis dar priklauso ankstesnei paskyrai. Pirmiausia atnaujinkite.</translation>
+    </message>
 </context>
 </TS>

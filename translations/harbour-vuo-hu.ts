@@ -757,5 +757,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>A telefonon tárolt cikkeket nem sikerült beolvasni vagy módosítani: %1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Ez még az előző fiókhoz tartozik. Először frissítsen.</translation>
+    </message>
 </context>
 </TS>

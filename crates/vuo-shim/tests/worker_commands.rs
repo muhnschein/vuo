@@ -297,9 +297,14 @@ fn old_lists_change_nothing_on_the_account_switched_to() {
         );
     }
 
+    rig.signal.set_open_entry(1);
+    assert!(rig.worker.send(Command::RefreshEntry { entry_id: 1 }));
+    rig.run(Command::Unsubscribe { feed_id: 1 });
+    assert_eq!(rig.signal.take_entry_refreshed(1), Some(false));
+
     assert_eq!(
         *asked.lock().unwrap(),
-        ["/v1/feeds"; 3],
+        ["/v1/feeds"; 5],
         "feed 1 and article 1 are something else there"
     );
 }

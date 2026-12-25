@@ -148,8 +148,7 @@ fn feed_changes_queued_behind_a_dead_one_do_not_wait_their_turn_when_closing() {
 fn a_feed_change_under_way_is_not_cut_off_in_the_half_second_after_closing() {
     let rig = rig();
     assert!(rig.worker.send(Command::Unsubscribe { feed_id: 1 }));
-    let (mut held, _) = rig.server.accept().unwrap();
-    read_request(&held);
+    let mut held = rig.answer_until("DELETE ");
 
     let closed = close(rig.worker);
     assert_silent_for_half_a_second(&held);

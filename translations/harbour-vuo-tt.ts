@@ -757,5 +757,9 @@
         <source>The articles stored on this phone could not be read or changed: %1</source>
         <translation>Бу телефонда сакланган мәкаләләрне укып яисә үзгәртеп булмады: %1</translation>
     </message>
+    <message id="vuo-failure-previous-account">
+        <source>This still belongs to the previous account. Refresh first.</source>
+        <translation>Бу әле элекке хисап язмасыныкы. Башта яңартыгыз.</translation>
+    </message>
 </context>
 </TS>

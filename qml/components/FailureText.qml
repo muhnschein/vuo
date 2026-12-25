@@ -44,6 +44,9 @@ QtObject {
         case "certificate":
             //% "Your own CA certificate is missing or damaged."
             return qsTrId("vuo-failure-ca-unusable")
+        case "account":
+            //% "This still belongs to the previous account. Refresh first."
+            return qsTrId("vuo-failure-previous-account")
         case "incomplete":
             //% "Enter the server address and the API key first."
             return qsTrId("vuo-failure-field-missing")

@@ -234,6 +234,10 @@ fn every_reason_from_the_core_has_words(engine: &mut QmlEngine) {
             "Your own CA certificate is missing or damaged.",
         ),
         (
+            Error::AnotherAccount,
+            "This still belongs to the previous account. Refresh first.",
+        ),
+        (
             Error::Db("disk full".to_owned()),
             "The articles stored on this phone could not be read or changed: \
              database error: disk full",
