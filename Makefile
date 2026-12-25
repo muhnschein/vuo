@@ -161,6 +161,7 @@ ci-scripts:
 	@echo "== CI script selftests =="
 	scripts/apt-install-selftest.sh
 	scripts/changes-selftest.sh
+	scripts/verify-release-selftest.sh
 
 ## leak-check: every test under ASan + LSan, pinned nightly; slow, not in `check`
 leak-check:
