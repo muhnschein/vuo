@@ -29,6 +29,8 @@ Page {
         var texts = {
             //% "Could not add the feed: %1"
             subscribe: qsTrId("vuo-feeds-notice-add-failed"),
+            //% "Could not find a feed at %1"
+            find: qsTrId("vuo-feeds-notice-none-found"),
             //% "Could not unsubscribe: %1"
             unsubscribe: qsTrId("vuo-feeds-notice-unsubscribe-failed"),
             //% "Could not save: %1"
@@ -36,6 +38,17 @@ Page {
         }
         notice.post(texts[page.model.failedAction].arg(page.model.failedReason), true, "")
         page.model.failureShown()
+    }
+
+    Timer {
+        interval: 1
+        running: page.status === PageStatus.Active && !pageStack.busy
+                 && !!page.model && page.model.foundFeeds.length > 0
+        onTriggered: {
+            pageStack.push(Qt.resolvedUrl("ChooseFeedPage.qml"),
+                           { model: page.model, feeds: page.model.foundFeeds })
+            page.model.foundFeedsShown()
+        }
     }
 
     allowedOrientations: Orientation.All

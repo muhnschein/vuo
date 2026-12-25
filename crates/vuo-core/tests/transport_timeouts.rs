@@ -68,6 +68,21 @@ fn silent_server() -> String {
     format!("http://{addr}")
 }
 
+fn server_whose_connections_die_after_one_answer() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for mut sock in listener.incoming().flatten() {
+            let mut buf = [0u8; 4096];
+            let _ = sock.read(&mut buf);
+            let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            held.push(sock);
+        }
+    });
+    format!("http://{addr}")
+}
+
 async fn get(
     t: &Transport,
     base: &str,
@@ -133,4 +148,40 @@ async fn read_timeout_during_slow_body() {
         },
     );
     assert_timed_out(&get(&t, &base).await);
+}
+
+async fn finish_what_is_ready() {
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_connection_idle_past_its_limit_is_not_used_again() {
+    let base = server_whose_connections_die_after_one_answer();
+    let t = transport(
+        &base,
+        &TransportConfig {
+            pool_idle_timeout: Duration::from_nanos(1),
+            read_timeout: Duration::from_secs(5),
+            ..TransportConfig::default()
+        },
+    );
+    for request in 1..=5 {
+        let answer = get(&t, &base).await;
+        assert!(
+            answer.is_ok(),
+            "request {request} waited on a dead connection: {answer:?}"
+        );
+        finish_what_is_ready().await;
+    }
+}
+
+#[test]
+fn a_connection_outlives_the_gaps_in_a_sync_but_not_the_time_to_the_next() {
+    let idle = TransportConfig::default().pool_idle_timeout;
+    assert!(
+        (Duration::from_secs(1)..=Duration::from_secs(10)).contains(&idle),
+        "an unused connection is kept for {idle:?}"
+    );
 }

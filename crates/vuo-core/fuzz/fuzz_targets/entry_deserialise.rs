@@ -33,6 +33,13 @@ fuzz_target!(|data: &[u8]| {
         }
     }
 
+    if let Ok(found) = serde_json::from_slice::<Vec<wire::DiscoveredFeed>>(data) {
+        for feed in convert::found_feeds(found) {
+            let scheme = feed.url.as_url().scheme();
+            assert!(scheme == "http" || scheme == "https", "a {scheme}: feed address survived");
+        }
+    }
+
     if let Ok(entry) = serde_json::from_slice::<wire::Entry>(data) {
         let _ = convert::entry(entry);
     }
