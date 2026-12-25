@@ -211,6 +211,7 @@ mod tests {
     fn only_a_server_side_rejection_ever_discards_user_intent() {
         let policy_refusals = [
             TransportKind::RedirectRefused,
+            TransportKind::Moved,
             TransportKind::BodyTooLarge,
             TransportKind::Tls,
             TransportKind::Connect,

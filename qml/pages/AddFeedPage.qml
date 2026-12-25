@@ -27,5 +27,5 @@ Dialog {
         }
     }
 
-    onAccepted: model.subscribe(feedUrl.trim())
+    onAccepted: model.findFeeds(feedUrl)
 }
