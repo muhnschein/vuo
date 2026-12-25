@@ -678,5 +678,17 @@
         <source>Open in browser</source>
         <translation>ബ്രൗസറിൽ തുറക്കുക</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>വരിസംഖ്യ റദ്ദാക്കാനായില്ല: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>സൂക്ഷിക്കാനായില്ല: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>ഫീഡ് ചേർക്കാനായില്ല: %1</translation>
+    </message>
 </context>
 </TS>

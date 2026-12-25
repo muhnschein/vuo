@@ -669,5 +669,17 @@
         <source>Open in browser</source>
         <translation>Megnyitás böngészőben</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Nem sikerült leiratkozni: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Nem sikerült menteni: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Nem sikerült hozzáadni a hírforrást: %1</translation>
+    </message>
 </context>
 </TS>
