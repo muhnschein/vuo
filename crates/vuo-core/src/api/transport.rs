@@ -52,6 +52,11 @@ pub struct TransportConfig {
     /// Shrinking deadline, not per-hop: per-hop × `max_redirects` lets slow
     /// redirector hold sync 4× longer.
     pub request_timeout: Duration,
+    /// How long unused connection may be reused.
+    ///
+    /// Covers requests of one sync. Longer → next refresh goes out on
+    /// connection that network change killed, waits whole read timeout.
+    pub pool_idle_timeout: Duration,
     /// Hard cap on any response body (§9.1: this is a phone).
     pub max_response_bytes: usize,
     /// Most redirect hops [`Transport::send`] follows before refusing.
@@ -69,6 +74,7 @@ impl Default for TransportConfig {
             connect_timeout: Duration::from_secs(15),
             read_timeout: Duration::from_secs(30),
             request_timeout: Duration::from_secs(120),
+            pool_idle_timeout: Duration::from_secs(10),
             max_response_bytes: 32 * 1024 * 1024,
             max_redirects: 3,
             extra_ca_pem: None,
@@ -131,6 +137,7 @@ impl Transport {
                 .connect_timeout(config.connect_timeout)
                 .read_timeout(config.read_timeout)
                 .timeout(config.request_timeout)
+                .pool_idle_timeout(config.pool_idle_timeout)
                 .redirect(reqwest::redirect::Policy::none())
         };
 
@@ -189,6 +196,26 @@ impl Transport {
             && url.port_or_known_default() == self.origin.port_or_known_default()
     }
 
+    fn new_address(&self, requested: &Url, target: &Url) -> Option<SafeUrl> {
+        if self.is_configured_origin(target) {
+            return None;
+        }
+        let base = self.origin.path().trim_end_matches('/');
+        let endpoint = requested.path().strip_prefix(base)?;
+        let mut address = target.clone();
+        if let Some(moved_base) = target.path().strip_suffix(endpoint) {
+            address.set_path(&format!("{moved_base}/"));
+        } else if self.origin.scheme() == "http"
+            && target.scheme() == "https"
+            && target.host_str() == self.origin.host_str()
+        {
+            address.set_path(self.origin.path());
+        } else {
+            return None;
+        }
+        Some(SafeUrl::from(address))
+    }
+
     /// Request, following redirects under explicit policy.
     ///
     /// Any non-redirect status (4xx, 5xx too) returns `Ok` for caller; except
@@ -198,7 +225,8 @@ impl Transport {
     ///
     /// [`Error::Transport`] when server unreachable, TLS fails, timeout
     /// (deadline covers every hop), redirect refused (too many hops,
-    /// missing/invalid `Location`, https downgrade, off configured origin), or
+    /// missing/invalid `Location`, https downgrade, off configured origin;
+    /// [`TransportKind::Moved`] when server moved to another address), or
     /// body over [`TransportConfig::max_response_bytes`] (declared or read).
     /// [`Error::Http`] for 304, 305, 306.
     pub async fn send(
@@ -207,6 +235,7 @@ impl Transport {
         url: Url,
         body: Option<Vec<u8>>,
     ) -> Result<BoundedResponse> {
+        let requested = url.clone();
         let mut current = url;
         let mut hops = 0usize;
         let started = std::time::Instant::now();
@@ -276,6 +305,14 @@ impl Transport {
                         endpoint: safe,
                         kind: TransportKind::RedirectRefused,
                         detail: "refused a redirect from https to plaintext".to_owned(),
+                    });
+                }
+
+                if let Some(address) = self.new_address(&requested, &next) {
+                    return Err(Error::Transport {
+                        endpoint: safe,
+                        kind: TransportKind::Moved,
+                        detail: address.to_string(),
                     });
                 }
 

@@ -95,7 +95,8 @@ pub struct BlockRow {
     pub quote_depth: i32,
     /// Whether a list item belongs to a numbered list.
     pub ordered: bool,
-    /// A list item's marker: `"3."` for a numbered item, a bullet otherwise.
+    /// A list item's marker: `"3."` for a numbered item, a bullet otherwise,
+    /// empty for text that continues an item.
     pub marker: String,
     /// A list item's nesting depth.
     pub indent: i32,
@@ -163,6 +164,7 @@ fn row_for(block: &RenderBlock) -> BlockRow {
         BlockKind::ListItem {
             ordered,
             number,
+            continued,
             indent,
             spans,
         } => {
@@ -170,6 +172,7 @@ fn row_for(block: &RenderBlock) -> BlockRow {
             row.indent = i32::from(*indent);
             row.marker = match number {
                 Some(n) => format!("{n}."),
+                None if *continued => String::new(),
                 None => "\u{2022}".to_owned(),
             };
             row.text = Span::render_styled_text(spans);
@@ -626,6 +629,18 @@ mod tests {
         );
         assert_eq!(image_ratio((0, 100)), 0.0, "no width is no hint");
         assert_eq!(image_ratio((100, 0)), 0.0, "and neither is no height");
+    }
+
+    #[test]
+    fn only_the_first_paragraph_of_a_list_item_gets_a_marker() {
+        let instance = url::Url::parse("https://miniflux.example/").expect("url");
+        let doc = vuo_core::content::transform(
+            "<ul><li><p>one</p><p>more on one</p></li><li><p>two</p></li></ul>\
+             <ol><li>first<ul><li>inner</li></ul>more on first</li></ol>",
+            &TransformContext::new(instance),
+        );
+        let markers: Vec<String> = doc.blocks.iter().map(|b| row_for(b).marker).collect();
+        assert_eq!(markers, ["\u{2022}", "", "\u{2022}", "1.", "\u{2022}", ""]);
     }
 
     #[test]

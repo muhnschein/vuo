@@ -259,6 +259,7 @@ enum Pending {
     ListItem {
         ordered: bool,
         number: Option<u32>,
+        continued: bool,
         indent: u8,
     },
 }
@@ -380,7 +381,6 @@ impl Builder {
         let spans = std::mem::take(&mut self.spans);
         let spans = trim_spans(spans);
         if spans.is_empty() {
-            self.pending = self.default_pending();
             return;
         }
 
@@ -402,10 +402,12 @@ impl Builder {
             Pending::ListItem {
                 ordered,
                 number,
+                continued,
                 indent,
             } => BlockKind::ListItem {
                 ordered,
                 number,
+                continued,
                 indent,
                 spans,
             },
@@ -422,6 +424,7 @@ impl Builder {
                 Some(list) => Pending::ListItem {
                     ordered: list.ordered,
                     number: None,
+                    continued: true,
                     indent: self.list_indent(),
                 },
                 None => Pending::Paragraph,
@@ -629,6 +632,7 @@ impl Builder {
                 self.pending = Pending::ListItem {
                     ordered,
                     number,
+                    continued: false,
                     indent,
                 };
             }
@@ -782,12 +786,15 @@ impl Builder {
         }
 
         match element.disposition {
-            Disposition::Block(BlockTag::Heading(_) | BlockTag::Paragraph | BlockTag::ListItem) => {
+            Disposition::Block(BlockTag::Paragraph | BlockTag::TableCell { .. }) => self.flush(),
+            Disposition::Block(BlockTag::Heading(_) | BlockTag::ListItem) => {
                 self.flush();
+                self.pending = self.default_pending();
             }
             Disposition::Block(BlockTag::List { .. }) => {
                 self.flush();
                 self.lists.pop();
+                self.pending = self.default_pending();
             }
             Disposition::Block(BlockTag::Quote) => {
                 self.flush();
@@ -835,7 +842,6 @@ impl Builder {
                     self.record_truncation(Truncation::TooManyBlocks);
                 }
             }
-            Disposition::Block(BlockTag::TableCell { .. }) => self.flush(),
             Disposition::Skip
             | Disposition::Flatten
             | Disposition::Inline(_)
@@ -1085,6 +1091,7 @@ mod tests {
                     number,
                     indent,
                     spans,
+                    ..
                 } => Some((*ordered, *number, *indent, Span::render_plain_text(spans))),
                 _ => None,
             })
@@ -1092,6 +1099,71 @@ mod tests {
         assert_eq!(items.first(), Some(&(true, Some(1), 0, "one".to_owned())));
         assert_eq!(items.get(1), Some(&(true, Some(2), 0, "two".to_owned())));
         assert_eq!(items.get(2), Some(&(false, None, 1, "inner".to_owned())));
+    }
+
+    #[test]
+    fn a_numbered_item_with_a_paragraph_inside_keeps_its_number() {
+        let doc = transform(
+            "<ol>\n<li>\n<p>Open it.</p>\n</li>\n<li>\n<p>Close it.</p>\n</li>\n</ol>",
+            &lenient_ctx(),
+        );
+        let numbers: Vec<_> = doc
+            .blocks
+            .iter()
+            .map(|b| match &b.kind {
+                BlockKind::ListItem { number, .. } => *number,
+                other => panic!("expected a list item, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(numbers, vec![Some(1), Some(2)]);
+    }
+
+    #[test]
+    fn a_paragraph_after_a_list_is_no_list_item() {
+        for html in [
+            "<ol><li><p>One.</p></li></ol><p>Done.</p>",
+            "<ul><li>One.</li></ul>\n<p>Done.</p>",
+            "<ol><li></ol><p>Done.</p>",
+        ] {
+            let doc = transform(html, &lenient_ctx());
+            assert!(
+                matches!(
+                    doc.blocks.last().map(|b| &b.kind),
+                    Some(BlockKind::Paragraph { .. })
+                ),
+                "{html}: {:?}",
+                doc.blocks
+            );
+        }
+    }
+
+    #[test]
+    fn an_empty_heading_or_item_leaves_nothing_to_the_text_after_it() {
+        let doc = transform("<h2></h2>One.", &lenient_ctx());
+        assert_eq!(doc.blocks.len(), 1);
+        assert!(
+            matches!(doc.blocks[0].kind, BlockKind::Paragraph { .. }),
+            "{:?}",
+            doc.blocks[0].kind
+        );
+        let doc = transform("<ol><li></li>Stray.</ol>", &lenient_ctx());
+        assert_eq!(doc.blocks.len(), 1);
+        assert!(
+            matches!(doc.blocks[0].kind, BlockKind::ListItem { number: None, .. }),
+            "{:?}",
+            doc.blocks[0].kind
+        );
+    }
+
+    #[test]
+    fn text_right_after_a_list_is_a_paragraph_not_an_item() {
+        let doc = transform("<ul><li>a</li></ul>That is all.", &lenient_ctx());
+        assert_eq!(text_of(&doc), "a\nThat is all.");
+        assert!(
+            matches!(doc.blocks[1].kind, BlockKind::Paragraph { .. }),
+            "{:?}",
+            doc.blocks[1].kind
+        );
     }
 
     #[test]
