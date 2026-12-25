@@ -67,6 +67,41 @@ pub const FLUSH_DEBOUNCE: std::time::Duration = std::time::Duration::from_secs(4
 /// there freezes UI up to transport's whole 120-second budget.
 pub const FLUSH_AFTER_START: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// Longest wait before automatic work the network refused is looked at again.
+///
+/// Equals shortest sync interval: four wakeups an hour at most, only while
+/// something waits.
+pub const REFUSED_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Wait before looking again after `refusals` refusals in a row.
+///
+/// One minute first: phone just woken has Wi-Fi back soon. Doubles up to
+/// [`REFUSED_RETRY_MAX`]: a day out of reach costs few wakeups.
+#[must_use]
+pub fn refused_retry_after(refusals: u32) -> std::time::Duration {
+    std::time::Duration::from_secs(60 << refusals.min(4)).min(REFUSED_RETRY_MAX)
+}
+
+/// Deadlines `(next_sync, flush_due)` after the network refused `work`.
+///
+/// Refused work stays due, looked at again after `retry`. Work not due yet
+/// keeps its deadline; nothing gets one it didn't have.
+#[must_use]
+pub fn after_refusal(
+    work: Option<DueWork>,
+    next_sync: Option<std::time::Instant>,
+    flush_due: Option<std::time::Instant>,
+    now: std::time::Instant,
+    retry: std::time::Duration,
+) -> (Option<std::time::Instant>, Option<std::time::Instant>) {
+    let again = now.checked_add(retry);
+    let next_sync = match work {
+        Some(DueWork::Sync) => again,
+        _ => next_sync,
+    };
+    (next_sync, flush_due.and(again))
+}
+
 /// What worker does when wait ends with no command arrived.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DueWork {
@@ -91,13 +126,14 @@ pub fn earliest(
 /// Flush deadline after the UI asks for a flush at `now`.
 ///
 /// Window = MAXIMUM AGE, not idle timeout: first request sets deadline, later
-/// ones leave it. Re-arming per request = steady tapper never flushed.
+/// ones leave it. Re-arming per request = steady tapper never flushed. Deadline
+/// further off than window (flush was refused) comes forward.
 #[must_use]
 pub fn arm_flush(
     flush_due: Option<std::time::Instant>,
     now: std::time::Instant,
 ) -> Option<std::time::Instant> {
-    flush_due.or_else(|| now.checked_add(FLUSH_DEBOUNCE))
+    earliest(flush_due, now.checked_add(FLUSH_DEBOUNCE))
 }
 
 /// Next interval sync after `now`, or `None` for "Manual only".
@@ -170,10 +206,16 @@ pub enum Command {
     /// HTTPS round trip would re-arm radio per tap. Worker coalesces: see
     /// [`FLUSH_DEBOUNCE`].
     FlushOutbox,
-    /// Subscribe to feed. *Server* discovers and fetches it; §3: local feed
-    /// fetching = project's most important boundary.
+    /// Subscribe to the feed at an address, or offer the choice when a site has
+    /// several. *Server* discovers and fetches; §3: local feed fetching =
+    /// project's most important boundary.
+    FindFeeds {
+        /// Address of a site or a feed, with scheme.
+        address: String,
+    },
+    /// Subscribe to one feed.
     Subscribe {
-        /// The address the user entered; the server finds the feed from it.
+        /// The feed's own address.
         feed_url: String,
     },
     /// Unsubscribe from a feed on the server.
@@ -229,6 +271,12 @@ pub enum Command {
         /// True to sync automatically only over Wi-Fi.
         enabled: bool,
     },
+    /// The app came to the front.
+    ///
+    /// Deadlines are `Instant`s, which stand still while phone sleeps: worker
+    /// works out next sync again from wall clock. Work the network refused is
+    /// looked at again soon.
+    CameToFront,
     /// Stop the worker thread. Sent by `Worker`'s `Drop`.
     Shutdown,
 }
@@ -244,6 +292,7 @@ impl Command {
         match self {
             Command::Sync => "Sync",
             Command::FlushOutbox => "FlushOutbox",
+            Command::FindFeeds { .. } => "FindFeeds",
             Command::Subscribe { .. } => "Subscribe",
             Command::Unsubscribe { .. } => "Unsubscribe",
             Command::UpdateFeed { .. } => "UpdateFeed",
@@ -253,6 +302,7 @@ impl Command {
             Command::SetSyncInterval { .. } => "SetSyncInterval",
             Command::SetRetention { .. } => "SetRetention",
             Command::SetWifiOnly { .. } => "SetWifiOnly",
+            Command::CameToFront => "CameToFront",
             Command::Shutdown => "Shutdown",
         }
     }
@@ -261,6 +311,22 @@ impl Command {
 /// What the worker reports back.
 #[derive(Debug, Clone)]
 pub enum Event {
+    /// Next sync is worked out again; see [`Command::CameToFront`].
+    CameToFront {
+        /// Wait before next automatic sync; `None` = "Manual only".
+        next_sync_in: Option<std::time::Duration>,
+        /// Wait before marks are sent; `None` when none are waiting.
+        flush_in: Option<std::time::Duration>,
+    },
+    /// Automatic work fell due, network didn't allow it; it stays due.
+    AutomaticWorkRefused {
+        /// The work that fell due.
+        work: Option<DueWork>,
+        /// Whether marks are waiting to be sent.
+        marks_waiting: bool,
+        /// Wait before worker looks again.
+        retry_in: std::time::Duration,
+    },
     /// A sync pass has begun.
     SyncStarted,
     /// A sync pass, or an outbox flush, completed.
@@ -424,6 +490,37 @@ impl std::fmt::Debug for Worker {
     }
 }
 
+async fn subscribe(
+    db: &mut Database,
+    client: &MinifluxClient,
+    retention: Option<i64>,
+    feed_url: &str,
+) -> vuo_core::Result<()> {
+    client.create_feed(feed_url, None).await?;
+    let options = SyncOptions {
+        retention_secs: retention,
+        ..SyncOptions::default()
+    };
+    if let Err(e) = sync::sync(db, client, options).await {
+        tracing::warn!(error = %e, "the sync after subscribing failed");
+    }
+    Ok(())
+}
+
+fn tell_subscribed(
+    outcome: vuo_core::Result<()>,
+    signal: &crate::context::SyncSignal,
+    on_event: &impl Fn(Event),
+) {
+    let ok = outcome.is_ok();
+    let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+    signal.post(Notice::Subscribed {
+        ok,
+        message: message.clone(),
+    });
+    on_event(Event::SubscriptionChanged { ok, message });
+}
+
 impl Worker {
     /// Start worker thread, no account yet.
     ///
@@ -446,6 +543,15 @@ impl Worker {
     pub fn spawn(
         signal: std::sync::Arc<crate::context::SyncSignal>,
         on_event: impl Fn(Event) + Send + 'static,
+    ) -> Self {
+        Self::spawn_on(signal, on_event, vuo_core::net::probe)
+    }
+
+    /// [`Worker::spawn`] on a network the caller answers for. Tests only.
+    pub fn spawn_on(
+        signal: std::sync::Arc<crate::context::SyncSignal>,
+        on_event: impl Fn(Event) + Send + 'static,
+        network: impl Fn() -> vuo_core::net::Network + Send + 'static,
     ) -> Self {
         let (tx, rx) = mpsc::channel::<Command>();
 
@@ -470,13 +576,15 @@ impl Worker {
                 let mut db: Option<Database> = None;
                 let mut client: Option<MinifluxClient> = None;
                 let mut last_sync = PathBuf::new();
+                let mut last_attempt: Option<i64> = None;
 
                 let mut interval: Option<i64> = None;
                 let mut next_sync: Option<std::time::Instant> = None;
                 let mut retention: Option<i64> = None;
                 let mut flush_due: Option<std::time::Instant> = None;
                 let mut wifi_only = false;
-                let mut refusal: Option<String> = None;
+                let mut refusals: u32 = 0;
+                let mut account_error: Option<String> = None;
                 loop {
                     let due = earliest(next_sync, flush_due).filter(|_| client.is_some());
                     let mut flush_fell_due = false;
@@ -488,18 +596,19 @@ impl Worker {
                                 Err(mpsc::RecvTimeoutError::Timeout) => {
                                     let now = std::time::Instant::now();
                                     let work = due_work(next_sync, flush_due, now);
-                                    if !vuo_core::net::probe().allows(wifi_only) {
-                                        tracing::info!(
-                                            work = ?work,
-                                            "the network does not allow automatic work; \
-                                             leaving it for the next one"
-                                        );
-                                        flush_due = None;
-                                        if matches!(work, Some(DueWork::Sync)) {
-                                            next_sync = next_interval_after(interval, now);
-                                        }
+                                    if !network().allows(wifi_only) {
+                                        let retry = refused_retry_after(refusals);
+                                        refusals = refusals.saturating_add(1);
+                                        (next_sync, flush_due) =
+                                            after_refusal(work, next_sync, flush_due, now, retry);
+                                        on_event(Event::AutomaticWorkRefused {
+                                            work,
+                                            marks_waiting: flush_due.is_some(),
+                                            retry_in: retry,
+                                        });
                                         continue;
                                     }
+                                    refusals = 0;
                                     if let Some(DueWork::Flush) = work {
                                         flush_due = None;
                                         flush_fell_due = true;
@@ -531,7 +640,7 @@ impl Worker {
                     match command {
                         Command::Configure(account) => {
                             last_sync = account.database.with_file_name("last-sync");
-                            (db, client, refusal) = match open_account(*account) {
+                            (db, client, account_error) = match open_account(*account) {
                                 Ok((db, client)) => (Some(db), Some(client), None),
                                 Err(e) => {
                                     let message = e.to_string();
@@ -548,7 +657,9 @@ impl Worker {
                                 .as_ref()
                                 .and_then(|db| outbox::len(db.conn()).ok())
                                 .filter(|pending| *pending > 0)
-                                .and_then(|_| std::time::Instant::now().checked_add(FLUSH_AFTER_START));
+                                .and_then(|_| {
+                                    std::time::Instant::now().checked_add(FLUSH_AFTER_START)
+                                });
                             continue;
                         }
                         Command::SetSyncInterval { minutes } => {
@@ -566,6 +677,22 @@ impl Worker {
                             wifi_only = enabled;
                             continue;
                         }
+                        Command::CameToFront => {
+                            let last = read_sync_time(&last_sync).max(last_attempt);
+                            let due = next_sync_delay(interval, last, chrono_now())
+                                .and_then(|delay| std::time::Instant::now().checked_add(delay));
+                            next_sync = earliest(next_sync, due);
+                            let now = std::time::Instant::now();
+                            if refusals > 0 {
+                                refusals = 0;
+                                flush_due = flush_due.and(now.checked_add(FLUSH_AFTER_START));
+                            }
+                            on_event(Event::CameToFront {
+                                next_sync_in: next_sync.map(|at| at.saturating_duration_since(now)),
+                                flush_in: flush_due.map(|at| at.saturating_duration_since(now)),
+                            });
+                            continue;
+                        }
                         _ => {}
                     }
 
@@ -574,7 +701,7 @@ impl Worker {
                             command = command.name(),
                             "no account is configured; dropping the command"
                         );
-                        if let Some(message) = &refusal {
+                        if let Some(message) = &account_error {
                             refuse(&command, message, &signal);
                         }
                         continue;
@@ -594,7 +721,8 @@ impl Worker {
                         | Command::Configure(_)
                         | Command::SetSyncInterval { .. }
                         | Command::SetRetention { .. }
-                        | Command::SetWifiOnly { .. } => {}
+                        | Command::SetWifiOnly { .. }
+                        | Command::CameToFront => {}
                         Command::Sync => {
                             flush_due = None;
                             on_event(Event::SyncStarted);
@@ -640,61 +768,54 @@ impl Worker {
                                     on_event(Event::SyncFailed { message });
                                 }
                             }
+                            last_attempt = Some(chrono_now());
                             next_sync = next_interval_after(interval, std::time::Instant::now());
                         }
-                        Command::Subscribe { feed_url } => {
-                            let result = runtime.block_on(client.create_feed(&feed_url, None));
-                            match result {
+                        Command::FindFeeds { address } => {
+                            let found = runtime.block_on(client.discover_feeds(&address));
+                            let outcome = match found.as_deref() {
+                                Ok([only]) => runtime.block_on(subscribe(
+                                    db,
+                                    client,
+                                    retention,
+                                    only.url.as_str(),
+                                )),
                                 Ok(_) => {
-                                    if let Err(e) = runtime.block_on(sync::sync(
-                                        db,
-                                        client,
-                                        SyncOptions {
-                                            retention_secs: retention,
-                                            ..SyncOptions::default()
-                                        },
-                                    )) {
-                                        tracing::warn!(error = %e, "the sync after subscribing failed");
-                                    }
-                                    guard.changed = true;
-                                    on_event(Event::SubscriptionChanged {
-                                        ok: true,
-                                        message: String::new(),
+                                    signal.post(Notice::FeedsFound {
+                                        address,
+                                        feeds: found.unwrap_or_default(),
                                     });
+                                    continue;
                                 }
-                                Err(e) => on_event(Event::SubscriptionChanged {
-                                    ok: false,
-                                    message: e.to_string(),
-                                }),
-                            }
+                                Err(_) => found.map(drop),
+                            };
+                            guard.changed = outcome.is_ok();
+                            tell_subscribed(outcome, &signal, &on_event);
+                        }
+                        Command::Subscribe { feed_url } => {
+                            let outcome =
+                                runtime.block_on(subscribe(db, client, retention, &feed_url));
+                            guard.changed = outcome.is_ok();
+                            tell_subscribed(outcome, &signal, &on_event);
                         }
                         Command::Unsubscribe { feed_id } => {
-                            match runtime.block_on(client.delete_feed(feed_id)) {
+                            let outcome = match runtime.block_on(client.delete_feed(feed_id)) {
                                 Ok(()) => {
                                     let removed = db.with_tx(|tx| {
                                         store::delete_feed(tx, vuo_core::model::FeedId(feed_id))
                                     });
                                     guard.changed = removed.is_ok();
-                                    signal.post(Notice::SubscriptionChanged {
-                                        ok: removed.is_ok(),
-                                        message: String::new(),
-                                    });
-                                    on_event(Event::SubscriptionChanged {
-                                        ok: removed.is_ok(),
-                                        message: String::new(),
-                                    });
+                                    removed
                                 }
-                                Err(e) => {
-                                    signal.post(Notice::SubscriptionChanged {
-                                        ok: false,
-                                        message: e.to_string(),
-                                    });
-                                    on_event(Event::SubscriptionChanged {
-                                        ok: false,
-                                        message: e.to_string(),
-                                    });
-                                }
-                            }
+                                Err(e) => Err(e),
+                            };
+                            let ok = outcome.is_ok();
+                            let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+                            signal.post(Notice::Unsubscribed {
+                                ok,
+                                message: message.clone(),
+                            });
+                            on_event(Event::SubscriptionChanged { ok, message });
                         }
                         Command::UpdateFeed { feed_id, update } => {
                             match runtime.block_on(client.update_feed(feed_id, &update)) {
@@ -703,6 +824,7 @@ impl Worker {
                                         db.with_tx(|tx| apply_feed_patch(tx, feed_id, &update));
                                     guard.changed = patched.is_ok();
                                     signal.post(Notice::FeedUpdated {
+                                        feed_id,
                                         ok: patched.is_ok(),
                                         message: String::new(),
                                     });
@@ -714,6 +836,7 @@ impl Worker {
                                 }
                                 Err(e) => {
                                     signal.post(Notice::FeedUpdated {
+                                        feed_id,
                                         ok: false,
                                         message: e.to_string(),
                                     });
@@ -924,11 +1047,18 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
                 message,
             });
         }
-        Command::Subscribe { .. } | Command::Unsubscribe { .. } => {
-            signal.post(Notice::SubscriptionChanged { ok: false, message });
+        Command::FindFeeds { .. } | Command::Subscribe { .. } => {
+            signal.post(Notice::Subscribed { ok: false, message });
         }
-        Command::UpdateFeed { .. } => {
-            signal.post(Notice::FeedUpdated { ok: false, message });
+        Command::Unsubscribe { .. } => {
+            signal.post(Notice::Unsubscribed { ok: false, message });
+        }
+        Command::UpdateFeed { feed_id, .. } => {
+            signal.post(Notice::FeedUpdated {
+                feed_id: *feed_id,
+                ok: false,
+                message,
+            });
         }
         Command::FetchOriginal { entry_id } => {
             signal.post_fetch_outcome(FetchOutcome {
@@ -942,6 +1072,7 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
         | Command::SetSyncInterval { .. }
         | Command::SetRetention { .. }
         | Command::SetWifiOnly { .. }
+        | Command::CameToFront
         | Command::Shutdown => {}
     }
 }
@@ -1303,7 +1434,8 @@ pub fn transport_config_for(
     account: &Account,
 ) -> vuo_core::Result<TransportConfig> {
     let mut config = TransportConfig::default();
-    let uses_tls = url::Url::parse(&account.server_url).is_ok_and(|u| u.scheme() == "https");
+    let uses_tls =
+        vuo_core::api::server_address(&account.server_url).is_ok_and(|url| url.scheme() == "https");
     if account.use_custom_ca && uses_tls {
         let pem = std::fs::read(&paths.ca_certificate).map_err(|e| {
             vuo_core::Error::Config(format!(
@@ -1527,7 +1659,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
 
         fn answer_to(&self, command: Command) -> Option<Notice> {
             self.handle(command);
-            self.signal.take_notice()
+            self.signal.take_notice(|_| true)
         }
     }
 
@@ -1559,26 +1691,35 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
     fn a_feed_change_for_an_account_the_worker_cannot_use_says_why() {
         let refused = RefusedWorker::new();
         for command in [
+            Command::FindFeeds {
+                address: "https://h.example/".to_owned(),
+            },
             Command::Subscribe {
                 feed_url: "https://h.example/feed".to_owned(),
             },
-            Command::Unsubscribe { feed_id: 1 },
         ] {
             let name = command.name();
             let answer = refused.answer_to(command);
             assert!(
-                matches!(&answer, Some(Notice::SubscriptionChanged { ok: false, message })
+                matches!(&answer, Some(Notice::Subscribed { ok: false, message })
                     if message.contains("certificate")),
                 "{name}: {answer:?}"
             );
         }
 
+        let answer = refused.answer_to(Command::Unsubscribe { feed_id: 1 });
+        assert!(
+            matches!(&answer, Some(Notice::Unsubscribed { ok: false, message })
+                if message.contains("certificate")),
+            "{answer:?}"
+        );
+
         let answer = refused.answer_to(Command::UpdateFeed {
-            feed_id: 1,
+            feed_id: 5,
             update: vuo_core::api::client::FeedPatch::default(),
         });
         assert!(
-            matches!(&answer, Some(Notice::FeedUpdated { ok: false, message })
+            matches!(&answer, Some(Notice::FeedUpdated { feed_id: 5, ok: false, message })
                 if message.contains("certificate")),
             "{answer:?}"
         );
@@ -1617,6 +1758,21 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             ..account
         };
         transport_config_for(&paths, &https).unwrap_err();
+    }
+
+    #[test]
+    fn an_address_without_a_scheme_still_gets_the_custom_ca() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = AppPaths::under(dir.path());
+        std::fs::write(&paths.ca_certificate, TEST_CA_PEM).expect("write");
+        let account = Account {
+            server_url: "h.example".into(),
+            token: "t".into(),
+            use_custom_ca: true,
+            ..Account::default()
+        };
+        let config = transport_config_for(&paths, &account).expect("config");
+        assert!(config.extra_ca_pem.is_some(), "the address means https");
     }
 
     #[test]
@@ -1819,15 +1975,20 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             .map_or(SOURCE, |(before, _)| before);
 
         assert_eq!(
-            production.matches("net::probe()").count(),
+            production.matches("net::probe").count(),
             1,
             "the network is read in exactly one place. A second reading is \
              either a command path that should not be gated at all, or two \
              answers for one decision."
         );
 
+        assert_eq!(
+            production.matches("network()").count(),
+            1,
+            "and that reading is used in one place"
+        );
         let probe_at = production
-            .find("net::probe()")
+            .find("network()")
             .unwrap_or_else(|| panic!("the network is not read at all"));
         let handles_commands_at = production
             .find("match command {")
@@ -1842,7 +2003,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
     }
 
     #[test]
-    fn a_refused_sync_goes_back_on_the_interval() {
+    fn a_sync_that_ran_is_followed_by_one_an_interval_later() {
         let now = std::time::Instant::now();
 
         let next = next_interval_after(Some(60), now).expect("an hourly account reschedules");
@@ -1856,6 +2017,54 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert!(
             next_interval_after(Some(0), now).is_some_and(|at| at > now),
             "a stored zero must not resolve to a deadline that is already past"
+        );
+    }
+
+    #[test]
+    fn refused_work_stays_due_and_is_looked_at_again() {
+        let now = std::time::Instant::now();
+        let retry = std::time::Duration::from_secs(60);
+        let again = Some(now + retry);
+        let later = Some(now + FLUSH_AFTER_START);
+
+        assert_eq!(
+            after_refusal(Some(DueWork::Sync), Some(now), Some(now), now, retry),
+            (again, again),
+            "a sync and the marks waiting with it"
+        );
+        assert_eq!(
+            after_refusal(Some(DueWork::Flush), None, Some(now), now, retry),
+            (None, again),
+            "marks stay due with Manual only as well, and bring no sync with them"
+        );
+        assert_eq!(
+            after_refusal(Some(DueWork::Flush), later, Some(now), now, retry),
+            (later, again),
+            "a sync that was not refused keeps its time"
+        );
+        assert_eq!(
+            after_refusal(Some(DueWork::Sync), Some(now), None, now, retry),
+            (again, None),
+            "no marks, no flush"
+        );
+    }
+
+    #[test]
+    fn looks_at_a_missing_network_get_rarer_up_to_a_quarter_of_an_hour() {
+        let minutes: Vec<u64> = [0, 1, 2, 3, 4, 5, u32::MAX]
+            .into_iter()
+            .map(|refusals| refused_retry_after(refusals).as_secs() / 60)
+            .collect();
+        assert_eq!(minutes, [1, 2, 4, 8, 15, 15, 15]);
+    }
+
+    #[test]
+    fn a_new_mark_brings_a_refused_flush_forward() {
+        let now = std::time::Instant::now();
+        assert_eq!(
+            arm_flush(Some(now + REFUSED_RETRY_MAX), now),
+            Some(now + FLUSH_DEBOUNCE),
+            "the network may be back by now"
         );
     }
 }

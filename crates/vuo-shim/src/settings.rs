@@ -13,7 +13,7 @@
 
 use qmetaobject::{qt_base_class, qt_method, qt_property, qt_signal, QObject, QString};
 
-use crate::context::AppContext;
+use crate::context::{AppContext, Notice};
 use crate::worker::{self, Account, AppPaths, Command};
 
 /// How un-proxied third-party media treated. Integer to QML: this `qmetaobject`
@@ -362,22 +362,15 @@ impl Settings {
     /// testable without QML engine or context. Answer to an earlier test is
     /// dropped: page shows what it asked last.
     pub fn poll_notice_from(&mut self, signal: &crate::context::SyncSignal) -> bool {
-        match signal.take_notice() {
-            Some(crate::context::Notice::ConnectionTested { test, .. })
-                if test != self.awaited_test =>
-            {
-                false
-            }
-            Some(crate::context::Notice::ConnectionTested { ok, message, .. }) => {
-                self.on_connection_tested(ok, &message);
-                true
-            }
-            Some(other) => {
-                signal.post(other);
-                false
-            }
-            None => false,
+        let owned = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+        let Some(Notice::ConnectionTested { test, ok, message }) = signal.take_notice(owned) else {
+            return false;
+        };
+        if test != self.awaited_test {
+            return false;
         }
+        self.on_connection_tested(ok, &message);
+        true
     }
 
     /// Fire the QML-visible signal. Reached through `Settings::pollNotice`.
@@ -687,7 +680,7 @@ mod tests {
 
         let writer = std::sync::Arc::clone(&signal);
         std::thread::spawn(move || {
-            writer.post(crate::context::Notice::ConnectionTested {
+            writer.post(Notice::ConnectionTested {
                 test: 1,
                 ok: true,
                 message: "alice".to_owned(),
@@ -705,13 +698,13 @@ mod tests {
             "and it is one-shot: a drained notice must not repeat forever"
         );
 
-        signal.post(crate::context::Notice::SubscriptionChanged {
+        signal.post(Notice::Unsubscribed {
             ok: false,
             message: "no".to_owned(),
         });
         assert!(!s.poll_notice_from(&signal));
         assert!(
-            signal.take_notice().is_some(),
+            signal.take_notice(|_| true).is_some(),
             "a notice this page does not handle must stay for the one that does"
         );
     }
@@ -792,7 +785,7 @@ mod tests {
         assert!(s.pollNotice(), "the page is told about the blank field");
 
         let signal = crate::context::SyncSignal::default();
-        signal.post(crate::context::Notice::ConnectionTested {
+        signal.post(Notice::ConnectionTested {
             test: 1,
             ok: true,
             message: "alice".to_owned(),
@@ -889,7 +882,7 @@ mod tests {
         );
 
         let mut s = Settings {
-            serverUrl: QString::from("10.77.0.1:8083"),
+            serverUrl: QString::from("ftp://10.77.0.1/"),
             apiKey: QString::from("k"),
             ..Settings::default()
         };
@@ -897,9 +890,28 @@ mod tests {
         let (ok, message) = s.local_notice.clone().expect("a reason");
         assert!(!ok);
         assert!(
-            message.contains("scheme"),
-            "the message must name what is missing: {message}"
+            message.contains("https://"),
+            "the message must show what an address looks like: {message}"
         );
+    }
+
+    #[test]
+    fn an_address_without_a_scheme_is_reached_over_https() {
+        for (typed, meant) in [
+            ("vuo-test.invalid", "https://vuo-test.invalid/"),
+            ("vuo-test.invalid:8080", "https://vuo-test.invalid:8080/"),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let mut s = Settings {
+                serverUrl: QString::from(typed),
+                apiKey: QString::from("k"),
+                ..Settings::default()
+            };
+            s.save_to(&temp_paths(&dir));
+            let ctx = crate::context::current()
+                .unwrap_or_else(|| panic!("{typed}: accepted, yet the app has no context"));
+            assert_eq!(ctx.instance().as_str(), meant, "{typed}");
+        }
     }
 
     #[test]
@@ -953,7 +965,7 @@ mod tests {
         let ctx = crate::context::current().expect("a context");
         let hang_guard = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let answer = loop {
-            if let Some(notice) = ctx.signal().take_notice() {
+            if let Some(notice) = ctx.signal().take_notice(|_| true) {
                 break notice;
             }
             assert!(
@@ -963,7 +975,7 @@ mod tests {
             std::thread::yield_now();
         };
         assert!(
-            matches!(&answer, crate::context::Notice::ConnectionTested { ok: false, message, .. }
+            matches!(&answer, Notice::ConnectionTested { ok: false, message, .. }
                 if message.contains("certificate")),
             "{answer:?}"
         );

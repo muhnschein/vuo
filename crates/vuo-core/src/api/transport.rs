@@ -339,9 +339,27 @@ impl Transport {
     }
 }
 
+fn cause<'a>(
+    e: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a (dyn std::error::Error + 'static)> {
+    match e
+        .downcast_ref::<std::io::Error>()
+        .and_then(std::io::Error::get_ref)
+    {
+        Some(wrapped) => Some(wrapped),
+        None => e.source(),
+    }
+}
+
+fn is_tls_failure(e: &reqwest::Error) -> bool {
+    std::iter::successors(std::error::Error::source(e), |e| cause(*e))
+        .filter_map(|e| e.downcast_ref::<std::io::Error>())
+        .any(|e| e.kind() == std::io::ErrorKind::InvalidData)
+}
+
 fn classify(e: &reqwest::Error, endpoint: &SafeUrl) -> Error {
     let kind = if e.is_connect() {
-        if format!("{e:?}").contains("certificate") || format!("{e:?}").contains("Tls") {
+        if is_tls_failure(e) {
             TransportKind::Tls
         } else {
             TransportKind::Connect
@@ -357,7 +375,7 @@ fn classify(e: &reqwest::Error, endpoint: &SafeUrl) -> Error {
         kind,
         detail: match kind {
             TransportKind::Timeout => "the server did not respond in time",
-            TransportKind::Tls => "the server's certificate could not be verified",
+            TransportKind::Tls => "no secure connection could be set up",
             TransportKind::Connect => "the server could not be reached",
             _ => "the request failed",
         }
