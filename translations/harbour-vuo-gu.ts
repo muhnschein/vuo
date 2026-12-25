@@ -678,5 +678,17 @@
         <source>Open in browser</source>
         <translation>બ્રાઉઝરમાં ખોલો</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>સબ્સ્ક્રિપ્શન રદ કરી શકાયું નહીં: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>સાચવી શકાયું નહીં: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>ફીડ ઉમેરી શકાઈ નહીં: %1</translation>
+    </message>
 </context>
 </TS>
