@@ -814,6 +814,7 @@ impl Worker {
                                 }
                                 Ok(report) => {
                                     record_sync_time(&last_sync);
+                                    signal.clear_failure();
                                     let unread = store::unread_count(db.conn()).unwrap_or(0);
                                     let changed = report.taxonomy_changed
                                         || report.pull.upserted > 0
@@ -1838,14 +1839,13 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
     fn a_refresh_for_an_account_the_worker_cannot_use_ends_and_says_why() {
         let refused = RefusedWorker::new();
         refused.signal.set_running(true);
-        let answer = refused.answer_to(Command::Sync);
+        refused.handle(Command::Sync);
 
         assert!(!refused.signal.is_running(), "the spinner runs forever");
-        assert!(
-            matches!(&answer, Some(Notice::SyncFailed { auth: false, message })
-                if message.contains("certificate")),
-            "{answer:?}"
-        );
+        let last = refused.signal.last_sync_after(0).expect("an answer");
+        let failure = last.failure.expect("a failure");
+        assert!(!failure.auth);
+        assert!(failure.message.contains("certificate"), "{failure:?}");
     }
 
     #[test]
