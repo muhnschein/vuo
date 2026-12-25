@@ -669,6 +669,18 @@
         <source>Open in browser</source>
         <translation>Tarayıcıda aç</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Abonelikten çıkılamadı: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Kaydedilemedi: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Akış eklenemedi: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo, favorileri yalnızca Miniflux 2.3.2 veya sonraki bir sürüme gönderebilir. Bu sunucuda Miniflux %1 çalışıyor.</translation>

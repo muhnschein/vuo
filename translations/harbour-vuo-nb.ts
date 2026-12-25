@@ -678,6 +678,18 @@
         <source>Open in browser</source>
         <translation>Åpne i nettleseren</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Klarte ikke å avslutte abonnementet: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Klarte ikke å lagre: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Klarte ikke å legge til kilden: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo kan bare sende favoritter til Miniflux 2.3.2 eller nyere. Denne tjeneren kjører Miniflux %1.</translation>

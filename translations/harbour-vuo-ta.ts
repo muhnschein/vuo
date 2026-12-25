@@ -678,6 +678,18 @@
         <source>Open in browser</source>
         <translation>உலாவியில் திற</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>சந்தாவை நீக்க முடியவில்லை: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>சேமிக்க முடியவில்லை: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>ஊட்டத்தைச் சேர்க்க முடியவில்லை: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Miniflux 2.3.2 அல்லது அதற்குப் பிந்தைய பதிப்பிற்கு மட்டுமே Vuo பிடித்தவற்றை அனுப்ப முடியும். இந்தச் சேவையகத்தில் Miniflux %1 இயங்குகிறது.</translation>

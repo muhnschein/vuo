@@ -26,6 +26,7 @@
 //! emits only fixed closed tag set. Safety = property of that one tested,
 //! fuzzed function, not convention at every call site.
 
+use crate::content::lettering::letter;
 use crate::content::url::MediaUrl;
 
 /// Inline styling. Bitfield, not tree: `Span` never nests.
@@ -44,9 +45,9 @@ pub struct SpanStyle {
     pub code: bool,
     /// Struck through: `<s>`, `<del>`, `<strike>`.
     pub strike: bool,
-    /// `<sup>`; the UI may ignore it.
+    /// Raised: `<sup>`.
     pub superscript: bool,
-    /// `<sub>`; the UI may ignore it.
+    /// Lowered: `<sub>`.
     pub subscript: bool,
 }
 
@@ -79,8 +80,13 @@ impl Span {
     /// Render span sequence as Qt `StyledText`.
     ///
     /// *Only* place Vuo makes markup for rich-text context; why §9.3 holds. All
-    /// foreign text escaped; tag set closed (`b`, `i`, `s`, `sup`, `sub`, `a
-    /// href`); `href` is [`MediaUrl`], `http`/`https` by construction.
+    /// foreign text escaped; tag set closed (`b`, `i`, `br`, `a href`); `href`
+    /// is [`MediaUrl`], `http`/`https` by construction. Raised, lowered and
+    /// struck-out text has no tag there: drawn with characters.
+    ///
+    /// `href` not entity-escaped: `StyledText` decodes none there. Quotes
+    /// percent-encoded here ([`url::Url`] keeps them in a host), `<` and `>`
+    /// by [`url::Url`]: attribute stays closed.
     ///
     /// UI must set `textFormat: Text.StyledText` explicitly on whatever renders
     /// it, never default (§9.3).
@@ -91,17 +97,11 @@ impl Span {
             let mut open: Vec<&str> = Vec::new();
             if let Some(link) = &span.link {
                 out.push_str("<a href=\"");
-                escape_into(link.as_str(), &mut out);
+                out.push_str(&link.as_str().replace('\'', "%27").replace('"', "%22"));
                 out.push_str("\">");
                 open.push("a");
             }
-            for (on, tag) in [
-                (span.style.bold, "b"),
-                (span.style.italic, "i"),
-                (span.style.strike, "s"),
-                (span.style.superscript, "sup"),
-                (span.style.subscript, "sub"),
-            ] {
+            for (on, tag) in [(span.style.bold, "b"), (span.style.italic, "i")] {
                 if on {
                     out.push('<');
                     out.push_str(tag);
@@ -110,7 +110,12 @@ impl Span {
                 }
             }
 
-            escape_into(&span.text, &mut out);
+            for (i, line) in letter(&span.text, span.style).split('\n').enumerate() {
+                if i > 0 {
+                    out.push_str("<br>");
+                }
+                escape_into(line, &mut out);
+            }
 
             for tag in open.iter().rev() {
                 out.push_str("</");
@@ -137,7 +142,6 @@ pub(crate) fn escape_into(raw: &str, out: &mut String) {
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
             _ => out.push(ch),
         }
     }
@@ -331,7 +335,7 @@ mod tests {
         assert!(!out.contains("<script>"), "raw tag survived: {out}");
         assert_eq!(
             out,
-            "&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt; &amp; &quot;quoted&quot;"
+            "&lt;script&gt;alert('xss')&lt;/script&gt; &amp; &quot;quoted&quot;"
         );
     }
 
@@ -347,6 +351,30 @@ mod tests {
             link: None,
         }];
         assert_eq!(Span::render_styled_text(&spans), "<b><i>hi</i></b>");
+    }
+
+    #[test]
+    fn no_address_can_close_its_href() {
+        let hostile = "\"'<>&";
+        for address in [
+            format!("https://u{hostile}:p{hostile}@a.example/"),
+            "https://a\"'&b.example/".to_owned(),
+            format!("https://a.example/{hostile}"),
+            format!("https://a.example/?q={hostile}"),
+            format!("https://a.example/#{hostile}"),
+        ] {
+            let spans = vec![Span {
+                link: Some(MediaUrl::parse(&address).unwrap()),
+                ..Span::plain("x")
+            }];
+            let out = Span::render_styled_text(&spans);
+            let href = out
+                .strip_prefix("<a href=\"")
+                .and_then(|rest| rest.strip_suffix("\">x</a>"))
+                .unwrap();
+            assert!(!href.contains(['"', '\'', '<', '>']), "{address}: {href}");
+            assert!(href.contains('&'), "{address}: {href}");
+        }
     }
 
     #[test]

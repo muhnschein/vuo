@@ -687,6 +687,18 @@
         <source>Open in browser</source>
         <translation>Atverti naršyklėje</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Nepavyko atsisakyti prenumeratos: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Nepavyko įrašyti: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Nepavyko pridėti srauto: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo gali siųsti mėgstamus straipsnius tik į 2.3.2 ar naujesnę Miniflux versiją. Šiame serveryje veikia Miniflux %1.</translation>

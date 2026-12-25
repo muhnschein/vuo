@@ -687,6 +687,18 @@
         <source>Open in browser</source>
         <translation>Atvērt pārlūkā</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Neizdevās atteikties no abonementa: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Neizdevās saglabāt: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Neizdevās pievienot barotni: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo var nosūtīt izlasi tikai uz Miniflux 2.3.2 vai jaunāku versiju. Šajā serverī darbojas Miniflux %1.</translation>

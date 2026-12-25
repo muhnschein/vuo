@@ -13,7 +13,7 @@
 
 use qmetaobject::{qt_base_class, qt_method, qt_property, qt_signal, QObject, QString};
 
-use crate::context::AppContext;
+use crate::context::{AppContext, Notice};
 use crate::worker::{self, Account, AppPaths, Command};
 
 /// How un-proxied third-party media treated. Integer to QML: this `qmetaobject`
@@ -95,6 +95,8 @@ pub fn mark_read_delay_seconds(index: i32) -> Option<i32> {
     }
 }
 
+const FIELD_MISSING: &str = "fill in the server address and the API key first";
+
 /// Settings screen's backing object; see module docs.
 #[allow(clippy::struct_excessive_bools)]
 #[derive(QObject, Default)]
@@ -118,6 +120,7 @@ pub struct Settings {
     connectionTested: qt_signal!(ok: bool, message: QString, oldVersion: QString),
 
     save: qt_method!(fn(&mut self)),
+    savePreferences: qt_method!(fn(&mut self)),
     reload: qt_method!(fn(&mut self)),
     testConnection: qt_method!(fn(&mut self)),
     pollNotice: qt_method!(fn(&mut self) -> bool),
@@ -200,11 +203,39 @@ impl Settings {
         self.changed();
     }
 
-    fn store(&mut self, paths: &AppPaths) {
-        tracing::info!("saving the account");
-        let account = Account {
-            server_url: self.serverUrl.to_string().trim().to_owned(),
-            token: self.apiKey.to_string().trim().to_owned(),
+    fn savePreferences(&mut self) {
+        let Some(paths) = AppPaths::resolve() else {
+            tracing::warn!("no data directory: the settings cannot be stored");
+            return;
+        };
+        self.save_preferences_to(&paths);
+    }
+
+    /// Store everything but server address and API key, which stay as stored.
+    ///
+    /// For switches and menus, stored as they change. Address and key wait for
+    /// [`save_to`](Self::save_to): half-typed address must not get the key.
+    pub fn save_preferences_to(&mut self, paths: &AppPaths) {
+        self.store_preferences(paths);
+        self.changed();
+    }
+
+    fn store_preferences(&mut self, paths: &AppPaths) {
+        match worker::load_account(&paths.account) {
+            Ok(stored) => {
+                let account = Account {
+                    server_url: stored.server_url,
+                    token: stored.token,
+                    ..self.preferences()
+                };
+                self.write(paths, &account);
+            }
+            Err(e) => tracing::warn!(error = %e, "no stored account to add the settings to"),
+        }
+    }
+
+    fn preferences(&self) -> Account {
+        Account {
             use_custom_ca: self.useCustomCa,
             media_policy: self.mediaPolicy,
             sync_interval_index: self.syncIntervalIndex,
@@ -212,11 +243,27 @@ impl Settings {
             mark_read_delay_index: self.markReadDelayIndex,
             retention_index: self.retentionIndex,
             notify_new_articles: self.notifyNewArticles,
+            ..Account::default()
+        }
+    }
+
+    fn store(&mut self, paths: &AppPaths) {
+        let account = Account {
+            server_url: self.serverUrl.to_string().trim().to_owned(),
+            token: self.apiKey.to_string().trim().to_owned(),
+            ..self.preferences()
         };
         if account.server_url.is_empty() || account.token.is_empty() {
+            self.store_preferences(paths);
+            self.local_notice = Some((false, FIELD_MISSING.to_owned()));
             return;
         }
-        if let Err(e) = worker::save_account(&paths.account, &account) {
+        self.write(paths, &account);
+    }
+
+    fn write(&mut self, paths: &AppPaths, account: &Account) {
+        tracing::info!("saving the account");
+        if let Err(e) = worker::save_account(&paths.account, account) {
             tracing::warn!(error = %e, "could not write the account file");
             self.local_notice = Some((false, e.to_string()));
             return;
@@ -279,10 +326,7 @@ impl Settings {
         }
 
         let Some(ctx) = self.ctx.clone().or_else(crate::context::current) else {
-            self.local_notice = Some((
-                false,
-                "fill in the server address and the API key first".to_owned(),
-            ));
+            self.local_notice = Some((false, FIELD_MISSING.to_owned()));
             return;
         };
 
@@ -311,21 +355,17 @@ impl Settings {
     /// `Settings::pollNotice` against explicit signal: worker → page round trip
     /// testable without QML engine or context.
     pub fn poll_notice_from(&mut self, signal: &crate::context::SyncSignal) -> bool {
-        match signal.take_notice() {
-            Some(crate::context::Notice::ConnectionTested {
-                ok,
-                message,
-                old_version,
-            }) => {
-                self.on_connection_tested(ok, &message, old_version.as_deref().unwrap_or_default());
-                true
-            }
-            Some(other) => {
-                signal.post(other);
-                false
-            }
-            None => false,
-        }
+        let owned = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+        let Some(Notice::ConnectionTested {
+            ok,
+            message,
+            old_version,
+        }) = signal.take_notice(owned)
+        else {
+            return false;
+        };
+        self.on_connection_tested(ok, &message, old_version.as_deref().unwrap_or_default());
+        true
     }
 
     /// Fire the QML-visible signal. Reached through `Settings::pollNotice`.
@@ -438,7 +478,12 @@ mod tests {
         const SOURCE: &str = include_str!("settings.rs");
         const EMIT: &str = "self.changed()";
 
-        for signature in ["fn save_to(", "fn test_connection_with(", "fn reload("] {
+        for signature in [
+            "fn save_to(",
+            "fn save_preferences_to(",
+            "fn test_connection_with(",
+            "fn reload(",
+        ] {
             let body = method_body(SOURCE, signature);
             let emit = body
                 .rfind(EMIT)
@@ -450,7 +495,12 @@ mod tests {
             );
         }
 
-        for signature in ["fn store(", "fn ask_the_worker("] {
+        for signature in [
+            "fn store(",
+            "fn store_preferences(",
+            "fn write(",
+            "fn ask_the_worker(",
+        ] {
             let body = method_body(SOURCE, signature);
             assert!(
                 !body.contains(EMIT),
@@ -506,6 +556,91 @@ mod tests {
     }
 
     #[test]
+    fn a_blank_field_is_named_instead_of_testing_the_stored_account() {
+        for (server, key) in [("http://127.0.0.1:9/", " "), ("", "k2")] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let paths = temp_paths(&dir);
+            let mut s = Settings {
+                serverUrl: QString::from("http://127.0.0.1:9/"),
+                apiKey: QString::from("k"),
+                ..Settings::default()
+            };
+            s.save_to(&paths);
+
+            s.serverUrl = QString::from(server);
+            s.apiKey = QString::from(key);
+            s.test_connection_with(&paths);
+            let (ok, message) = s.local_notice.clone().expect("a field is missing");
+            assert!(!ok);
+            assert!(message.contains("fill in"), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_blank_field_does_not_cost_the_other_changes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        let mut s = Settings {
+            serverUrl: QString::from("http://127.0.0.1:9/"),
+            apiKey: QString::from("k"),
+            ..Settings::default()
+        };
+        s.save_to(&paths);
+
+        s.serverUrl = QString::from("http://127.0.0.2:9/");
+        s.apiKey = QString::default();
+        s.notifyNewArticles = true;
+        s.save_to(&paths);
+
+        let stored = worker::load_account(&paths.account).expect("the account file");
+        assert!(stored.notify_new_articles);
+        assert_eq!(stored.token, "k", "a blank field never erases the key");
+        assert_eq!(
+            stored.server_url, "http://127.0.0.1:9/",
+            "nor does the stored key go to an address typed without one"
+        );
+    }
+
+    #[test]
+    fn a_changed_preference_never_stores_a_half_typed_address() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = temp_paths(&dir);
+        let mut s = Settings {
+            serverUrl: QString::from("http://127.0.0.1:9/"),
+            apiKey: QString::from("k"),
+            ..Settings::default()
+        };
+        s.save_to(&paths);
+        let before = crate::context::current().expect("a context");
+
+        s.serverUrl = QString::from("http://127.0.0.2");
+        s.apiKey = QString::from("k2");
+        s.mediaPolicy = MEDIA_ALLOW;
+        s.syncIntervalIndex = 2;
+        s.markReadDelayIndex = MARK_READ_IMMEDIATELY;
+        s.retentionIndex = 1;
+        s.wifiOnly = true;
+        s.notifyNewArticles = true;
+        s.useCustomCa = true;
+        s.save_preferences_to(&paths);
+
+        let stored = worker::load_account(&paths.account).expect("the account file");
+        assert_eq!(stored.server_url, "http://127.0.0.1:9/");
+        assert_eq!(stored.token, "k");
+        assert_eq!(stored.media_policy, MEDIA_ALLOW);
+        assert_eq!(stored.sync_interval_index, 2);
+        assert_eq!(stored.mark_read_delay_index, MARK_READ_IMMEDIATELY);
+        assert_eq!(stored.retention_index, 1);
+        assert!(stored.wifi_only);
+        assert!(stored.notify_new_articles);
+        assert!(stored.use_custom_ca);
+
+        let now = crate::context::current().expect("a context");
+        assert_eq!(now.instance(), before.instance());
+        assert_eq!(now.media_policy(), MEDIA_ALLOW, "in force at once");
+    }
+
+    #[test]
     fn an_account_file_from_an_older_build_still_loads() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("account.json");
@@ -542,7 +677,7 @@ mod tests {
 
         let writer = std::sync::Arc::clone(&signal);
         std::thread::spawn(move || {
-            writer.post(crate::context::Notice::ConnectionTested {
+            writer.post(Notice::ConnectionTested {
                 ok: true,
                 message: "alice".to_owned(),
                 old_version: None,
@@ -560,13 +695,13 @@ mod tests {
             "and it is one-shot: a drained notice must not repeat forever"
         );
 
-        signal.post(crate::context::Notice::SubscriptionChanged {
+        signal.post(Notice::Unsubscribed {
             ok: false,
             message: "no".to_owned(),
         });
         assert!(!s.poll_notice_from(&signal));
         assert!(
-            signal.take_notice().is_some(),
+            signal.take_notice(|_| true).is_some(),
             "a notice this page does not handle must stay for the one that does"
         );
     }
@@ -660,7 +795,7 @@ mod tests {
         );
 
         let mut s = Settings {
-            serverUrl: QString::from("10.77.0.1:8083"),
+            serverUrl: QString::from("ftp://10.77.0.1/"),
             apiKey: QString::from("k"),
             ..Settings::default()
         };
@@ -668,9 +803,28 @@ mod tests {
         let (ok, message) = s.local_notice.clone().expect("a reason");
         assert!(!ok);
         assert!(
-            message.contains("scheme"),
-            "the message must name what is missing: {message}"
+            message.contains("https://"),
+            "the message must show what an address looks like: {message}"
         );
+    }
+
+    #[test]
+    fn an_address_without_a_scheme_is_reached_over_https() {
+        for (typed, meant) in [
+            ("vuo-test.invalid", "https://vuo-test.invalid/"),
+            ("vuo-test.invalid:8080", "https://vuo-test.invalid:8080/"),
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let mut s = Settings {
+                serverUrl: QString::from(typed),
+                apiKey: QString::from("k"),
+                ..Settings::default()
+            };
+            s.save_to(&temp_paths(&dir));
+            let ctx = crate::context::current()
+                .unwrap_or_else(|| panic!("{typed}: accepted, yet the app has no context"));
+            assert_eq!(ctx.instance().as_str(), meant, "{typed}");
+        }
     }
 
     #[test]

@@ -154,7 +154,12 @@ Page {
                     //% "After 30 seconds"
                     MenuItem { text: qsTrId("vuo-settings-mark-read-30s") }
                 }
-                onCurrentIndexChanged: if (page.ready) settings.markReadDelayIndex = currentIndex
+                onCurrentIndexChanged: {
+                    if (page.ready) {
+                        settings.markReadDelayIndex = currentIndex
+                        settings.savePreferences()
+                    }
+                }
             }
 
             //% "Images"
@@ -173,7 +178,12 @@ Page {
                     //% "Always load"
                     MenuItem { text: qsTrId("vuo-settings-images-always") }
                 }
-                onCurrentIndexChanged: if (page.ready) settings.mediaPolicy = currentIndex
+                onCurrentIndexChanged: {
+                    if (page.ready) {
+                        settings.mediaPolicy = currentIndex
+                        settings.savePreferences()
+                    }
+                }
             }
 
             Label {
@@ -207,7 +217,12 @@ Page {
                     //% "Every 6 hours"
                     MenuItem { text: qsTrId("vuo-settings-sync-6h") }
                 }
-                onCurrentIndexChanged: if (page.ready) settings.syncIntervalIndex = currentIndex
+                onCurrentIndexChanged: {
+                    if (page.ready) {
+                        settings.syncIntervalIndex = currentIndex
+                        settings.savePreferences()
+                    }
+                }
             }
 
             Label {
@@ -227,14 +242,20 @@ Page {
                 text: qsTrId("vuo-settings-wifi")
                 //% "Automatic syncs wait for Wi-Fi. A refresh that you start yourself runs on any connection."
                 description: qsTrId("vuo-settings-wifi-description")
-                onClicked: settings.wifiOnly = checked
+                onClicked: {
+                    settings.wifiOnly = checked
+                    settings.savePreferences()
+                }
             }
 
             TextSwitch {
                 id: notifySwitch
                 //% "Notify about new articles"
                 text: qsTrId("vuo-settings-notify")
-                onClicked: settings.notifyNewArticles = checked
+                onClicked: {
+                    settings.notifyNewArticles = checked
+                    settings.savePreferences()
+                }
             }
 
             ComboBox {
@@ -254,7 +275,12 @@ Page {
                     //% "For a year"
                     MenuItem { text: qsTrId("vuo-settings-keep-year") }
                 }
-                onCurrentIndexChanged: if (page.ready) settings.retentionIndex = currentIndex
+                onCurrentIndexChanged: {
+                    if (page.ready) {
+                        settings.retentionIndex = currentIndex
+                        settings.savePreferences()
+                    }
+                }
             }
 
             Label {
@@ -276,13 +302,16 @@ Page {
                 id: caSwitch
                 //% "Use a custom CA certificate"
                 text: qsTrId("vuo-settings-ca")
-                enabled: serverField.text.indexOf("https:") === 0
+                enabled: !/^\s*http:/i.test(serverField.text)
                 description: enabled
                     //% "Copy the certificate to ~/.local/share/harbour-vuo/harbour-vuo/ca.pem."
                     ? qsTrId("vuo-settings-ca-description")
                     //% "A certificate is used only with an https:// server address."
                     : qsTrId("vuo-settings-ca-https-only")
-                onClicked: settings.useCustomCa = checked
+                onClicked: {
+                    settings.useCustomCa = checked
+                    settings.savePreferences()
+                }
             }
 
             Label {

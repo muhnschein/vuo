@@ -117,7 +117,7 @@ fn a_connection_test_names_a_server_too_old_to_take_favourites() {
     );
     assert!(
         matches!(
-            rig.signal.take_notice(),
+            rig.signal.take_notice(|_| true),
             Some(Notice::ConnectionTested { ok: true, old_version: Some(version), .. })
                 if version == "2.2.14"
         ),

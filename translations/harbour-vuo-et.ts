@@ -678,6 +678,18 @@
         <source>Open in browser</source>
         <translation>Ava brauseris</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Tellimuse lõpetamine ebaõnnestus: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Salvestamine ebaõnnestus: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Voo lisamine ebaõnnestus: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo saab lemmikuid saata ainult Minifluxi versioonile 2.3.2 või uuemale. Selles serveris töötab Miniflux %1.</translation>

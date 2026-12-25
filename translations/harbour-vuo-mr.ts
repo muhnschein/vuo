@@ -678,6 +678,18 @@
         <source>Open in browser</source>
         <translation>ब्राउझरमध्ये उघडा</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>सदस्यता रद्द करता आली नाही: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>जतन करता आले नाही: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>फीड जोडता आले नाही: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo फक्त Miniflux 2.3.2 किंवा त्यानंतरच्या आवृत्तीकडे आवडते लेख पाठवू शकते. या सर्व्हरवर Miniflux %1 चालू आहे.</translation>

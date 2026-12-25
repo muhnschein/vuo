@@ -696,6 +696,18 @@
         <source>Open in browser</source>
         <translation>Odpri v brskalniku</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Odjava naročnine ni uspela: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Shranjevanje ni uspelo: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Vira ni bilo mogoče dodati: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo lahko pošilja priljubljene članke samo v Miniflux 2.3.2 ali novejši. V tem strežniku teče Miniflux %1.</translation>

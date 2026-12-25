@@ -687,6 +687,18 @@
         <source>Open in browser</source>
         <translation>Otevřít v prohlížeči</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Nepodařilo se zrušit odběr: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Nepodařilo se uložit: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Nepodařilo se přidat kanál: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo může odesílat oblíbené jen do Miniflux 2.3.2 nebo novějšího. Na tomto serveru běží Miniflux %1.</translation>

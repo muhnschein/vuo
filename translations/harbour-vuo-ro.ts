@@ -687,6 +687,18 @@
         <source>Open in browser</source>
         <translation>Deschide în navigator</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Dezabonarea nu a reușit: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Nu s-a putut salva: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Fluxul nu a putut fi adăugat: %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo poate trimite favorite doar către Miniflux 2.3.2 sau o versiune mai nouă. Pe acest server rulează Miniflux %1.</translation>
