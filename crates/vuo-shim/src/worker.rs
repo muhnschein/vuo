@@ -206,10 +206,16 @@ pub enum Command {
     /// HTTPS round trip would re-arm radio per tap. Worker coalesces: see
     /// [`FLUSH_DEBOUNCE`].
     FlushOutbox,
-    /// Subscribe to feed. *Server* discovers and fetches it; §3: local feed
-    /// fetching = project's most important boundary.
+    /// Subscribe to the feed at an address, or offer the choice when a site has
+    /// several. *Server* discovers and fetches; §3: local feed fetching =
+    /// project's most important boundary.
+    FindFeeds {
+        /// Address of a site or a feed, with scheme.
+        address: String,
+    },
+    /// Subscribe to one feed.
     Subscribe {
-        /// The address the user entered; the server finds the feed from it.
+        /// The feed's own address.
         feed_url: String,
     },
     /// Unsubscribe from a feed on the server.
@@ -231,7 +237,10 @@ pub enum Command {
         entry_id: i64,
     },
     /// Verify the configured credentials, for the settings screen.
-    TestConnection,
+    TestConnection {
+        /// Which test; comes back in [`Notice::ConnectionTested`].
+        test: u64,
+    },
     /// Serve this account from now on, replacing previous.
     ///
     /// Boxed: much largest `Command` payload; else every variant padded to its
@@ -283,11 +292,12 @@ impl Command {
         match self {
             Command::Sync => "Sync",
             Command::FlushOutbox => "FlushOutbox",
+            Command::FindFeeds { .. } => "FindFeeds",
             Command::Subscribe { .. } => "Subscribe",
             Command::Unsubscribe { .. } => "Unsubscribe",
             Command::UpdateFeed { .. } => "UpdateFeed",
             Command::FetchOriginal { .. } => "FetchOriginal",
-            Command::TestConnection => "TestConnection",
+            Command::TestConnection { .. } => "TestConnection",
             Command::Configure(_) => "Configure",
             Command::SetSyncInterval { .. } => "SetSyncInterval",
             Command::SetRetention { .. } => "SetRetention",
@@ -482,6 +492,37 @@ impl std::fmt::Debug for Worker {
     }
 }
 
+async fn subscribe(
+    db: &mut Database,
+    client: &MinifluxClient,
+    retention: Option<i64>,
+    feed_url: &str,
+) -> vuo_core::Result<()> {
+    client.create_feed(feed_url, None).await?;
+    let options = SyncOptions {
+        retention_secs: retention,
+        ..SyncOptions::default()
+    };
+    if let Err(e) = sync::sync(db, client, options).await {
+        tracing::warn!(error = %e, "the sync after subscribing failed");
+    }
+    Ok(())
+}
+
+fn tell_subscribed(
+    outcome: vuo_core::Result<()>,
+    signal: &crate::context::SyncSignal,
+    on_event: &impl Fn(Event),
+) {
+    let ok = outcome.is_ok();
+    let message = outcome.err().map(|e| e.to_string()).unwrap_or_default();
+    signal.post(Notice::Subscribed {
+        ok,
+        message: message.clone(),
+    });
+    on_event(Event::SubscriptionChanged { ok, message });
+}
+
 impl Worker {
     /// Start worker thread, no account yet.
     ///
@@ -545,6 +586,7 @@ impl Worker {
                 let mut flush_due: Option<std::time::Instant> = None;
                 let mut wifi_only = false;
                 let mut refusals: u32 = 0;
+                let mut account_error: Option<String> = None;
                 loop {
                     let due = earliest(next_sync, flush_due).filter(|_| client.is_some());
                     let mut flush_fell_due = false;
@@ -600,34 +642,14 @@ impl Worker {
                     match command {
                         Command::Configure(account) => {
                             last_sync = account.database.with_file_name("last-sync");
-                            db = match Database::open(&account.database) {
-                                Ok(db) => {
-                                    tracing::info!("the worker has opened the mirror");
-                                    Some(db)
-                                }
+                            (db, client, account_error) = match open_account(*account) {
+                                Ok((db, client)) => (Some(db), Some(client), None),
                                 Err(e) => {
+                                    let message = e.to_string();
                                     on_event(Event::SyncFailed {
-                                        message: e.to_string(),
+                                        message: message.clone(),
                                     });
-                                    None
-                                }
-                            };
-                            let WorkerAccount {
-                                server,
-                                token,
-                                transport,
-                                ..
-                            } = *account;
-                            client = match Transport::new(server, token, &transport) {
-                                Ok(t) => {
-                                    tracing::info!("the sync worker is ready");
-                                    Some(MinifluxClient::new(t))
-                                }
-                                Err(e) => {
-                                    on_event(Event::SyncFailed {
-                                        message: e.to_string(),
-                                    });
-                                    None
+                                    (None, None, Some(message))
                                 }
                             };
                             next_sync =
@@ -681,6 +703,9 @@ impl Worker {
                             command = command.name(),
                             "no account is configured; dropping the command"
                         );
+                        if let Some(message) = &account_error {
+                            refuse(&command, message, &signal);
+                        }
                         continue;
                     };
 
@@ -748,28 +773,32 @@ impl Worker {
                             last_attempt = Some(chrono_now());
                             next_sync = next_interval_after(interval, std::time::Instant::now());
                         }
-                        Command::Subscribe { feed_url } => {
-                            let added = runtime.block_on(client.create_feed(&feed_url, None));
-                            if added.is_ok() {
-                                if let Err(e) = runtime.block_on(sync::sync(
+                        Command::FindFeeds { address } => {
+                            let found = runtime.block_on(client.discover_feeds(&address));
+                            let outcome = match found.as_deref() {
+                                Ok([only]) => runtime.block_on(subscribe(
                                     db,
                                     client,
-                                    SyncOptions {
-                                        retention_secs: retention,
-                                        ..SyncOptions::default()
-                                    },
-                                )) {
-                                    tracing::warn!(error = %e, "the sync after subscribing failed");
+                                    retention,
+                                    only.url.as_str(),
+                                )),
+                                Ok(_) => {
+                                    signal.post(Notice::FeedsFound {
+                                        address,
+                                        feeds: found.unwrap_or_default(),
+                                    });
+                                    continue;
                                 }
-                                guard.changed = true;
-                            }
-                            let ok = added.is_ok();
-                            let message = added.err().map(|e| e.to_string()).unwrap_or_default();
-                            signal.post(Notice::Subscribed {
-                                ok,
-                                message: message.clone(),
-                            });
-                            on_event(Event::SubscriptionChanged { ok, message });
+                                Err(_) => found.map(drop),
+                            };
+                            guard.changed = outcome.is_ok();
+                            tell_subscribed(outcome, &signal, &on_event);
+                        }
+                        Command::Subscribe { feed_url } => {
+                            let outcome =
+                                runtime.block_on(subscribe(db, client, retention, &feed_url));
+                            guard.changed = outcome.is_ok();
+                            tell_subscribed(outcome, &signal, &on_event);
                         }
                         Command::Unsubscribe { feed_id } => {
                             let outcome = match runtime.block_on(client.delete_feed(feed_id)) {
@@ -901,7 +930,7 @@ impl Worker {
                                 }
                             }
                         }
-                        Command::TestConnection => {
+                        Command::TestConnection { test } => {
                             tracing::info!("asking the server who we are");
                             match runtime.block_on(client.me()) {
                                 Ok(user) => {
@@ -911,6 +940,7 @@ impl Worker {
                                         .filter(|version| !version.supports_starred_writes())
                                         .map(|version| version.raw);
                                     signal.post(Notice::ConnectionTested {
+                                        test,
                                         ok: true,
                                         message: user.username.clone(),
                                         old_version: old_version.clone(),
@@ -923,6 +953,7 @@ impl Worker {
                                 }
                                 Err(e) => {
                                     signal.post(Notice::ConnectionTested {
+                                        test,
                                         ok: false,
                                         message: e.to_string(),
                                         old_version: None,
@@ -999,6 +1030,62 @@ impl Drop for Worker {
                 tracing::error!("the sync worker panicked");
             }
         }
+    }
+}
+
+fn open_account(account: WorkerAccount) -> vuo_core::Result<(Database, MinifluxClient)> {
+    let db = Database::open(&account.database)?;
+    tracing::info!("the worker has opened the mirror");
+    let transport = Transport::new(account.server, account.token, &account.transport)?;
+    tracing::info!("the sync worker is ready");
+    Ok((db, MinifluxClient::new(transport)))
+}
+
+fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) {
+    let message = reason.to_owned();
+    match command {
+        Command::Sync => {
+            signal.post(Notice::SyncFailed {
+                auth: false,
+                message,
+            });
+            signal.set_running(false);
+        }
+        Command::TestConnection { test } => {
+            signal.post(Notice::ConnectionTested {
+                test: *test,
+                ok: false,
+                message,
+                old_version: None,
+            });
+        }
+        Command::FindFeeds { .. } | Command::Subscribe { .. } => {
+            signal.post(Notice::Subscribed { ok: false, message });
+        }
+        Command::Unsubscribe { .. } => {
+            signal.post(Notice::Unsubscribed { ok: false, message });
+        }
+        Command::UpdateFeed { feed_id, .. } => {
+            signal.post(Notice::FeedUpdated {
+                feed_id: *feed_id,
+                ok: false,
+                message,
+            });
+        }
+        Command::FetchOriginal { entry_id } => {
+            signal.post_fetch_outcome(FetchOutcome {
+                entry_id: *entry_id,
+                status: crate::article::FETCH_FAILED,
+                message,
+            });
+        }
+        Command::FlushOutbox
+        | Command::Configure(_)
+        | Command::SetSyncInterval { .. }
+        | Command::SetRetention { .. }
+        | Command::SetWifiOnly { .. }
+        | Command::CameToFront
+        | Command::Shutdown => {}
     }
 }
 
@@ -1398,7 +1485,7 @@ mod tests {
                 "{probe:?} survived the redaction: {printed}"
             );
         }
-        assert_eq!(Command::TestConnection.name(), "TestConnection");
+        assert_eq!(Command::TestConnection { test: 1 }.name(), "TestConnection");
     }
 
     #[test]
@@ -1534,6 +1621,129 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         }
         arm_that_returns_early(&signal);
         assert!(!signal.is_running(), "an early return must still clear");
+    }
+
+    struct RefusedWorker {
+        worker: Worker,
+        signal: std::sync::Arc<crate::context::SyncSignal>,
+        refusals: mpsc::Receiver<()>,
+        dir: tempfile::TempDir,
+    }
+
+    impl RefusedWorker {
+        fn new() -> Self {
+            let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+            let (refused, refusals) = mpsc::channel();
+            let worker = Worker::spawn(std::sync::Arc::clone(&signal), move |event| {
+                if matches!(event, Event::SyncFailed { .. }) {
+                    refused.send(()).ok();
+                }
+            });
+            let rig = RefusedWorker {
+                worker,
+                signal,
+                refusals,
+                dir: tempfile::tempdir().expect("tempdir"),
+            };
+            rig.configure();
+            rig
+        }
+
+        fn configure(&self) {
+            assert!(self.worker.send(Command::Configure(Box::new(WorkerAccount {
+                database: self.dir.path().join("vuo.sqlite"),
+                server: url::Url::parse("https://h.example/").expect("url"),
+                token: ApiToken::new("t"),
+                transport: TransportConfig {
+                    extra_ca_pem: Some(b"not a certificate".to_vec()),
+                    ..TransportConfig::default()
+                },
+            }))));
+            self.refusals
+                .recv_timeout(std::time::Duration::from_secs(20))
+                .expect("the worker refuses the account");
+        }
+
+        fn handle(&self, command: Command) {
+            assert!(self.worker.send(command));
+            self.configure();
+        }
+
+        fn answer_to(&self, command: Command) -> Option<Notice> {
+            self.handle(command);
+            self.signal.take_notice(|_| true)
+        }
+    }
+
+    #[test]
+    fn a_refresh_for_an_account_the_worker_cannot_use_ends_and_says_why() {
+        let refused = RefusedWorker::new();
+        refused.signal.set_running(true);
+        let answer = refused.answer_to(Command::Sync);
+
+        assert!(!refused.signal.is_running(), "the spinner runs forever");
+        assert!(
+            matches!(&answer, Some(Notice::SyncFailed { auth: false, message })
+                if message.contains("certificate")),
+            "{answer:?}"
+        );
+    }
+
+    #[test]
+    fn a_connection_test_for_an_account_the_worker_cannot_use_says_why() {
+        let answer = RefusedWorker::new().answer_to(Command::TestConnection { test: 3 });
+        assert!(
+            matches!(&answer, Some(Notice::ConnectionTested { test: 3, ok: false, message, .. })
+                if message.contains("certificate")),
+            "{answer:?}"
+        );
+    }
+
+    #[test]
+    fn a_feed_change_for_an_account_the_worker_cannot_use_says_why() {
+        let refused = RefusedWorker::new();
+        for command in [
+            Command::FindFeeds {
+                address: "https://h.example/".to_owned(),
+            },
+            Command::Subscribe {
+                feed_url: "https://h.example/feed".to_owned(),
+            },
+        ] {
+            let name = command.name();
+            let answer = refused.answer_to(command);
+            assert!(
+                matches!(&answer, Some(Notice::Subscribed { ok: false, message })
+                    if message.contains("certificate")),
+                "{name}: {answer:?}"
+            );
+        }
+
+        let answer = refused.answer_to(Command::Unsubscribe { feed_id: 1 });
+        assert!(
+            matches!(&answer, Some(Notice::Unsubscribed { ok: false, message })
+                if message.contains("certificate")),
+            "{answer:?}"
+        );
+
+        let answer = refused.answer_to(Command::UpdateFeed {
+            feed_id: 5,
+            update: vuo_core::api::client::FeedPatch::default(),
+        });
+        assert!(
+            matches!(&answer, Some(Notice::FeedUpdated { feed_id: 5, ok: false, message })
+                if message.contains("certificate")),
+            "{answer:?}"
+        );
+    }
+
+    #[test]
+    fn a_full_text_fetch_for_an_account_the_worker_cannot_use_says_why() {
+        let refused = RefusedWorker::new();
+        refused.handle(Command::FetchOriginal { entry_id: 7 });
+        let outcome = refused.signal.take_fetch_outcome(7).expect("an answer");
+        assert_eq!(outcome.status, crate::article::FETCH_FAILED);
+        assert!(outcome.message.contains("certificate"), "{outcome:?}");
     }
 
     #[test]

@@ -699,6 +699,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Nepavyko pridėti srauto: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Pasirinkite srautą</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Adresu %1 srauto rasti nepavyko</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo gali siųsti mėgstamus straipsnius tik į 2.3.2 ar naujesnę Miniflux versiją. Šiame serveryje veikia Miniflux %1.</translation>

@@ -19,9 +19,9 @@
 use url::Url;
 
 use crate::api::transport::{BoundedResponse, Transport};
-use crate::api::wire;
+use crate::api::{convert, wire};
 use crate::error::{Error, Result};
-use crate::model::{EntryId, EntryStatus, ServerVersion};
+use crate::model::{EntryId, EntryStatus, FoundFeed, ServerVersion};
 use crate::redact::SafeUrl;
 
 /// Only sort orders Miniflux accepts; anything else = 400.
@@ -542,6 +542,32 @@ impl MinifluxClient {
         let safe = SafeUrl::from(&url);
         let response = self.transport.send(reqwest::Method::PUT, url, None).await?;
         Self::check_status(&response, &safe)
+    }
+
+    /// `POST /v1/discover`: feeds the server finds at a site's or feed's
+    /// address. Empty when it finds none (server's 404).
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::Protocol`] if request body can't be encoded or response isn't
+    ///   expected JSON.
+    /// - [`Error::Transport`] when no response arrives.
+    /// - [`Error::Http`] on other non-2xx status, e.g. address unreachable from
+    ///   server. `message` carries server's reason.
+    pub async fn discover_feeds(&self, address: &str) -> Result<Vec<FoundFeed>> {
+        let payload = serde_json::to_vec(&wire::DiscoverRequest { url: address })
+            .map_err(|e| Error::Protocol(format!("could not encode the discover request: {e}")))?;
+        let url = self.url("/v1/discover");
+        let safe = SafeUrl::from(&url);
+        let response = self
+            .transport
+            .send(reqwest::Method::POST, url, Some(payload))
+            .await?;
+        if response.status == 404 {
+            return Ok(Vec::new());
+        }
+        let found: Vec<wire::DiscoveredFeed> = Self::decode(&response, &safe)?;
+        Ok(convert::found_feeds(found))
     }
 
     /// `POST /v1/feeds`: subscribe. §3 keeps add/remove in scope; rewrite

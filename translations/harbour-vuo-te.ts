@@ -690,6 +690,14 @@
         <source>Could not add the feed: %1</source>
         <translation>ఫీడ్‌ను చేర్చలేకపోయాం: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>ఫీడ్‌ను ఎంచుకోండి</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 వద్ద ఫీడ్ ఏదీ దొరకలేదు</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo ఇష్టమైన వ్యాసాలను Miniflux 2.3.2 లేదా తర్వాతి వెర్షన్‌కు మాత్రమే పంపగలదు. ఈ సర్వర్‌లో Miniflux %1 నడుస్తోంది.</translation>

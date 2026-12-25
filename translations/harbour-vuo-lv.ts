@@ -699,6 +699,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Neizdevās pievienot barotni: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Izvēlieties barotni</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Adresē %1 neizdevās atrast barotni</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo var nosūtīt izlasi tikai uz Miniflux 2.3.2 vai jaunāku versiju. Šajā serverī darbojas Miniflux %1.</translation>

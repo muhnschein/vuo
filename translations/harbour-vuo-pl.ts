@@ -699,6 +699,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Nie udało się dodać kanału: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Wybierz kanał</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Nie znaleziono kanału pod adresem %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo może wysyłać ulubione tylko do Miniflux 2.3.2 lub nowszego. Na tym serwerze działa Miniflux %1.</translation>

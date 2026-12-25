@@ -690,6 +690,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Емисията не можа да бъде добавена: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Избор на емисия</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Не можа да бъде намерена емисия на %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo може да изпраща любими само към Miniflux 2.3.2 или по-нова версия. На този сървър работи Miniflux %1.</translation>

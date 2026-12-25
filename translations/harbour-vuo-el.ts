@@ -690,6 +690,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Δεν ήταν δυνατή η προσθήκη της ροής: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Επιλογή ροής</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Δεν βρέθηκε ροή στη διεύθυνση %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Το Vuo μπορεί να στέλνει αγαπημένα μόνο στο Miniflux 2.3.2 ή νεότερο. Αυτός ο διακομιστής εκτελεί το Miniflux %1.</translation>

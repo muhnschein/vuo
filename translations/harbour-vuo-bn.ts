@@ -690,6 +690,14 @@
         <source>Could not add the feed: %1</source>
         <translation>ফিড যোগ করা গেল না: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>একটি ফিড বেছে নিন</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 ঠিকানায় কোনো ফিড পাওয়া গেল না</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo শুধু Miniflux 2.3.2 বা তার পরের সংস্করণে প্রিয় নিবন্ধ পাঠাতে পারে। এই সার্ভারে Miniflux %1 চলছে।</translation>

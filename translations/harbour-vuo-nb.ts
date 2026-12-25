@@ -690,6 +690,14 @@
         <source>Could not add the feed: %1</source>
         <translation>Klarte ikke å legge til kilden: %1</translation>
     </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Velg en kilde</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Fant ingen kilde på %1</translation>
+    </message>
     <message id="vuo-settings-test-old-server">
         <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
         <translation>Vuo kan bare sende favoritter til Miniflux 2.3.2 eller nyere. Denne tjeneren kjører Miniflux %1.</translation>
