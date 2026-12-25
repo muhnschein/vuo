@@ -236,6 +236,12 @@ pub enum Command {
         /// The server's id for the entry.
         entry_id: i64,
     },
+    /// Fetch open article anew: corrected text, re-signed image URLs. Skipped
+    /// once reader left it.
+    RefreshEntry {
+        /// The server's id for the entry.
+        entry_id: i64,
+    },
     /// Verify the configured credentials, for the settings screen.
     TestConnection {
         /// Which test; comes back in [`Notice::ConnectionTested`].
@@ -297,6 +303,7 @@ impl Command {
             Command::Unsubscribe { .. } => "Unsubscribe",
             Command::UpdateFeed { .. } => "UpdateFeed",
             Command::FetchOriginal { .. } => "FetchOriginal",
+            Command::RefreshEntry { .. } => "RefreshEntry",
             Command::TestConnection { .. } => "TestConnection",
             Command::Configure(_) => "Configure",
             Command::SetSyncInterval { .. } => "SetSyncInterval",
@@ -448,6 +455,10 @@ pub fn apply_feed_patch(
     }
     Ok(())
 }
+
+/// Longest worker waits for open article fetched anew. Everything else queued
+/// (refresh user pulled) waits behind it.
+pub const REFRESH_ENTRY_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What to do with a body the server scraped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -699,6 +710,9 @@ impl Worker {
                     }
 
                     let (Some(db), Some(client)) = (db.as_mut(), client.as_ref()) else {
+                        if let Command::RefreshEntry { entry_id } = command {
+                            signal.post_entry_refreshed(entry_id, false);
+                        }
                         tracing::warn!(
                             command = command.name(),
                             "no account is configured; dropping the command"
@@ -930,6 +944,24 @@ impl Worker {
                                 }
                             }
                         }
+                        Command::RefreshEntry { entry_id } => {
+                            if signal.open_entry() == entry_id {
+                                let fetch = sync::pull::entry(db, client, EntryId(entry_id));
+                                let fetched = runtime.block_on(async {
+                                    tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch)
+                                        .await
+                                        .unwrap_or(Err(vuo_core::Error::Cancelled))
+                                });
+                                guard.changed = match fetched {
+                                    Ok(changed) => changed,
+                                    Err(e) => {
+                                        tracing::info!(error = %e, "keeping the article as held");
+                                        false
+                                    }
+                                };
+                            }
+                            signal.post_entry_refreshed(entry_id, guard.changed);
+                        }
                         Command::TestConnection { test } => {
                             tracing::info!("asking the server who we are");
                             match runtime.block_on(client.me()) {
@@ -1080,6 +1112,7 @@ fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) 
             });
         }
         Command::FlushOutbox
+        | Command::RefreshEntry { .. }
         | Command::Configure(_)
         | Command::SetSyncInterval { .. }
         | Command::SetRetention { .. }
@@ -1810,6 +1843,15 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         let outcome = refused.signal.take_fetch_outcome(7).expect("an answer");
         assert_eq!(outcome.status, crate::article::FETCH_FAILED);
         assert!(outcome.message.contains("certificate"), "{outcome:?}");
+    }
+
+    #[test]
+    fn an_opened_article_gets_its_answer_from_a_worker_without_an_account() {
+        let signal = std::sync::Arc::new(crate::context::SyncSignal::default());
+        let worker = Worker::spawn(std::sync::Arc::clone(&signal), |_| {});
+        assert!(worker.send(Command::RefreshEntry { entry_id: 7 }));
+        drop(worker);
+        assert_eq!(signal.take_entry_refreshed(7), Some(false));
     }
 
     #[test]

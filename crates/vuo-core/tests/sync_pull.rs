@@ -776,3 +776,75 @@ async fn a_pass_that_fails_after_its_first_page_keeps_that_pages_arrivals() {
         "the first page's arrivals were committed with its rows"
     );
 }
+
+async fn serve_entry(server: &MockServer, entry: serde_json::Value) {
+    Mock::given(method("GET"))
+        .and(path("/v1/entries/1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(entry))
+        .mount(server)
+        .await;
+}
+
+async fn held_entry(server: &MockServer) -> vuo_core::db::Database {
+    serve_entries(server, vec![entry_json(1, 1, "unread", false)]).await;
+    let mut db = memory_db();
+    pull::entries(&mut db, &client_for(server), None, 1)
+        .await
+        .unwrap();
+    db
+}
+
+#[tokio::test]
+async fn an_opened_entry_takes_the_servers_corrected_text_once() {
+    let server = MockServer::start().await;
+    let mut db = held_entry(&server).await;
+    let mut corrected = entry_json(1, 1, "unread", false);
+    corrected["title"] = "Corrected title".into();
+    corrected["content"] = "<p>Corrected body</p>".into();
+    serve_entry(&server, corrected).await;
+    let client = client_for(&server);
+
+    assert!(pull::entry(&mut db, &client, EntryId(1)).await.unwrap());
+    let held = store::entry(db.conn(), EntryId(1)).unwrap().unwrap();
+    assert_eq!(held.title, "Corrected title");
+    assert_eq!(held.content, "<p>Corrected body</p>");
+    assert!(
+        !pull::entry(&mut db, &client, EntryId(1)).await.unwrap(),
+        "the same text again is no change"
+    );
+}
+
+#[tokio::test]
+async fn an_opened_entry_keeps_a_scraped_body_and_a_mark_not_yet_sent() {
+    let server = MockServer::start().await;
+    let mut db = held_entry(&server).await;
+    db.with_tx(|tx| {
+        tx.execute_batch("UPDATE entries SET content = 'scraped', content_scraped = 1")?;
+        let read = vuo_core::db::outbox::DesiredValue::Status(vuo_core::model::EntryStatus::Read);
+        vuo_core::db::outbox::queue(tx, EntryId(1), read, 1)
+    })
+    .unwrap();
+    serve_entry(&server, entry_json(1, 1, "unread", false)).await;
+
+    pull::entry(&mut db, &client_for(&server), EntryId(1))
+        .await
+        .unwrap();
+    let held = store::entry(db.conn(), EntryId(1)).unwrap().unwrap();
+    assert_eq!(held.content, "scraped");
+    assert_eq!(held.status, vuo_core::model::EntryStatus::Read);
+}
+
+#[tokio::test]
+async fn an_opened_entry_the_mirror_dropped_meanwhile_stays_gone() {
+    let server = MockServer::start().await;
+    let mut db = held_entry(&server).await;
+    db.with_tx(|tx| store::delete_entry(tx, EntryId(1)))
+        .unwrap();
+    serve_entry(&server, entry_json(1, 1, "unread", false)).await;
+
+    let changed = pull::entry(&mut db, &client_for(&server), EntryId(1))
+        .await
+        .unwrap();
+    assert!(!changed);
+    assert_eq!(store::entry(db.conn(), EntryId(1)).unwrap(), None);
+}

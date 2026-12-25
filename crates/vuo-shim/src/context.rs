@@ -439,6 +439,8 @@ pub struct SyncSignal {
     tests: std::sync::atomic::AtomicU64,
     notices: std::sync::Mutex<std::collections::VecDeque<Notice>>,
     fetch_outcome: std::sync::Mutex<Option<FetchOutcome>>,
+    open_entry: std::sync::atomic::AtomicI64,
+    entry_refreshed: std::sync::Mutex<Option<(i64, bool)>>,
 }
 
 /// How a server-side scrape ended, and for which entry.
@@ -587,6 +589,51 @@ impl SyncSignal {
         }
     }
 
+    /// Entry whose article is on screen; 0 = none.
+    #[must_use]
+    pub fn open_entry(&self) -> i64 {
+        self.open_entry.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Record that article opened; answer left from an earlier opening is
+    /// dropped. Called from Qt thread.
+    pub fn set_open_entry(&self, entry_id: i64) {
+        if let Ok(mut slot) = self.entry_refreshed.lock() {
+            *slot = None;
+        }
+        self.open_entry
+            .store(entry_id, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Record that article closed. No-op when another opened since: old page
+    /// goes only after its successor is up.
+    pub fn close_entry(&self, entry_id: i64) {
+        self.open_entry
+            .compare_exchange(
+                entry_id,
+                0,
+                std::sync::atomic::Ordering::AcqRel,
+                std::sync::atomic::Ordering::Acquire,
+            )
+            .ok();
+    }
+
+    /// Say that [`Command::RefreshEntry`] is done and whether mirror changed.
+    /// Called from worker thread.
+    pub fn post_entry_refreshed(&self, entry_id: i64, changed: bool) {
+        if let Ok(mut slot) = self.entry_refreshed.lock() {
+            *slot = Some((entry_id, changed));
+        }
+    }
+
+    /// Take that answer IF about `entry_id`: `Some(changed)`.
+    #[must_use]
+    pub fn take_entry_refreshed(&self, entry_id: i64) -> Option<bool> {
+        let mut slot = self.entry_refreshed.lock().ok()?;
+        slot.take_if(|(id, _)| *id == entry_id)
+            .map(|(_, changed)| changed)
+    }
+
     /// Take oldest pending notice caller owns; the rest stay for their pages.
     /// Called from the Qt thread.
     #[must_use]
@@ -632,6 +679,36 @@ impl SyncSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_an_article_does_not_close_the_one_opened_after_it() {
+        let signal = SyncSignal::default();
+        signal.set_open_entry(7);
+        signal.set_open_entry(8);
+        signal.close_entry(7);
+        assert_eq!(signal.open_entry(), 8);
+        signal.close_entry(8);
+        assert_eq!(signal.open_entry(), 0);
+    }
+
+    #[test]
+    fn an_answer_nobody_took_is_not_given_to_the_next_opening() {
+        let signal = SyncSignal::default();
+        signal.set_open_entry(7);
+        signal.post_entry_refreshed(7, true);
+        signal.close_entry(7);
+        signal.set_open_entry(7);
+        assert_eq!(signal.take_entry_refreshed(7), None);
+    }
+
+    #[test]
+    fn a_refreshed_article_is_reported_once_and_to_its_own_page_only() {
+        let signal = SyncSignal::default();
+        signal.post_entry_refreshed(7, true);
+        assert_eq!(signal.take_entry_refreshed(8), None);
+        assert_eq!(signal.take_entry_refreshed(7), Some(true));
+        assert_eq!(signal.take_entry_refreshed(7), None);
+    }
 
     #[test]
     fn a_notice_waits_for_its_page_whatever_else_is_posted() {
