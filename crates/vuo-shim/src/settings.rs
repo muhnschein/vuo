@@ -13,7 +13,7 @@
 
 use qmetaobject::{qt_base_class, qt_method, qt_property, qt_signal, QObject, QString};
 
-use crate::context::AppContext;
+use crate::context::{AppContext, Notice};
 use crate::worker::{self, Account, AppPaths, Command};
 
 /// How un-proxied third-party media treated. Integer to QML: this `qmetaobject`
@@ -117,7 +117,7 @@ pub struct Settings {
     configured: qt_property!(bool; READ is_configured NOTIFY changed),
 
     changed: qt_signal!(),
-    connectionTested: qt_signal!(ok: bool, message: QString),
+    connectionTested: qt_signal!(ok: bool, message: QString, oldVersion: QString),
 
     save: qt_method!(fn(&mut self)),
     savePreferences: qt_method!(fn(&mut self)),
@@ -348,7 +348,7 @@ impl Settings {
 
     fn pollNotice(&mut self) -> bool {
         if let Some((ok, message)) = self.local_notice.take() {
-            self.on_connection_tested(ok, &message);
+            self.on_connection_tested(ok, &message, "");
             return true;
         }
         let Some(ctx) = self.ctx.clone().or_else(crate::context::current) else {
@@ -362,27 +362,31 @@ impl Settings {
     /// testable without QML engine or context. Answer to an earlier test is
     /// dropped: page shows what it asked last.
     pub fn poll_notice_from(&mut self, signal: &crate::context::SyncSignal) -> bool {
-        match signal.take_notice() {
-            Some(crate::context::Notice::ConnectionTested { test, .. })
-                if test != self.awaited_test =>
-            {
-                false
-            }
-            Some(crate::context::Notice::ConnectionTested { ok, message, .. }) => {
-                self.on_connection_tested(ok, &message);
-                true
-            }
-            Some(other) => {
-                signal.post(other);
-                false
-            }
-            None => false,
+        let owned = |notice: &Notice| matches!(notice, Notice::ConnectionTested { .. });
+        let Some(Notice::ConnectionTested {
+            test,
+            ok,
+            message,
+            old_version,
+        }) = signal.take_notice(owned)
+        else {
+            return false;
+        };
+        if test != self.awaited_test {
+            return false;
         }
+        self.on_connection_tested(ok, &message, old_version.as_deref().unwrap_or_default());
+        true
     }
 
     /// Fire the QML-visible signal. Reached through `Settings::pollNotice`.
-    pub fn on_connection_tested(&mut self, ok: bool, message: &str) {
-        self.connectionTested(ok, QString::from(message.to_owned()));
+    /// `old_version` empty unless server too old to take favourites.
+    pub fn on_connection_tested(&mut self, ok: bool, message: &str, old_version: &str) {
+        self.connectionTested(
+            ok,
+            QString::from(message.to_owned()),
+            QString::from(old_version.to_owned()),
+        );
     }
 
     /// The chosen sync interval in minutes, or `None` for "Manual only".
@@ -687,10 +691,11 @@ mod tests {
 
         let writer = std::sync::Arc::clone(&signal);
         std::thread::spawn(move || {
-            writer.post(crate::context::Notice::ConnectionTested {
+            writer.post(Notice::ConnectionTested {
                 test: 1,
                 ok: true,
                 message: "alice".to_owned(),
+                old_version: None,
             });
         })
         .join()
@@ -705,13 +710,13 @@ mod tests {
             "and it is one-shot: a drained notice must not repeat forever"
         );
 
-        signal.post(crate::context::Notice::SubscriptionChanged {
+        signal.post(Notice::Unsubscribed {
             ok: false,
             message: "no".to_owned(),
         });
         assert!(!s.poll_notice_from(&signal));
         assert!(
-            signal.take_notice().is_some(),
+            signal.take_notice(|_| true).is_some(),
             "a notice this page does not handle must stay for the one that does"
         );
     }
@@ -792,10 +797,11 @@ mod tests {
         assert!(s.pollNotice(), "the page is told about the blank field");
 
         let signal = crate::context::SyncSignal::default();
-        signal.post(crate::context::Notice::ConnectionTested {
+        signal.post(Notice::ConnectionTested {
             test: 1,
             ok: true,
             message: "alice".to_owned(),
+            old_version: None,
         });
         assert!(!s.poll_notice_from(&signal), "an answer nobody waits for");
     }
@@ -972,7 +978,7 @@ mod tests {
         let ctx = crate::context::current().expect("a context");
         let hang_guard = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let answer = loop {
-            if let Some(notice) = ctx.signal().take_notice() {
+            if let Some(notice) = ctx.signal().take_notice(|_| true) {
                 break notice;
             }
             assert!(
@@ -982,7 +988,7 @@ mod tests {
             std::thread::yield_now();
         };
         assert!(
-            matches!(&answer, crate::context::Notice::ConnectionTested { ok: false, message, .. }
+            matches!(&answer, Notice::ConnectionTested { ok: false, message, .. }
                 if message.contains("certificate")),
             "{answer:?}"
         );

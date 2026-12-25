@@ -54,11 +54,13 @@ fn render(document: &vuo_core::content::Document) -> String {
             BlockKind::ListItem {
                 ordered,
                 number,
+                continued,
                 indent: i,
                 spans,
             } => format!(
-                "li[{}{}, indent {i}]: {}",
+                "li[{}{}{}, indent {i}]: {}",
                 if *ordered { "ordered" } else { "bullet" },
+                if *continued { ", continued" } else { "" },
                 number.map(|n| format!(" {n}")).unwrap_or_default(),
                 vuo_core::content::Span::render_styled_text(spans)
             ),

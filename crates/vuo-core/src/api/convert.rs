@@ -13,7 +13,7 @@ use crate::api::wire;
 use crate::content::MediaUrl;
 use crate::error::{Error, Result};
 use crate::model::{
-    Category, CategoryId, Enclosure, Entry, EntryId, EntryStatus, Feed, FeedId, IconId,
+    Category, CategoryId, Enclosure, Entry, EntryId, EntryStatus, Feed, FeedId, FoundFeed, IconId,
 };
 
 fn to_utc(t: Option<OffsetDateTime>) -> Option<UtcDateTime> {
@@ -114,6 +114,21 @@ pub fn feed(w: wire::Feed) -> Result<Feed> {
         hide_globally: w.hide_globally,
         crawler: w.crawler,
     })
+}
+
+/// Validate feeds discovery found. One without `http(s)` address dropped: can't
+/// be subscribed to.
+#[must_use]
+pub fn found_feeds(found: Vec<wire::DiscoveredFeed>) -> Vec<FoundFeed> {
+    found
+        .into_iter()
+        .filter_map(|w| {
+            Some(FoundFeed {
+                url: MediaUrl::parse(&w.url)?,
+                title: w.title,
+            })
+        })
+        .collect()
 }
 
 /// Validate one wire category into domain [`Category`].

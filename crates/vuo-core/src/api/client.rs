@@ -19,9 +19,9 @@
 use url::Url;
 
 use crate::api::transport::{BoundedResponse, Transport};
-use crate::api::wire;
+use crate::api::{convert, wire};
 use crate::error::{Error, Result};
-use crate::model::{EntryId, EntryStatus, ServerVersion};
+use crate::model::{EntryId, EntryStatus, FoundFeed, ServerVersion};
 use crate::redact::SafeUrl;
 
 /// Only sort orders Miniflux accepts; anything else = 400.
@@ -219,7 +219,7 @@ pub struct MinifluxClient {
 
 impl MinifluxClient {
     /// Client sending through `transport`. Server version starts unknown;
-    /// [`Self::version`] or first entry-state write fills it.
+    /// [`Self::version`] or first starred write fills it.
     #[must_use]
     pub fn new(transport: Transport) -> Self {
         MinifluxClient {
@@ -278,7 +278,7 @@ impl MinifluxClient {
     }
 
     /// `GET /v1/version`. Request-building rules branch on answer;
-    /// [`Self::update_entries`] checks it before writing.
+    /// [`Self::update_entries`] checks it before writing a star.
     ///
     /// Each call refetches and refreshes cache: answer changes when owner
     /// upgrades Miniflux; `sync` calls this on version-check TTL to notice.
@@ -304,7 +304,7 @@ impl MinifluxClient {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    async fn write_capable_version(&self) -> Result<ServerVersion> {
+    async fn known_version(&self) -> Result<ServerVersion> {
         let known = self.cached_version().clone();
         match known {
             Some(v) => Ok(v),
@@ -312,14 +312,14 @@ impl MinifluxClient {
         }
     }
 
-    async fn refuse_entry_writes_before_floor(&self) -> Result<()> {
-        let version = self.write_capable_version().await?;
-        if version.supports_entry_state_writes() {
+    async fn refuse_starred_writes_before_floor(&self) -> Result<()> {
+        let version = self.known_version().await?;
+        if version.supports_starred_writes() {
             return Ok(());
         }
         Err(Error::Config(format!(
-            "Miniflux {} predates absolute entry-state writes (Vuo needs 2.3.2+); \
-             actions stay queued until the server is upgraded",
+            "Miniflux {} can't set a star to a fixed value (2.3.2+ can); \
+             stars stay queued until the server is upgraded",
             version.raw
         )))
     }
@@ -467,17 +467,17 @@ impl MinifluxClient {
     ///
     /// Before 2.3.2 endpoint knew only `status`; starred-only body = 400
     /// ("invalid entry status"), which outbox `would_discard` would treat as
-    /// malformed and DROP the star. So older server: refuse before sending.
-    /// Error neither transient nor permanent rejection: intents stay queued
-    /// (visible as stuck) until upgrade. Status writes refused too:
-    /// half-working writes lose stars.
+    /// malformed and DROP the star. So older server: refuse star before
+    /// sending. Error neither transient nor permanent rejection: star stays
+    /// queued (visible as stuck) until upgrade. Status writes go out whatever
+    /// the version: absolute set everywhere.
     ///
     /// # Errors
     ///
-    /// - [`Error::Config`] when `ids` empty or server older than 2.3.2. Nothing
-    ///   sent.
-    /// - Whatever [`Self::version`] returns when version unknown and fetch
-    ///   fails.
+    /// - [`Error::Config`] when `ids` empty, or for star when server older than
+    ///   2.3.2. Nothing sent.
+    /// - For star, whatever [`Self::version`] returns when version unknown and
+    ///   fetch fails.
     /// - [`Error::Protocol`] if request body can't be encoded.
     /// - [`Error::Transport`] when no response arrives.
     /// - [`Error::Http`] on non-2xx status.
@@ -487,7 +487,9 @@ impl MinifluxClient {
                 "refusing to send an empty entry id list".to_owned(),
             ));
         }
-        self.refuse_entry_writes_before_floor().await?;
+        if matches!(mutation, EntryMutation::Starred(_)) {
+            self.refuse_starred_writes_before_floor().await?;
+        }
 
         let (status, starred) = match mutation {
             EntryMutation::Status(s) => (Some(s.as_api_str()), None),
@@ -516,18 +518,11 @@ impl MinifluxClient {
     /// at request time; replaying later marks more than user saw. So outbox
     /// expands mark-all into concrete entry ids. See [`crate::db::outbox`].
     ///
-    /// Refused below 2.3.2 write floor like every entry-state write; see
-    /// [`Self::update_entries`].
-    ///
     /// # Errors
     ///
-    /// - [`Error::Config`] when server older than 2.3.2. Nothing sent.
-    /// - Whatever [`Self::version`] returns when version unknown and fetch
-    ///   fails.
     /// - [`Error::Transport`] when no response arrives.
     /// - [`Error::Http`] on non-2xx status.
     pub async fn mark_feed_read(&self, feed_id: i64) -> Result<()> {
-        self.refuse_entry_writes_before_floor().await?;
         self.put_empty(&format!("/v1/feeds/{feed_id}/mark-all-as-read"))
             .await
     }
@@ -538,7 +533,6 @@ impl MinifluxClient {
     ///
     /// As for [`Self::mark_feed_read`].
     pub async fn mark_category_read(&self, category_id: i64) -> Result<()> {
-        self.refuse_entry_writes_before_floor().await?;
         self.put_empty(&format!("/v1/categories/{category_id}/mark-all-as-read"))
             .await
     }
@@ -548,6 +542,32 @@ impl MinifluxClient {
         let safe = SafeUrl::from(&url);
         let response = self.transport.send(reqwest::Method::PUT, url, None).await?;
         Self::check_status(&response, &safe)
+    }
+
+    /// `POST /v1/discover`: feeds the server finds at a site's or feed's
+    /// address. Empty when it finds none (server's 404).
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::Protocol`] if request body can't be encoded or response isn't
+    ///   expected JSON.
+    /// - [`Error::Transport`] when no response arrives.
+    /// - [`Error::Http`] on other non-2xx status, e.g. address unreachable from
+    ///   server. `message` carries server's reason.
+    pub async fn discover_feeds(&self, address: &str) -> Result<Vec<FoundFeed>> {
+        let payload = serde_json::to_vec(&wire::DiscoverRequest { url: address })
+            .map_err(|e| Error::Protocol(format!("could not encode the discover request: {e}")))?;
+        let url = self.url("/v1/discover");
+        let safe = SafeUrl::from(&url);
+        let response = self
+            .transport
+            .send(reqwest::Method::POST, url, Some(payload))
+            .await?;
+        if response.status == 404 {
+            return Ok(Vec::new());
+        }
+        let found: Vec<wire::DiscoveredFeed> = Self::decode(&response, &safe)?;
+        Ok(convert::found_feeds(found))
     }
 
     /// `POST /v1/feeds`: subscribe. §3 keeps add/remove in scope; rewrite

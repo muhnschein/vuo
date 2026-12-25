@@ -677,6 +677,34 @@
         <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
         <translation>請求在到達 Miniflux 之前就被拒絕了。請檢查你的伺服器前面的代理伺服器。</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>無法取消訂閱：%1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>無法儲存：%1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>無法新增來源：%1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>選擇來源</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>在 %1 找不到來源</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo 只能將收藏傳送到 Miniflux 2.3.2 或更新版本。此伺服器執行的是 Miniflux %1。</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo 只能將收藏傳送到 Miniflux 2.3.2 或更新版本。此伺服器執行的是 Miniflux %1。</translation>
+    </message>
     <message id="vuo-failure-unreachable">
         <source>The server could not be reached.</source>
         <translation>無法連線到伺服器。</translation>

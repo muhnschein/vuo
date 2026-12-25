@@ -686,6 +686,34 @@
         <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
         <translation>विनंती Miniflux पर्यंत पोहोचण्यापूर्वीच नाकारली गेली. तुमच्या सर्व्हरपुढील प्रॉक्सी तपासा.</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>सदस्यता रद्द करता आली नाही: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>जतन करता आले नाही: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>फीड जोडता आले नाही: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>फीड निवडा</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 वर कोणताही फीड सापडला नाही</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo फक्त Miniflux 2.3.2 किंवा त्यानंतरच्या आवृत्तीकडे आवडते लेख पाठवू शकते. या सर्व्हरवर Miniflux %1 चालू आहे.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo फक्त Miniflux 2.3.2 किंवा त्यानंतरच्या आवृत्तीकडे आवडते लेख पाठवू शकते. या सर्व्हरवर Miniflux %1 चालू आहे.</translation>
+    </message>
     <message id="vuo-failure-unreachable">
         <source>The server could not be reached.</source>
         <translation>सर्व्हरपर्यंत पोहोचता आले नाही.</translation>

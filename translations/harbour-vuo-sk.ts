@@ -695,6 +695,34 @@
         <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
         <translation>Požiadavka bola odmietnutá skôr, než sa dostala k Minifluxu. Skontrolujte proxy pred svojím serverom.</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Nepodarilo sa zrušiť odber: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Nepodarilo sa uložiť: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Nepodarilo sa pridať kanál: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Vyberte kanál</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Na adrese %1 sa nepodarilo nájsť kanál</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo môže odosielať obľúbené len do Miniflux 2.3.2 alebo novšieho. Na tomto serveri beží Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Vuo môže odosielať obľúbené len do Miniflux 2.3.2 alebo novšieho. Na tomto serveri beží Miniflux %1.</translation>
+    </message>
     <message id="vuo-failure-unreachable">
         <source>The server could not be reached.</source>
         <translation>Server nie je dostupný.</translation>

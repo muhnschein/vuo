@@ -686,6 +686,34 @@
         <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
         <translation>O pedido foi recusado antes de chegar ao Miniflux. Verifique o proxy que está à frente do seu servidor.</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>Não foi possível anular a subscrição: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>Não foi possível guardar: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>Não foi possível adicionar o feed: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>Escolher um feed</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>Não foi encontrado nenhum feed em %1</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>O Vuo só pode enviar favoritos para o Miniflux 2.3.2 ou posterior. Este servidor usa o Miniflux %1.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>O Vuo só pode enviar favoritos para o Miniflux 2.3.2 ou posterior. Este servidor usa o Miniflux %1.</translation>
+    </message>
     <message id="vuo-failure-unreachable">
         <source>The server could not be reached.</source>
         <translation>Não foi possível contactar o servidor.</translation>

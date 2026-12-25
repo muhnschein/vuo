@@ -7,7 +7,28 @@ github=muhnschein/vuo
 repo=${VUO_REPO:-https://github.com/$github.git}
 
 usage() {
-    sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//' >&2
+    cat <<'EOF' >&2
+Rebuilds a release from its source and checks it against the published RPM.
+
+    scripts/verify-release.sh [--podman | --docker] [--rpm <file>]
+                              [--no-download] [--ref <ref>] [--save <file>]
+                              [--rebuilt <file>] [<version>]
+
+  <version>           release to check, e.g. 1.2.0; default: latest
+  --rpm <file>        check this file too, e.g. one copied off a phone; version
+                      from its name unless given
+  --no-download       leave GitHub's copy out; check only --rpm's
+  --ref <ref>         build this tag, branch or commit instead of v<version>
+  --podman, --docker  engine to use; default: Docker if running, else Podman
+  --save <file>       keep the rebuilt RPM there; with --no-download and no
+                      --rpm, only rebuild
+  --rebuilt <file>    don't rebuild: compare against this earlier rebuild
+
+Exit, worst of the copies checked: 0 same file, byte for byte; 1 same files
+inside, different packaging; 2 files differ; 3 couldn't check.
+
+More: docs/verifying.md
+EOF
     exit 3
 }
 

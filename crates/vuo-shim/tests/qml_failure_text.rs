@@ -56,9 +56,6 @@ const PROBE_QML: &str = r"
             var page = loader.item
             if (page.noticeModel !== undefined) {
                 page.noticeModel = { syncErrorIsAuth: false, syncError: message }
-            } else if (page.saving !== undefined) {
-                page.saving = true
-                page.model = { updateSerial: 7, updateOk: false, updateError: message }
             } else {
                 var article = find(page, function(o) { return o.fetchMessage !== undefined })
                 article.fetchMessage = message
@@ -130,6 +127,7 @@ fn both_pages_say_what_a_failed_connection_test_means(engine: &mut QmlEngine) {
                 test: 0,
                 ok,
                 message: message.to_owned(),
+                old_version: None,
             });
             let said =
                 engine.invoke_method("poll".into(), &[QVariant::from(QString::from(url.clone()))]);
@@ -267,16 +265,12 @@ fn text_without_a_code_is_shown_as_it_is(engine: &mut QmlEngine) {
     }
 }
 
-fn lists_feed_settings_and_articles_say_the_reason_in_words(engine: &mut QmlEngine) {
+fn lists_and_articles_say_the_reason_in_words(engine: &mut QmlEngine) {
     let reason = transport(TransportKind::Connect, "").reason();
     for (page, notice) in [
         (
             "EntryListPage",
             "Refresh failed: The server could not be reached.",
-        ),
-        (
-            "EditFeedPage",
-            "Could not save: The server could not be reached.",
         ),
         (
             "ArticlePage",
@@ -296,5 +290,5 @@ fn a_failure_is_explained_in_words_wherever_it_shows() {
     every_reason_from_the_core_has_words(&mut engine);
     text_without_a_code_is_shown_as_it_is(&mut engine);
     both_pages_say_what_a_failed_connection_test_means(&mut engine);
-    lists_feed_settings_and_articles_say_the_reason_in_words(&mut engine);
+    lists_and_articles_say_the_reason_in_words(&mut engine);
 }

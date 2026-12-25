@@ -311,6 +311,17 @@ fn fingerprint(paths: &AppPaths, account: &Account) -> u64 {
 fn log_event(event: &Event) {
     match event {
         Event::SyncFinished { unread, .. } => tracing::info!(unread, "sync finished"),
+        Event::CameToFront {
+            next_sync_in,
+            flush_in,
+        } => {
+            tracing::info!(?next_sync_in, ?flush_in, "the app came to the front");
+        }
+        Event::AutomaticWorkRefused { work, retry_in, .. } => tracing::info!(
+            ?work,
+            ?retry_in,
+            "the network does not allow automatic work; it stays due"
+        ),
         Event::AuthFailed => tracing::warn!("the server rejected the API key"),
         Event::SyncFailed { message } => tracing::warn!(error = %message, "sync failed"),
         other => tracing::debug!(?other, "sync event"),
@@ -426,7 +437,7 @@ pub struct SyncSignal {
     running: std::sync::atomic::AtomicBool,
     refresh_epoch: std::sync::atomic::AtomicU64,
     tests: std::sync::atomic::AtomicU64,
-    notice: std::sync::Mutex<Option<Notice>>,
+    notices: std::sync::Mutex<std::collections::VecDeque<Notice>>,
     fetch_outcome: std::sync::Mutex<Option<FetchOutcome>>,
 }
 
@@ -453,10 +464,28 @@ pub enum Notice {
         ok: bool,
         /// The username, or the error text.
         message: String,
+        /// Server's version when too old to take favourites.
+        old_version: Option<String>,
     },
-    /// Subscribe or unsubscribe finished. `message` = server's error text on
-    /// failure: foreign, plain text.
-    SubscriptionChanged {
+    /// Server looked for feeds at an address and found none, or several to
+    /// choose from.
+    FeedsFound {
+        /// The address asked about.
+        address: String,
+        /// What it found there. Foreign text.
+        feeds: Vec<vuo_core::model::FoundFeed>,
+    },
+    /// Subscribe finished. `message` = server's error text on failure: foreign,
+    /// plain text.
+    Subscribed {
+        /// Whether the server took the feed.
+        ok: bool,
+        /// The server's error text on failure; empty on success.
+        message: String,
+    },
+    /// Unsubscribe finished. `message` = server's error text on failure:
+    /// foreign, plain text.
+    Unsubscribed {
         /// Whether the server accepted the change.
         ok: bool,
         /// The server's error text on failure; empty on success.
@@ -465,6 +494,8 @@ pub enum Notice {
     /// Feed settings saved, or not. `message` = server's error text: foreign,
     /// plain text.
     FeedUpdated {
+        /// The feed whose settings were sent.
+        feed_id: i64,
         /// Whether the server accepted the change.
         ok: bool,
         /// The server's error text on failure; empty on success.
@@ -473,8 +504,7 @@ pub enum Notice {
     /// Refresh failed. `message` foreign; plain text.
     ///
     /// `auth` separates "server rejected key" from rest: different asks of user
-    /// (fix key vs retry later). Bool, not variant: variant duplicates
-    /// take-and-re-post plumbing on every page draining slot, for one bit.
+    /// (fix key vs retry later).
     ///
     /// On `auth` message EMPTY: server's text for rejected key not actionable;
     /// page supplies fixed translated line.
@@ -487,19 +517,41 @@ pub enum Notice {
 }
 
 impl SyncSignal {
-    /// Called from the worker thread when the mirror changed.
-    pub fn bump(&self) {
+    /// The mirror changed. Called from the worker thread, and from the Qt
+    /// thread for local changes. Returns the generation this made.
+    pub fn bump(&self) -> u64 {
         self.generation
-            .fetch_add(1, std::sync::atomic::Ordering::Release);
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            .wrapping_add(1)
+    }
+
+    /// [`bump`](Self::bump) by a model that already shows its own change:
+    /// moves `seen` along, unless another change it hasn't read came first.
+    pub fn bump_seen(&self, seen: &mut u64) {
+        let generation = self.bump();
+        if seen.wrapping_add(1) == generation {
+            *seen = generation;
+        }
     }
 
     /// Leave result for UI. Called from worker thread.
     ///
+    /// Every subscription or feed change keeps its own notice until taken.
+    /// Connection test and failed sync: only latest counts, replaces its
+    /// predecessor.
+    ///
     /// Poisoned lock ignored, not unwrapped: §9.5 forbids panic unwinding into
     /// Qt frames; dropped notice costs status line, not data.
     pub fn post(&self, notice: Notice) {
-        if let Ok(mut slot) = self.notice.lock() {
-            *slot = Some(notice);
+        if let Ok(mut held) = self.notices.lock() {
+            if matches!(
+                notice,
+                Notice::ConnectionTested { .. } | Notice::SyncFailed { .. }
+            ) {
+                let kind = std::mem::discriminant(&notice);
+                held.retain(|other| std::mem::discriminant(other) != kind);
+            }
+            held.push_back(notice);
         }
     }
 
@@ -535,10 +587,13 @@ impl SyncSignal {
         }
     }
 
-    /// Take the pending notice, if any. Called from the Qt thread.
+    /// Take oldest pending notice caller owns; the rest stay for their pages.
+    /// Called from the Qt thread.
     #[must_use]
-    pub fn take_notice(&self) -> Option<Notice> {
-        self.notice.lock().ok().and_then(|mut slot| slot.take())
+    pub fn take_notice(&self, owned: impl Fn(&Notice) -> bool) -> Option<Notice> {
+        let mut held = self.notices.lock().ok()?;
+        let at = held.iter().position(owned)?;
+        held.remove(at)
     }
 
     /// Raise or lower sync spinner. Raised on Qt thread for user-initiated
@@ -577,6 +632,30 @@ impl SyncSignal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notice_waits_for_its_page_whatever_else_is_posted() {
+        let refused = |message: &str| Notice::Unsubscribed {
+            ok: false,
+            message: message.to_owned(),
+        };
+        let failed = |message: &str| Notice::SyncFailed {
+            auth: false,
+            message: message.to_owned(),
+        };
+        let signal = SyncSignal::default();
+        signal.post(refused("first"));
+        signal.post(failed("old"));
+        signal.post(refused("second"));
+        signal.post(failed("new"));
+
+        let sync = |notice: &Notice| matches!(notice, Notice::SyncFailed { .. });
+        assert_eq!(signal.take_notice(sync), Some(failed("new")));
+        assert_eq!(signal.take_notice(sync), None, "only the latest counts");
+        assert_eq!(signal.take_notice(|_| true), Some(refused("first")));
+        assert_eq!(signal.take_notice(|_| true), Some(refused("second")));
+        assert_eq!(signal.take_notice(|_| true), None);
+    }
 
     #[test]
     fn there_is_no_context_before_startup() {

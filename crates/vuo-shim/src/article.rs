@@ -11,9 +11,9 @@
 //! [`vuo_core::content::Span::render_styled_text`]: escapes every char of foreign
 //! text, emits closed tag set. Whole of §9.3's guarantee for body text; fuzzed.
 //!
-//! Everything else (`ROLE_IMAGE_ALT`, code block contents, table cells) plain
-//! text; QML **must** set `textFormat` explicitly on each. §9.3: *set
-//! `textFormat` explicitly everywhere; never leave it to the default.*
+//! Everything else (`ROLE_IMAGE_ALT`, code block contents) plain text; QML
+//! **must** set `textFormat` explicitly on each. §9.3: *set `textFormat`
+//! explicitly everywhere; never leave it to the default.*
 
 use std::collections::HashMap;
 
@@ -79,13 +79,14 @@ pub const FETCH_FAILED: i32 = 4;
 pub const FETCH_AUTH: i32 = 5;
 
 /// A flattened block, ready for a delegate.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct BlockRow {
     /// One of: `heading`, `paragraph`, `list_item`, `code`, `image`, `table`,
     /// `rule`. String, not enum: this `qmetaobject` has no `qml_register_enum`
     /// on Qt 5.6.
     pub kind: String,
-    /// Qt `StyledText` for text blocks; empty otherwise.
+    /// Qt `StyledText` for text blocks and tables, plain text for code; empty
+    /// otherwise.
     pub text: String,
     /// The same content with no markup at all, for accessibility and search.
     pub plain: String,
@@ -95,7 +96,8 @@ pub struct BlockRow {
     pub quote_depth: i32,
     /// Whether a list item belongs to a numbered list.
     pub ordered: bool,
-    /// A list item's marker: `"3."` for a numbered item, a bullet otherwise.
+    /// A list item's marker: `"3."` for a numbered item, a bullet otherwise,
+    /// empty for text that continues an item.
     pub marker: String,
     /// A list item's nesting depth.
     pub indent: i32,
@@ -163,6 +165,7 @@ fn row_for(block: &RenderBlock) -> BlockRow {
         BlockKind::ListItem {
             ordered,
             number,
+            continued,
             indent,
             spans,
         } => {
@@ -170,6 +173,7 @@ fn row_for(block: &RenderBlock) -> BlockRow {
             row.indent = i32::from(*indent);
             row.marker = match number {
                 Some(n) => format!("{n}."),
+                None if *continued => String::new(),
                 None => "\u{2022}".to_owned(),
             };
             row.text = Span::render_styled_text(spans);
@@ -203,17 +207,7 @@ fn row_for(block: &RenderBlock) -> BlockRow {
             "image"
         }
         BlockKind::Table { rows } => {
-            let mut out = String::new();
-            for cells in rows {
-                for (i, cell) in cells.iter().enumerate() {
-                    if i > 0 {
-                        out.push('\t');
-                    }
-                    out.push_str(&Span::render_plain_text(&cell.spans));
-                }
-                out.push('\n');
-            }
-            row.text = out;
+            row.text = Span::render_styled_table(rows);
             "table"
         }
         BlockKind::Rule => "rule",
@@ -430,15 +424,37 @@ impl ArticleModel {
         let rows: Vec<BlockRow> = document.blocks.iter().map(row_for).collect();
         let blocked = rows.iter().filter(|r| r.needs_consent).count();
 
-        QAbstractListModel::begin_reset_model(self);
-        self.rows = rows;
-        QAbstractListModel::end_reset_model(self);
+        self.show_rows(rows);
 
         self.truncated = document.truncated.is_some();
         self.blockedImages = i32::try_from(blocked).unwrap_or(i32::MAX);
         self.countChanged();
         self.truncatedChanged();
         self.blockedImagesChanged();
+    }
+
+    fn show_rows(&mut self, rows: Vec<BlockRow>) {
+        if rows.len() != self.rows.len() {
+            QAbstractListModel::begin_reset_model(self);
+            self.rows = rows;
+            QAbstractListModel::end_reset_model(self);
+            return;
+        }
+        let changed: Vec<usize> = self
+            .rows
+            .iter()
+            .zip(&rows)
+            .enumerate()
+            .filter(|(_, (held, new))| held != new)
+            .map(|(at, _)| at)
+            .collect();
+        self.rows = rows;
+        for at in changed {
+            if let Ok(row) = i32::try_from(at) {
+                let index = self.row_index(row);
+                self.data_changed(index, index);
+            }
+        }
     }
 
     fn mark_read_delay_ms(&self) -> i32 {
@@ -604,6 +620,30 @@ mod tests {
         );
         assert_eq!(image_ratio((0, 100)), 0.0, "no width is no hint");
         assert_eq!(image_ratio((100, 0)), 0.0, "and neither is no height");
+    }
+
+    #[test]
+    fn only_the_first_paragraph_of_a_list_item_gets_a_marker() {
+        let instance = url::Url::parse("https://miniflux.example/").expect("url");
+        let doc = vuo_core::content::transform(
+            "<ul><li><p>one</p><p>more on one</p></li><li><p>two</p></li></ul>\
+             <ol><li>first<ul><li>inner</li></ul>more on first</li></ol>",
+            &TransformContext::new(instance),
+        );
+        let markers: Vec<String> = doc.blocks.iter().map(|b| row_for(b).marker).collect();
+        assert_eq!(markers, ["\u{2022}", "", "\u{2022}", "1.", "\u{2022}", ""]);
+    }
+
+    #[test]
+    fn a_table_row_carries_its_links() {
+        let instance = url::Url::parse("https://miniflux.example/").expect("url");
+        let doc = vuo_core::content::transform(
+            r#"<table><tr><td>a</td><td><a href="https://s.example/1">b</a></td></tr></table>"#,
+            &TransformContext::new(instance),
+        );
+        let row = row_for(&doc.blocks[0]);
+        assert_eq!(row.kind, "table");
+        assert_eq!(row.text, r#"a | <a href="https://s.example/1">b</a>"#);
     }
 
     #[test]

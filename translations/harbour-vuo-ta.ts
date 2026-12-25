@@ -686,6 +686,34 @@
         <source>The request was refused before it reached Miniflux. Check the proxy in front of your server.</source>
         <translation>கோரிக்கை Miniflux ஐ அடையும் முன்பே நிராகரிக்கப்பட்டது. உங்கள் சேவையகத்தின் முன் உள்ள பதிலாளைச் சரிபார்க்கவும்.</translation>
     </message>
+    <message id="vuo-feeds-notice-unsubscribe-failed">
+        <source>Could not unsubscribe: %1</source>
+        <translation>சந்தாவை நீக்க முடியவில்லை: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-save-failed">
+        <source>Could not save: %1</source>
+        <translation>சேமிக்க முடியவில்லை: %1</translation>
+    </message>
+    <message id="vuo-feeds-notice-add-failed">
+        <source>Could not add the feed: %1</source>
+        <translation>ஊட்டத்தைச் சேர்க்க முடியவில்லை: %1</translation>
+    </message>
+    <message id="vuo-choosefeed-title">
+        <source>Choose a feed</source>
+        <translation>ஊட்டத்தைத் தேர்ந்தெடு</translation>
+    </message>
+    <message id="vuo-feeds-notice-none-found">
+        <source>Could not find a feed at %1</source>
+        <translation>%1 இல் ஊட்டம் எதுவும் கிடைக்கவில்லை</translation>
+    </message>
+    <message id="vuo-settings-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Miniflux 2.3.2 அல்லது அதற்குப் பிந்தைய பதிப்பிற்கு மட்டுமே Vuo பிடித்தவற்றை அனுப்ப முடியும். இந்தச் சேவையகத்தில் Miniflux %1 இயங்குகிறது.</translation>
+    </message>
+    <message id="vuo-setup-test-old-server">
+        <source>Vuo can send favourites only to Miniflux 2.3.2 or later. This server runs Miniflux %1.</source>
+        <translation>Miniflux 2.3.2 அல்லது அதற்குப் பிந்தைய பதிப்பிற்கு மட்டுமே Vuo பிடித்தவற்றை அனுப்ப முடியும். இந்தச் சேவையகத்தில் Miniflux %1 இயங்குகிறது.</translation>
+    </message>
     <message id="vuo-failure-unreachable">
         <source>The server could not be reached.</source>
         <translation>சேவையகத்தை அணுக முடியவில்லை.</translation>
