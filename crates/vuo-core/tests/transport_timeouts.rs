@@ -1,12 +1,5 @@
-//! §9.1: *set timeouts on everything, including connect, read, and total
-//! request duration. A server that accepts a connection and never speaks must
-//! not wedge a sync forever.*
-//!
-//! Three shapes a phone meets on bad network: accepts and says nothing; headers
-//! then mid-body stall; dribbles a byte at a time forever. Last never stalls
-//! long enough for read timeout; only TOTAL deadline stops it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

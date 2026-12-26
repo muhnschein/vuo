@@ -1,6 +1,4 @@
-//! Opening the app tells the worker, which then syncs if one is overdue.
-
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;

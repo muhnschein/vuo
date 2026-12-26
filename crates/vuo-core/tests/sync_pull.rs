@@ -1,6 +1,5 @@
-//! The incremental pull: pagination, the cursor, and deletion detection.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

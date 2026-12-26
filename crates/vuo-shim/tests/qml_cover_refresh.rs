@@ -1,6 +1,5 @@
-//! The minimised app keeps watching a refresh until it ends.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

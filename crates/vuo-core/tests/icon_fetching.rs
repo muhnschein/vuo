@@ -1,12 +1,5 @@
-//! Icon fetching, and starvation hinted by §11's "thundering herd".
-//!
-//! Few icons per sync, not all: §11's answer to first-sync herd. Batching
-//! brings own failure: batch ordered, so permanently undecodable icons at front
-//! re-fetched every sync, feeds behind never get one. Without failure tracking:
-//! 40 requests over five passes, zero icons stored, two good icons never
-//! reached.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

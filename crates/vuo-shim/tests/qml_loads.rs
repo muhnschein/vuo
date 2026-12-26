@@ -1,32 +1,5 @@
-//! Load every QML file in real QML engine, headless.
-//!
-//! §8.1 asks for Silica stubs so QML lints on CI without `SailfishOS` SDK. Qt 5
-//! `qmllint` checks *syntax* only: passes nonexistent types and undeclared
-//! properties (most real QML mistakes).
-//!
-//! This builds real `QQmlEngine`, points at `qml-stubs/` for `Sailfish.Silica`,
-//! registers Vuo types, compiles every page AND INSTANTIATES IT.
-//!
-//! Instantiating matters: QML resolves type and property *names* at compile
-//! time, binding *values* only on creation. Compiling alone passes
-//!
-//!     textFormat: Text.Plaintext        // PlainText, note the capital T
-//!
-//! = §9.3 defence silently off: binding → `undefined`, Qt falls back to
-//! `Text.AutoText`, remote operator's feed title interpreted as rich text.
-//!
-//! Qt reports that as runtime warning, not error; `qmetaobject` exposes no
-//! message handler. So each file loads in CHILD PROCESS (this test binary
-//! re-executed), parent reads its stderr. Also sidesteps
-//! one-`QApplication`-per-process.
-//!
-//! Still blind to delegate bindings: delegates instantiate per row, pages
-//! created with empty models, so bad role inside one never evaluated here.
-//! `qml_api_contract.rs` covers that statically against Rust models.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

@@ -1,12 +1,3 @@
-//! Fuzz JSON response deserialiser and validation.
-//!
-//! Two properties (§9.2):
-//!
-//! 1. Permissive wire types accept *any* JSON object: server versions skew,
-//!    unknown fields must be uninteresting, not fatal.
-//! 2. Validation into strict domain types rejects cleanly, per item. Panic
-//!    would kill sync over one absurd entry.
-
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

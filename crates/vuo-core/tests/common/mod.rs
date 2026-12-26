@@ -1,4 +1,3 @@
-//! (Some fixtures used by only one integration test binary.)
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -7,11 +6,6 @@
 )]
 #![allow(unreachable_pub)]
 #![allow(dead_code)]
-
-//! Mock Miniflux, and fixtures sync tests are written against.
-//!
-//! §8.3: mock HTTP server *is* main new infrastructure; makes milestone 1
-//! possible without phone or server. Plain host toolchain, no network.
 
 use vuo_core::api::{MinifluxClient, Transport, TransportConfig};
 use vuo_core::db::Database;
