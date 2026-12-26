@@ -1,12 +1,5 @@
-//! List holds its place while an article is read over it.
-//!
-//! Real page over real model and mirror: page re-scopes on every return, as page stack
-//! drives it. Probe scrolls down, reads an article, comes back, reads back what the
-//! reader sees at the top edge.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

@@ -1,12 +1,5 @@
-//! Reasons for failures: pages show words of this language, never codes or
-//! core's English.
-//!
-//! Real pages, real `Settings` object and context; worker's answer posted by
-//! test, picked up by page's own poll. Silica stubbed: words checked, not looks.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

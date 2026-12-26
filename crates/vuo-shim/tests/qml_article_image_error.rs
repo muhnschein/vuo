@@ -1,8 +1,4 @@
-//! Article page: image that cannot load says so and loads on a tap.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};
 

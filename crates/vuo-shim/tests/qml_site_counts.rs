@@ -1,9 +1,5 @@
-//! Reading the attached website page counts towards marking the article read.
-//!
-//! `Qt.application.active` turns true only with a window shown, and offscreen
-//! platform has no OpenGL: test runs in child process with software renderer.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

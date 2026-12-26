@@ -1,23 +1,5 @@
-//! §9.1 transport hardening against raw TCP servers.
-//!
-//! `wiremock` well-behaved: wrong tool; cases that matter come from *hostile or
-//! broken* server. Each test hand-writes wire bytes.
-//!
-//! Protects:
-//!
-//! - `Content-Length` lying either direction: header foreign, can't be only
-//!   bound; declared length past cap refused before body read;
-//! - rendered error after real transport failure: URL and query not in message;
-//! - chunked response with no length (how unbounded body really arrives);
-//! - gzip bomb: cap applies to DECOMPRESSED size;
-//! - redirect loop, and protocol-relative `//host` Location (likeliest to slip
-//!   past string-comparison origin check);
-//! - same-origin relative redirect: token IS still sent where it should be
-//!   (test only proving refusals passes on client refusing everything);
-//! - absolute redirect to SECOND raw server: that server hears nothing. §9.1's
-//!   headline rule.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

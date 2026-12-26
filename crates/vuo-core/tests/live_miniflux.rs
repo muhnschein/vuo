@@ -1,29 +1,5 @@
-//! Opt-in integration tests against real Miniflux.
-//!
-//! §8: everything in `make check` runs *"from a clean checkout, with no phone,
-//! no server account, and no network"*. These need server: explicit gate, not
-//! silent skip:
-//!
-//! ```sh
-//! VUO_LIVE_BASE_URL=http://127.0.0.1:8080 \
-//! VUO_LIVE_TOKEN=... \
-//!   cargo test -p vuo-core --features live-integration-tests -- --ignored
-//! ```
-//!
-//! `make live-test` runs that; ephemeral-Miniflux CI job runs it weekly against
-//! pinned container.
-//!
-//! # Why
-//!
-//! §8.3: *the §11 open questions — cursor semantics and bulk-mutation
-//! idempotency — are contract questions about someone else's server. Verifying
-//! them once by hand and writing the answer into a comment means finding out by
-//! regression when the server updates.*
-//!
-//! Not re-testing Vuo logic (mock suite covers it). Testing **assumptions Vuo
-//! makes about Miniflux**; each names assumption it protects.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

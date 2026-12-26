@@ -1,10 +1,5 @@
-//! Failed refresh is told each time, and only while it holds.
-//!
-//! Real page and app window over real model; failures come in as worker posts them.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

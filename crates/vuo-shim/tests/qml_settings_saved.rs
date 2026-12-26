@@ -1,10 +1,5 @@
-//! Settings page stores each switch and menu when it is changed, address and
-//! key only on leaving.
-//!
-//! Closing the app from the page ends the process before QML destroys it.
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

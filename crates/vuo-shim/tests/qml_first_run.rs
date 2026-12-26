@@ -1,13 +1,5 @@
-//! First run: welcome page, then setup, then list; built from URL.
-//!
-//! Root window builds both first-run pages only when no account stored:
-//! named inline, they (and Silica text fields) compiled every start. Here
-//! real root window starts with no account; welcome page is initial page,
-//! Continue replaces it with setup, accepting setup lands on entry list.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,

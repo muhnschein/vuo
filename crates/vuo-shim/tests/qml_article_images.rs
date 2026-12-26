@@ -1,8 +1,4 @@
-//! Article page: loading one website's images leaves reader where they were.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};
 use vuo_core::db::Database;

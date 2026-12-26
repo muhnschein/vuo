@@ -1,13 +1,5 @@
-//! Catalogues: every one holds English's ids, all translated; English loads
-//! under the reader's language, so a missing language or string shows English,
-//! never an id.
-//!
-//! Locale comes from environment at application start, so each case runs in a
-//! child process (this test binary re-executed) with its own `LC_ALL`.
-//!
-//! Run under `QT_QPA_PLATFORM=offscreen`; `make check` sets it.
-
 #![allow(
+    missing_docs,
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
