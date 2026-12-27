@@ -2,9 +2,9 @@
 //!
 //! Inspects UI against `SailfishOS` target's OWN Qt 5.6 and OWN Silica under
 //! qemu, no phone. Answers what stubs can't (e.g. control's `checked` when page
-//! first appears); see `docs/status.md` for standing gaps.
+//! first appears).
 //!
-//! Invocation: docs/sdk-build.md. `QT_LOGGING_TO_CONSOLE=1` required:
+//! Invocation: doc/PROJECT.md §7. `QT_LOGGING_TO_CONSOLE=1` required:
 //! Sailfish's Qt sends qDebug to journald otherwise; console.log vanishes.
 
 fn main() {

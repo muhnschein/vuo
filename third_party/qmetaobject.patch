@@ -13,7 +13,7 @@ and the device entry point does not construct one at all: it uses
 SailfishApp::application(), which returns a QGuiApplication.
 
 Upstream carries this unconditionally, on the released crate and on
-master, with no feature to switch it off. See docs/packaging.md.
+master, with no feature to switch it off. See doc/PROJECT.md.
 
 --- a/src/qtdeclarative.rs
 +++ b/src/qtdeclarative.rs

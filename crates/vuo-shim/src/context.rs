@@ -248,7 +248,7 @@ thread_local! {
 /// panic, no Rust diagnostic, just signal); first run reaches that from QML tap
 /// (no account until user types one). Created here: costs nothing waiting;
 /// account arrives later as channel send. See [`Worker::spawn`] and
-/// docs/testing.md.
+/// doc/PROJECT.md §5.
 pub fn start_worker() {
     let _ = shared_worker();
 }

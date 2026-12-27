@@ -27,7 +27,7 @@ Rebuilds a release from its source and checks it against the published RPM.
 Exit, worst of the copies checked: 0 same file, byte for byte; 1 same files
 inside, different packaging; 2 files differ; 3 couldn't check.
 
-More: docs/verifying.md
+More: doc/VERIFYING.md
 EOF
     exit 3
 }

@@ -1,6 +1,6 @@
 //! Miniflux REST client.
 //!
-//! §4: Miniflux's own REST API with API key. Not Fever, not Google Reader:
+//! Miniflux's own REST API with API key. Not Fever, not Google Reader:
 //! those layers serve other clients, cost fidelity.
 //!
 //! # Request-building invariants

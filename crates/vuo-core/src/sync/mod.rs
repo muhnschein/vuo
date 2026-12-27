@@ -58,7 +58,7 @@ pub struct SyncOptions {
     pub reconcile_interval_secs: i64,
     /// Icons fetched per pass.
     ///
-    /// §11 thundering herd on first sync: 200 feeds fetch icons over several
+    /// No thundering herd on first sync: 200 feeds fetch icons over several
     /// passes, not 200 requests behind first screen.
     pub icons_per_pass: i64,
     /// Skip the outbox flush (used by a read-only refresh).

@@ -1237,7 +1237,7 @@ pub const ICON_ATTEMPTS: i64 = 6;
 
 /// Feed ids whose icon isn't downloaded yet.
 ///
-/// §11 thundering herd on first sync: icons fetched lazily from this list, few
+/// No thundering herd on first sync: icons fetched lazily from this list, few
 /// at a time, not all behind first pull.
 ///
 /// # Errors

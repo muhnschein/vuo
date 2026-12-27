@@ -36,7 +36,7 @@ jobs:
       - name: Remind about digest pinning
         run: |
           if grep -q 'TODO(pin)' .github/workflows/miniflux-integration.yml; then
-            echo "::warning file=.github/workflows/miniflux-integration.yml::Container images are pinned by tag, not by digest (§8.3 asks for digests). See the note at the top of this workflow."
+            echo "::warning file=.github/workflows/miniflux-integration.yml::Container images are pinned by tag, not by digest. See the note at the top of this workflow."
           fi
 
       - name: Start Miniflux

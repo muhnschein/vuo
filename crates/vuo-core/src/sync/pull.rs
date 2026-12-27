@@ -2,7 +2,7 @@
 //!
 //! # Cursor
 //!
-//! §11 first question: *which query parameters give a reliable "changed since"
+//! *Which query parameters give a reliable "changed since"
 //! pull without gaps or unbounded re-fetching, and how are server-side
 //! deletions detected.* Answer, from server source:
 //!

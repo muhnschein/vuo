@@ -43,7 +43,7 @@ on:
   push:
     tags: ["v*", "build-*"]
     branches: [main]
-    paths-ignore: ["docs/**", "*.md"]
+    paths-ignore: ["doc/**", "*.md"]
   pull_request:
     paths:
       - ".github/workflows/rpm.yml"
@@ -318,7 +318,7 @@ jobs:
             echo 'through Storeman if you have it.'
             echo
             echo 'Rebuilds from this tag to the same file, byte for byte:'
-            echo 'see docs/verifying.md.'
+            echo 'see doc/VERIFYING.md.'
             echo
             echo "## Changes"
             echo
