@@ -15,6 +15,8 @@
 //! **must** set `textFormat` explicitly on each. §9.3: *set `textFormat`
 //! explicitly everywhere; never leave it to the default.*
 
+#![allow(non_snake_case)]
+
 use std::collections::HashMap;
 
 use qmetaobject::{
@@ -322,6 +324,12 @@ pub struct ArticleModel {
     article_url: String,
     consented: Vec<url::Url>,
     ctx: Option<std::rc::Rc<AppContext>>,
+}
+
+impl std::fmt::Debug for ArticleModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ArticleModel").finish_non_exhaustive()
+    }
 }
 
 impl ArticleModel {

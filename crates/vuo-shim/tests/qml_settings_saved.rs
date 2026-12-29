@@ -75,6 +75,8 @@ fn call(engine: &mut QmlEngine, name: &str, argument: &str) -> String {
         .unwrap_or_default()
 }
 
+type Holds = fn(&Account) -> bool;
+
 #[test]
 fn a_changed_setting_is_stored_while_the_page_is_still_open() {
     if std::env::var_os(CHILD).is_none() {
@@ -117,7 +119,6 @@ fn a_changed_setting_is_stored_while_the_page_is_still_open() {
     assert_eq!(call(&mut engine, "open", &page), "ready");
     assert_eq!(call(&mut engine, "type", "http://127.0.0.2"), "done");
 
-    type Holds = fn(&Account) -> bool;
     let changes: [(&str, &str, Holds); 7] = [
         ("chooseLast", "Mark as read when opened", |a| {
             a.mark_read_delay_index == 4

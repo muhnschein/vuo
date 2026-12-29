@@ -30,27 +30,6 @@
 //! becomes something UI draws.
 
 #![forbid(unsafe_code)]
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::string_slice,
-        clippy::arithmetic_side_effects,
-        clippy::let_underscore_must_use,
-        clippy::panic_in_result_fn,
-        clippy::unwrap_in_result,
-        clippy::get_unwrap
-    )
-)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::indexing_slicing,
-        clippy::integer_division,
-    )
-)]
 
 pub mod api;
 pub mod content;

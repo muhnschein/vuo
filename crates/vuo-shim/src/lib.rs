@@ -30,27 +30,6 @@
 //! plain integers (see [`models::Scope::from_qml`]) and strings, not registered
 //! types.
 
-#![allow(non_snake_case)]
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::string_slice,
-        clippy::arithmetic_side_effects,
-        clippy::let_underscore_must_use,
-        clippy::panic_in_result_fn,
-        clippy::unwrap_in_result,
-        clippy::get_unwrap
-    )
-)]
-#![cfg_attr(
-    test,
-    allow(
-        clippy::unwrap_used,
-        clippy::expect_used,
-        clippy::panic,
-        clippy::indexing_slicing
-    )
-)]
 #![allow(clippy::needless_pass_by_value)]
 
 pub mod arrivals;
@@ -83,6 +62,7 @@ pub fn register_qml_types() {
 /// # Safety
 ///
 /// Must be called from the Qt thread, once, before any QML is loaded.
+#[allow(unsafe_code)]
 #[no_mangle]
 pub extern "C" fn vuo_register_qml_types() {
     register_qml_types();

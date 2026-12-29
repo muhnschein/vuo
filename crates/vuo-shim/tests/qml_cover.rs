@@ -4,7 +4,7 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    clippy::borrow_as_ptr
+    clippy::arithmetic_side_effects
 )]
 
 use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};
@@ -59,6 +59,72 @@ const PROBE_QML: &str = r"
     }
 ";
 
+macro_rules! call {
+    ($engine:expr, $name:expr $(, $arg:expr)*) => {{
+        let result = $engine.invoke_method(
+            $name.into(),
+            &[$(QVariant::from($arg)),*],
+        );
+        QString::from_qvariant(result)
+            .map(|value| value.to_string())
+            .unwrap_or_default()
+    }};
+}
+
+macro_rules! get {
+    ($engine:expr, $name:expr, $property:expr) => {
+        call!(
+            $engine,
+            "get",
+            QString::from($name),
+            QString::from($property)
+        )
+    };
+}
+
+macro_rules! number {
+    ($text:expr) => {{
+        let text = $text;
+        text.parse::<f64>()
+            .unwrap_or_else(|_| panic!("not a number: {text:?}"))
+    }};
+}
+
+macro_rules! mask {
+    ($engine:expr, $key:expr) => {{
+        let source = get!($engine, "textArt", "source");
+        let expected = format!("art/cover/{}.png", $key);
+        assert!(
+            source.ends_with(&expected),
+            "the cover must draw the mask painted around its count: \
+             expected a source ending in {expected:?}, got {source:?}"
+        );
+        let edge = get!($engine, "textArt", "edgeSource");
+        if $key == NONE {
+            assert_eq!(
+                edge, "",
+                "with nothing unread the cover must draw no outline"
+            );
+        } else {
+            let expected_edge = format!("art/cover/{}-edge.png", $key);
+            assert!(
+                edge.ends_with(&expected_edge),
+                "the cover's outline must come from the same count as its \
+                 pattern: expected an edgeSource ending in {expected_edge:?}, \
+                 got {edge:?}"
+            );
+        }
+    }};
+}
+
+macro_rules! sinks {
+    ($engine:expr, $expected:expr, $why:expr) => {{
+        let from = number!(get!($engine, "textArt", "fadeOutFrom"));
+        let to = number!(get!($engine, "textArt", "fadeOutTo"));
+        assert_eq!(to > from, $expected, "{}: {from} to {to}", $why);
+    }};
+}
+
 fn repo_root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -96,188 +162,148 @@ fn the_cover_names_the_mask_for_its_count_and_says_how_sync_is() {
     );
     engine.add_import_path(QString::from(stubs_dir().to_string_lossy().into_owned()));
     engine.load_data(QByteArray::from(PROBE_QML));
-
-    macro_rules! call {
-        ($name:expr $(, $arg:expr)*) => {{
-            let result = engine.invoke_method(
-                $name.into(),
-                &[$(QVariant::from($arg)),*],
-            );
-            QString::from_qvariant(result)
-                .map(|value| value.to_string())
-                .unwrap_or_default()
-        }};
-    }
-    macro_rules! get {
-        ($name:expr, $property:expr) => {
-            call!("get", QString::from($name), QString::from($property))
-        };
-    }
-    macro_rules! number {
-        ($text:expr) => {{
-            let text = $text;
-            text.parse::<f64>()
-                .unwrap_or_else(|_| panic!("not a number: {text:?}"))
-        }};
-    }
-    macro_rules! mask {
-        ($key:expr) => {{
-            let source = get!("textArt", "source");
-            let expected = format!("art/cover/{}.png", $key);
-            assert!(
-                source.ends_with(&expected),
-                "the cover must draw the mask painted around its count: \
-                 expected a source ending in {expected:?}, got {source:?}"
-            );
-            let edge = get!("textArt", "edgeSource");
-            if $key == NONE {
-                assert_eq!(
-                    edge, "",
-                    "with nothing unread the cover must draw no outline"
-                );
-            } else {
-                let expected_edge = format!("art/cover/{}-edge.png", $key);
-                assert!(
-                    edge.ends_with(&expected_edge),
-                    "the cover's outline must come from the same count as its \
-                     pattern: expected an edgeSource ending in {expected_edge:?}, \
-                     got {edge:?}"
-                );
-            }
-        }};
-    }
+    let engine = &mut engine;
 
     assert_eq!(
-        call!("load", QString::from(cover_url())),
+        call!(engine, "load", QString::from(cover_url())),
         "ok",
         "the cover did not load"
     );
 
-    mask!(NONE);
+    the_mask_follows_the_count(engine);
+    the_texture_is_whole(engine);
+    a_refresh_takes_the_status_line_and_gives_it_back(engine);
+    a_failed_refresh_is_told_in_the_covers_own_words(engine);
+}
+
+fn the_mask_follows_the_count(engine: &mut QmlEngine) {
+    mask!(engine, NONE);
     assert_eq!(
-        get!("unreadTotal", "text"),
+        get!(engine, "unreadTotal", "text"),
         "0",
         "the count must be there as data from the start"
     );
-    assert_eq!(call!("count", 1), "ok");
-    mask!("1");
-    assert_eq!(call!("count", 0), "ok");
-    mask!(NONE);
-    assert_eq!(get!("unreadTotal", "text"), "0");
-    assert_eq!(call!("count", 4), "ok");
-    mask!("4");
-    assert_eq!(get!("unreadTotal", "text"), "4");
-    assert_eq!(call!("count", 99), "ok");
-    mask!("99");
-    assert_eq!(get!("unreadTotal", "text"), "99");
+    assert_eq!(call!(engine, "count", 1), "ok");
+    mask!(engine, "1");
+    assert_eq!(call!(engine, "count", 0), "ok");
+    mask!(engine, NONE);
+    assert_eq!(get!(engine, "unreadTotal", "text"), "0");
+    assert_eq!(call!(engine, "count", 4), "ok");
+    mask!(engine, "4");
+    assert_eq!(get!(engine, "unreadTotal", "text"), "4");
+    assert_eq!(call!(engine, "count", 99), "ok");
+    mask!(engine, "99");
+    assert_eq!(get!(engine, "unreadTotal", "text"), "99");
 
-    assert_eq!(call!("count", 100), "ok");
-    mask!("99+");
-    assert_eq!(get!("unreadTotal", "text"), "99+");
-    assert_eq!(call!("count", 1234), "ok");
-    mask!("99+");
-    assert_eq!(get!("unreadTotal", "text"), "99+");
+    assert_eq!(call!(engine, "count", 100), "ok");
+    mask!(engine, "99+");
+    assert_eq!(get!(engine, "unreadTotal", "text"), "99+");
+    assert_eq!(call!(engine, "count", 1234), "ok");
+    mask!(engine, "99+");
+    assert_eq!(get!(engine, "unreadTotal", "text"), "99+");
 
-    assert_eq!(call!("count", -3), "ok");
-    mask!(NONE);
-    assert_eq!(get!("unreadTotal", "text"), "0");
-    assert_eq!(call!("count", 4), "ok");
-    mask!("4");
+    assert_eq!(call!(engine, "count", -3), "ok");
+    mask!(engine, NONE);
+    assert_eq!(get!(engine, "unreadTotal", "text"), "0");
+    assert_eq!(call!(engine, "count", 4), "ok");
+    mask!(engine, "4");
+}
 
-    let fade_from = number!(get!("textArt", "fadeFrom"));
-    let fade_to = number!(get!("textArt", "fadeTo"));
+fn the_texture_is_whole(engine: &mut QmlEngine) {
+    let fade_from = number!(get!(engine, "textArt", "fadeFrom"));
+    let fade_to = number!(get!(engine, "textArt", "fadeTo"));
     assert!(
         fade_to <= fade_from,
         "the cover's texture must not fade in over a band: {fade_from} to {fade_to}"
     );
     assert_eq!(
-        number!(get!("textArt", "clearRadius")),
+        number!(get!(engine, "textArt", "clearRadius")),
         0.0,
         "the cover's texture must not have a disc cleared out of it"
     );
+}
 
-    macro_rules! sinks {
-        ($expected:expr, $why:expr) => {{
-            let from = number!(get!("textArt", "fadeOutFrom"));
-            let to = number!(get!("textArt", "fadeOutTo"));
-            assert_eq!(to > from, $expected, "{}: {from} to {to}", $why);
-        }};
-    }
-
+fn a_refresh_takes_the_status_line_and_gives_it_back(engine: &mut QmlEngine) {
     assert_eq!(
-        get!("syncStatus", "visible"),
+        get!(engine, "syncStatus", "visible"),
         "false",
         "nothing to say while sync is idle and well"
     );
     sinks!(
+        engine,
         false,
         "the texture must be whole while there is no status to make room for"
     );
-    assert_eq!(get!("syncStatusLabel", "text"), "");
-    assert_eq!(call!("syncing", true), "ok");
-    assert_eq!(get!("syncStatus", "visible"), "true");
+    assert_eq!(get!(engine, "syncStatusLabel", "text"), "");
+    assert_eq!(call!(engine, "syncing", true), "ok");
+    assert_eq!(get!(engine, "syncStatus", "visible"), "true");
     sinks!(
+        engine,
         true,
         "the texture must give the status line room while it is shown"
     );
-    assert_eq!(get!("syncStatusLabel", "text"), "Refreshing");
+    assert_eq!(get!(engine, "syncStatusLabel", "text"), "Refreshing");
 
     assert_eq!(
-        call!("fits"),
+        call!(engine, "fits"),
         "fits",
         "the status row must fit at full width"
     );
-    assert_eq!(call!("narrow", 120), "ok");
+    assert_eq!(call!(engine, "narrow", 120), "ok");
     assert_eq!(
-        call!("fits"),
+        call!(engine, "fits"),
         "fits",
         "the status row must stay inside a cover too narrow for its line"
     );
     assert!(
-        number!(get!("syncStatusLabel", "lineCount")) > 1.0,
+        number!(get!(engine, "syncStatusLabel", "lineCount")) > 1.0,
         "a line that cannot fit must wrap rather than overflow"
     );
-    assert_eq!(call!("narrow", 240), "ok");
+    assert_eq!(call!(engine, "narrow", 240), "ok");
 
     assert_eq!(
-        get!("unreadTotal", "text"),
+        get!(engine, "unreadTotal", "text"),
         "4",
         "the count must survive a refresh; it is the one thing the cover is for"
     );
-    mask!("4");
-    assert_eq!(call!("syncing", false), "ok");
-    assert_eq!(get!("syncStatus", "visible"), "false");
+    mask!(engine, "4");
+    assert_eq!(call!(engine, "syncing", false), "ok");
+    assert_eq!(get!(engine, "syncStatus", "visible"), "false");
     sinks!(
+        engine,
         false,
         "the texture must come back when the status it made room for goes"
     );
-    assert_eq!(get!("syncStatusLabel", "text"), "");
+    assert_eq!(get!(engine, "syncStatusLabel", "text"), "");
+}
 
+fn a_failed_refresh_is_told_in_the_covers_own_words(engine: &mut QmlEngine) {
     assert_eq!(
         call!(
+            engine,
             "failure",
             QString::from("<b>500</b> from feeds.example"),
             false
         ),
         "ok"
     );
-    assert_eq!(get!("syncStatus", "visible"), "true");
-    sinks!(true, "a warning needs the same room as a spinner");
+    assert_eq!(get!(engine, "syncStatus", "visible"), "true");
+    sinks!(engine, true, "a warning needs the same room as a spinner");
     assert_eq!(
-        get!("syncStatusLabel", "text"),
+        get!(engine, "syncStatusLabel", "text"),
         "Refresh failed",
         "the cover must say its own fixed line, never the server's text"
     );
     assert_eq!(
-        call!("failure", QString::from(""), true),
+        call!(engine, "failure", QString::from(""), true),
         "ok",
         "a rejected key is reported without any server text"
     );
-    assert_eq!(get!("syncStatusLabel", "text"), "Sign-in failed");
-    mask!("4");
+    assert_eq!(get!(engine, "syncStatusLabel", "text"), "Sign-in failed");
+    mask!(engine, "4");
 
     assert_eq!(
-        call!("tap", QString::from("refreshAction")),
+        call!(engine, "tap", QString::from("refreshAction")),
         "refresh 1",
         "the refresh action must ask for a refresh"
     );

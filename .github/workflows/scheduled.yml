@@ -39,7 +39,7 @@ jobs:
         with:
           key: next-stable
       - run: rustc +stable --version
-      - run: cargo +stable clippy --locked --workspace --all-targets -- -D warnings
+      - run: make clippy CARGO="cargo +stable"
 
   leak-check:
     runs-on: ubuntu-latest

@@ -70,7 +70,7 @@ impl Span {
     /// An unstyled, unlinked span.
     #[must_use]
     pub fn plain(text: impl Into<String>) -> Self {
-        Span {
+        Self {
             text: text.into(),
             style: SpanStyle::default(),
             link: None,
@@ -91,7 +91,7 @@ impl Span {
     /// UI must set `textFormat: Text.StyledText` explicitly on whatever renders
     /// it, never default (§9.3).
     #[must_use]
-    pub fn render_styled_text(spans: &[Span]) -> String {
+    pub fn render_styled_text(spans: &[Self]) -> String {
         let mut out = String::new();
         for span in spans {
             let mut open: Vec<&str> = Vec::new();
@@ -137,7 +137,7 @@ impl Span {
             .map(|row| {
                 let cells: Vec<String> = row
                     .iter()
-                    .map(|cell| Span::render_styled_text(&cell.spans))
+                    .map(|cell| Self::render_styled_text(&cell.spans))
                     .collect();
                 cells.join(" | ")
             })
@@ -149,7 +149,7 @@ impl Span {
     ///
     /// For `Text.PlainText` rendering and accessibility.
     #[must_use]
-    pub fn render_plain_text(spans: &[Span]) -> String {
+    pub fn render_plain_text(spans: &[Self]) -> String {
         spans.iter().map(|s| s.text.as_str()).collect()
     }
 }
@@ -306,7 +306,7 @@ impl RenderBlock {
     /// A block outside any blockquote.
     #[must_use]
     pub fn new(kind: BlockKind) -> Self {
-        RenderBlock {
+        Self {
             kind,
             quote_depth: 0,
         }
@@ -315,7 +315,7 @@ impl RenderBlock {
     /// Block inside `quote_depth` nested blockquotes. Not clamped here.
     #[must_use]
     pub fn quoted(kind: BlockKind, quote_depth: u8) -> Self {
-        RenderBlock { kind, quote_depth }
+        Self { kind, quote_depth }
     }
 
     /// Block text without markup, for search indexing and previews.

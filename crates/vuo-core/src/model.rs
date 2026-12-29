@@ -81,15 +81,15 @@ impl EntryStatus {
     #[must_use]
     pub fn as_api_str(self) -> &'static str {
         match self {
-            EntryStatus::Unread => "unread",
-            EntryStatus::Read => "read",
+            Self::Unread => "unread",
+            Self::Read => "read",
         }
     }
 
     /// `true` for [`EntryStatus::Read`].
     #[must_use]
     pub fn is_read(self) -> bool {
-        matches!(self, EntryStatus::Read)
+        matches!(self, Self::Read)
     }
 }
 
@@ -239,13 +239,13 @@ impl ImageFormat {
     #[must_use]
     pub fn mime_type(self) -> &'static str {
         match self {
-            ImageFormat::Png => "image/png",
-            ImageFormat::Jpeg => "image/jpeg",
-            ImageFormat::Gif => "image/gif",
-            ImageFormat::WebP => "image/webp",
-            ImageFormat::Bmp => "image/bmp",
-            ImageFormat::Ico => "image/x-icon",
-            ImageFormat::Svg => "image/svg+xml",
+            Self::Png => "image/png",
+            Self::Jpeg => "image/jpeg",
+            Self::Gif => "image/gif",
+            Self::WebP => "image/webp",
+            Self::Bmp => "image/bmp",
+            Self::Ico => "image/x-icon",
+            Self::Svg => "image/svg+xml",
         }
     }
 }
@@ -280,7 +280,7 @@ impl ServerVersion {
             "x" => u32::MAX,
             number => number.parse().unwrap_or(0),
         };
-        Some(ServerVersion {
+        Some(Self {
             raw: raw.trim().to_owned(),
             major,
             minor,
@@ -327,7 +327,7 @@ impl ServerVersion {
 
 impl Default for ServerVersion {
     fn default() -> Self {
-        ServerVersion {
+        Self {
             raw: "unknown".to_owned(),
             major: 2,
             minor: 0,

@@ -60,17 +60,17 @@ pub enum TransportKind {
 impl fmt::Display for TransportKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let s = match self {
-            TransportKind::Connect => "could not reach the server",
-            TransportKind::Tls => {
+            Self::Connect => "could not reach the server",
+            Self::Tls => {
                 "the server does not use https, or its certificate could not be verified. \
                  Your own CA certificate can be added in the settings"
             }
-            TransportKind::Timeout => "timed out",
-            TransportKind::BodyTooLarge => "response body exceeded the size cap",
-            TransportKind::RedirectRefused => "redirect refused by policy",
-            TransportKind::Moved => "the server redirects to another address",
-            TransportKind::Cancelled => "cancelled",
-            TransportKind::Other => "transport error",
+            Self::Timeout => "timed out",
+            Self::BodyTooLarge => "response body exceeded the size cap",
+            Self::RedirectRefused => "redirect refused by policy",
+            Self::Moved => "the server redirects to another address",
+            Self::Cancelled => "cancelled",
+            Self::Other => "transport error",
         };
         f.write_str(s)
     }
@@ -184,7 +184,7 @@ impl Error {
     /// Pull loop: drop row and continue vs abort sync.
     #[must_use]
     pub fn is_item_local(&self) -> bool {
-        matches!(self, Error::Item { .. })
+        matches!(self, Self::Item { .. })
     }
 
     /// `true` when server rejects this payload forever: drop queued intent,
@@ -202,7 +202,7 @@ impl Error {
     pub fn is_permanently_rejected(&self) -> bool {
         matches!(
             self,
-            Error::Http { status, .. }
+            Self::Http { status, .. }
                 if matches!(status, 400 | 411 | 413 | 414 | 415 | 422 | 431)
         )
     }
@@ -218,15 +218,15 @@ impl Error {
     #[must_use]
     pub fn is_transient(&self) -> bool {
         match self {
-            Error::Transport { kind, .. } => !matches!(
+            Self::Transport { kind, .. } => !matches!(
                 kind,
                 TransportKind::RedirectRefused
                     | TransportKind::Moved
                     | TransportKind::BodyTooLarge
                     | TransportKind::Cancelled
             ),
-            Error::Http { status, .. } => *status == 429 || (500..600).contains(status),
-            Error::Db(_) => true,
+            Self::Http { status, .. } => *status == 429 || (500..600).contains(status),
+            Self::Db(_) => true,
             _ => false,
         }
     }
@@ -238,7 +238,7 @@ impl Error {
     pub fn is_auth_failure(&self) -> bool {
         matches!(
             self,
-            Error::Http {
+            Self::Http {
                 status: 401 | 403,
                 ..
             }
@@ -254,7 +254,7 @@ impl Error {
     #[must_use]
     pub fn reason(&self) -> String {
         let (code, detail) = match self {
-            Error::Transport { kind, detail, .. } => match kind {
+            Self::Transport { kind, detail, .. } => match kind {
                 TransportKind::Connect => ("connect", None),
                 TransportKind::Tls => ("tls", None),
                 TransportKind::Timeout => ("timeout", None),
@@ -263,28 +263,28 @@ impl Error {
                 TransportKind::BodyTooLarge => ("answer", None),
                 TransportKind::Cancelled | TransportKind::Other => ("interrupted", None),
             },
-            Error::Http {
+            Self::Http {
                 status: 401 | 403,
                 message,
                 ..
             } => (if message.is_some() { "key" } else { "proxy" }, None),
-            Error::Http {
+            Self::Http {
                 message: Some(message),
                 ..
             } => ("server", Some(message.clone())),
-            Error::Http { status, .. } => ("status", Some(status.to_string())),
-            Error::Protocol(_) | Error::Item { .. } => ("answer", None),
-            Error::Db(_) | Error::Migration { .. } => ("storage", None),
-            Error::Address(_) => ("address", None),
-            Error::CustomCa(_) => ("certificate", None),
-            Error::AnotherAccount => ("account", None),
-            Error::Config(_) | Error::Content(_) | Error::Cancelled => ("other", None),
+            Self::Http { status, .. } => ("status", Some(status.to_string())),
+            Self::Protocol(_) | Self::Item { .. } => ("answer", None),
+            Self::Db(_) | Self::Migration { .. } => ("storage", None),
+            Self::Address(_) => ("address", None),
+            Self::CustomCa(_) => ("certificate", None),
+            Self::AnotherAccount => ("account", None),
+            Self::Config(_) | Self::Content(_) | Self::Cancelled => ("other", None),
         };
         format!("{code}|{}", detail.unwrap_or_else(|| self.to_string()))
     }
 
     pub(crate) fn item(kind: &'static str, id: Option<i64>, reason: impl Into<String>) -> Self {
-        Error::Item {
+        Self::Item {
             kind,
             id,
             reason: reason.into(),
@@ -294,7 +294,7 @@ impl Error {
 
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {
-        Error::Db(e.to_string())
+        Self::Db(e.to_string())
     }
 }
 

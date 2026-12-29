@@ -43,15 +43,20 @@ fn a_mark_feed_read_is_not_lost_to_a_concurrent_sync() {
         )?;
         assert_eq!(unread, 5);
 
-        let _ = timer.with_tx(|t| {
+        let pulled = timer.with_tx(|t| {
             t.execute("UPDATE entries SET title = 'pulled' WHERE id = 1", [])?;
             Ok(())
         });
 
-        outbox::queue_mark_feed_read(tx, 1, 100)
+        Ok((pulled, outbox::queue_mark_feed_read(tx, 1, 100)?))
     });
 
-    let queued = result.expect("the user's mark-feed-read must survive a concurrent sync");
+    let (pulled, queued) =
+        result.expect("the user's mark-feed-read must survive a concurrent sync");
+    assert!(
+        pulled.is_err(),
+        "the sync must not write in the middle of the user's mark"
+    );
     assert_eq!(queued, 5);
     assert_eq!(outbox::len(ui.conn()).expect("outbox"), 5);
     assert_eq!(store::unread_count(ui.conn()).expect("unread"), 0);
@@ -162,10 +167,9 @@ fn two_processes_can_open_a_fresh_mirror_at_once() {
     use std::sync::{Arc, Barrier};
 
     let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("fresh.sqlite");
 
-    for _ in 0..5 {
-        let _ = std::fs::remove_file(&path);
+    for round in 0..5 {
+        let path = dir.path().join(format!("fresh-{round}.sqlite"));
         let barrier = Arc::new(Barrier::new(4));
         let mut handles = Vec::new();
 

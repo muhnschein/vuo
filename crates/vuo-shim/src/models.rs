@@ -21,6 +21,8 @@
 //! [`crate::article`] (only place markup generated); QML sets `Text.StyledText`
 //! there.
 
+#![allow(non_snake_case)]
+
 use std::collections::{HashMap, HashSet};
 
 use qmetaobject::{
@@ -72,7 +74,7 @@ struct SearchGroup {
 
 impl Default for SearchGroup {
     fn default() -> Self {
-        SearchGroup {
+        Self {
             shown: SEARCH_FIRST_PAGE,
             loads: 0,
         }
@@ -232,7 +234,7 @@ pub struct EntryRow {
 
 impl EntryRow {
     fn found(hit: &store::SearchHit, query: Option<&SearchQuery>) -> Self {
-        let mut row = EntryRow::from(&hit.row);
+        let mut row = Self::from(&hit.row);
         row.match_kind = match hit.kind {
             MatchKind::Title => "title",
             MatchKind::Feed => "feed",
@@ -253,7 +255,7 @@ impl EntryRow {
 
 impl EntryRow {
     fn feed_found(feed: &store::FeedMatch, query: Option<&SearchQuery>) -> Self {
-        EntryRow {
+        Self {
             id: feed.id.get().saturating_neg(),
             feed_id: feed.id.get(),
             title: feed.title.clone(),
@@ -261,14 +263,14 @@ impl EntryRow {
             match_kind: "feed",
             title_styled: query.map(|q| q.highlight(&feed.title)).unwrap_or_default(),
             unread_count: feed.unread,
-            ..EntryRow::default()
+            ..Self::default()
         }
     }
 }
 
 impl From<&store::EntryListRow> for EntryRow {
     fn from(e: &store::EntryListRow) -> Self {
-        EntryRow {
+        Self {
             id: e.id.get(),
             feed_id: e.feed_id.get(),
             title: e.title.clone(),
@@ -278,7 +280,7 @@ impl From<&store::EntryListRow> for EntryRow {
             published: e.published_at.unwrap_or(0),
             reading_time: e.reading_time,
             url: e.url.clone().unwrap_or_default(),
-            ..EntryRow::default()
+            ..Self::default()
         }
     }
 }
@@ -562,30 +564,30 @@ pub enum Scope {
 impl Scope {
     fn to_filter(self) -> Option<store::EntryFilter> {
         match self {
-            Scope::Unread => Some(store::EntryFilter::Unread),
-            Scope::Starred => Some(store::EntryFilter::Starred),
-            Scope::All => Some(store::EntryFilter::All),
-            Scope::Feed(id) => Some(store::EntryFilter::Feed(id)),
-            Scope::Category(id) => Some(store::EntryFilter::Category(id)),
-            Scope::Search => None,
+            Self::Unread => Some(store::EntryFilter::Unread),
+            Self::Starred => Some(store::EntryFilter::Starred),
+            Self::All => Some(store::EntryFilter::All),
+            Self::Feed(id) => Some(store::EntryFilter::Feed(id)),
+            Self::Category(id) => Some(store::EntryFilter::Category(id)),
+            Self::Search => None,
         }
     }
 
     fn keeps_place(self) -> bool {
-        !matches!(self, Scope::Unread | Scope::Starred)
+        !matches!(self, Self::Unread | Self::Starred)
     }
 
     /// Decode integer pair QML passes. No `QEnum` registration on Qt 5.6 here:
     /// scope crosses as two ints.
     #[must_use]
-    pub fn from_qml(kind: i32, id: i64) -> Scope {
+    pub fn from_qml(kind: i32, id: i64) -> Self {
         match kind {
-            1 => Scope::Starred,
-            2 => Scope::All,
-            3 => Scope::Feed(id),
-            4 => Scope::Category(id),
-            5 => Scope::Search,
-            _ => Scope::Unread,
+            1 => Self::Starred,
+            2 => Self::All,
+            3 => Self::Feed(id),
+            4 => Self::Category(id),
+            5 => Self::Search,
+            _ => Self::Unread,
         }
     }
 }
@@ -676,6 +678,12 @@ pub struct EntryModel {
     feed_chrome: std::rc::Rc<HashMap<i64, crate::context::FeedChrome>>,
     seen_running: bool,
     ctx: Option<std::rc::Rc<AppContext>>,
+}
+
+impl std::fmt::Debug for EntryModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EntryModel").finish_non_exhaustive()
+    }
 }
 
 impl EntryModel {
@@ -1520,6 +1528,12 @@ struct EditsUnderway {
     as_sent: FeedRow,
 }
 
+impl std::fmt::Debug for FeedModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FeedModel").finish_non_exhaustive()
+    }
+}
+
 impl FeedModel {
     /// Give model context explicitly, load list. Tests only; QML-built model
     /// uses installed context.
@@ -1633,7 +1647,6 @@ impl FeedModel {
             .map(|r| r.id)
     }
 
-    #[allow(clippy::fn_params_excessive_bools)]
     fn updateFeed(
         &mut self,
         feed_id: i64,
@@ -2833,16 +2846,20 @@ mod row_decoration_tests {
         assert_eq!(ids(&model), vec![6, 5], "filters off: both again");
     }
 
-    #[test]
-    fn a_search_model_lists_what_its_text_matches() {
-        let (_dir, ctx) = seeded();
+    fn harbour_context() -> (tempfile::TempDir, std::rc::Rc<AppContext>) {
+        let (dir, ctx) = seeded();
         let mut harbour = unread_entry(5);
         harbour.title = "Harbour at dusk".to_owned();
         put(&ctx, &harbour);
         let mut walk = unread_entry(6);
         walk.content = "<p>A walk by the <b>harbour</b></p>".to_owned();
         put(&ctx, &walk);
+        (dir, ctx)
+    }
 
+    #[test]
+    fn a_search_model_lists_what_its_text_matches() {
+        let (_dir, ctx) = harbour_context();
         let mut model = EntryModel::default();
         model.attach(std::rc::Rc::clone(&ctx));
         model.setScope(5, 0);
@@ -2891,7 +2908,14 @@ mod row_decoration_tests {
             (0, 0, 1),
             "and the counts follow the search"
         );
+    }
 
+    #[test]
+    fn a_search_model_lists_a_feed_its_text_names() {
+        let (_dir, ctx) = harbour_context();
+        let mut model = EntryModel::default();
+        model.attach(std::rc::Rc::clone(&ctx));
+        model.setScope(5, 0);
         model.setSearch("tagesschau".into());
         settle(&mut model);
         assert_eq!(ids(&model), vec![-1], "the feed, not its three articles");
@@ -2933,7 +2957,11 @@ mod row_decoration_tests {
                 ("text", false)
             ]
         );
+    }
 
+    #[test]
+    fn a_search_set_before_its_scope_runs_and_other_lists_ignore_it() {
+        let (_dir, ctx) = harbour_context();
         let mut early = EntryModel::default();
         early.attach(std::rc::Rc::clone(&ctx));
         early.setSearch("dusk".into());

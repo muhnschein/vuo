@@ -36,16 +36,16 @@ macro_rules! require_entries {
 }
 
 async fn own_entry(client: &MinifluxClient, slot: usize, what: &str) -> (EntryId, String) {
+    let needed = slot.saturating_add(1);
     let (page, _) = client
-        .entries(&EntriesQuery::keyset(u32::try_from(slot + 1).unwrap()))
+        .entries(&EntriesQuery::keyset(u32::try_from(needed).unwrap()))
         .await
         .expect("the entry listing");
     let have = page.entries.len();
     assert!(
         have > slot,
-        "the live instance has {have} entries; {what} needs at least {}. Seed it \
-         before running: a green run against an empty instance proves nothing.",
-        slot + 1
+        "the live instance has {have} entries; {what} needs at least {needed}. Seed it \
+         before running: a green run against an empty instance proves nothing."
     );
     let entry = &page.entries[slot];
     (EntryId(entry.id), entry.status.clone())
@@ -221,6 +221,8 @@ async fn changed_after_is_bumped_by_our_own_writes() {
 #[tokio::test]
 #[ignore = "needs a real Miniflux instance"]
 async fn the_entry_ids_endpoint_matches_its_declared_total() {
+    const LIMIT: u32 = 1000;
+    let counted = |ids: &[i64]| i64::try_from(ids.len()).unwrap();
     let client = live_client();
     let version = client.version().await.expect("version");
     assert!(
@@ -229,7 +231,6 @@ async fn the_entry_ids_endpoint_matches_its_declared_total() {
          instance says {}",
         version.raw
     );
-    const LIMIT: u32 = 1000;
     let ids = client
         .entry_ids(&EntriesQuery::default().with_limit(LIMIT), 0)
         .await
@@ -238,14 +239,14 @@ async fn the_entry_ids_endpoint_matches_its_declared_total() {
 
     if ids.total <= i64::from(LIMIT) {
         assert_eq!(
-            ids.entry_ids.len() as i64,
+            counted(&ids.entry_ids),
             ids.total,
             "one page holds the whole listing, so the ids must match the declared total"
         );
     } else {
         let mut collected: Vec<i64> = ids.entry_ids.clone();
         let mut offset: u32 = LIMIT;
-        while (collected.len() as i64) < ids.total {
+        while counted(&collected) < ids.total {
             let page = client
                 .entry_ids(&EntriesQuery::default().with_limit(LIMIT), offset)
                 .await
@@ -257,7 +258,7 @@ async fn the_entry_ids_endpoint_matches_its_declared_total() {
             collected.extend(page.entry_ids);
         }
         assert_eq!(
-            collected.len() as i64,
+            counted(&collected),
             ids.total,
             "paging the listing must yield exactly the declared total"
         );

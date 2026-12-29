@@ -4,7 +4,6 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-#![allow(unreachable_pub)]
 #![allow(dead_code)]
 
 use vuo_core::api::{MinifluxClient, Transport, TransportConfig};
@@ -13,8 +12,7 @@ use vuo_core::redact::ApiToken;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// Build a client pointed at a mock server.
-pub fn client_for(server: &MockServer) -> MinifluxClient {
+pub(crate) fn client_for(server: &MockServer) -> MinifluxClient {
     let origin = url::Url::parse(&server.uri()).expect("mock server URI");
     let transport = Transport::new(
         origin,
@@ -25,10 +23,7 @@ pub fn client_for(server: &MockServer) -> MinifluxClient {
     MinifluxClient::new(transport)
 }
 
-/// Answer `GET /v1/version`, asked before first starred write: Vuo refuses
-/// those below 2.3.2 (`ServerVersion::supports_starred_writes`), so every
-/// test mounting write endpoint says what server is.
-pub async fn mount_version(server: &MockServer, version: &str) {
+pub(crate) async fn mount_version(server: &MockServer, version: &str) {
     Mock::given(method("GET"))
         .and(path("/v1/version"))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
@@ -38,12 +33,11 @@ pub async fn mount_version(server: &MockServer, version: &str) {
         .await;
 }
 
-pub fn memory_db() -> Database {
+pub(crate) fn memory_db() -> Database {
     Database::open_in_memory().expect("in-memory mirror")
 }
 
-/// One entry as the server would serialise it.
-pub fn entry_json(id: i64, feed_id: i64, status: &str, starred: bool) -> serde_json::Value {
+pub(crate) fn entry_json(id: i64, feed_id: i64, status: &str, starred: bool) -> serde_json::Value {
     serde_json::json!({
         "id": id,
         "user_id": 1,
@@ -66,12 +60,11 @@ pub fn entry_json(id: i64, feed_id: i64, status: &str, starred: bool) -> serde_j
     })
 }
 
-#[allow(clippy::needless_pass_by_value)]
-pub fn entries_response(entries: Vec<serde_json::Value>, total: i64) -> serde_json::Value {
-    serde_json::json!({ "total": total, "entries": entries })
+pub(crate) fn entries_response(entries: Vec<serde_json::Value>, total: i64) -> serde_json::Value {
+    serde_json::json!({ "total": total, "entries": serde_json::Value::Array(entries) })
 }
 
-pub fn feed_json(id: i64, title: &str, category_id: i64) -> serde_json::Value {
+pub(crate) fn feed_json(id: i64, title: &str, category_id: i64) -> serde_json::Value {
     serde_json::json!({
         "id": id,
         "user_id": 1,
@@ -87,6 +80,6 @@ pub fn feed_json(id: i64, title: &str, category_id: i64) -> serde_json::Value {
     })
 }
 
-pub fn category_json(id: i64, title: &str) -> serde_json::Value {
+pub(crate) fn category_json(id: i64, title: &str) -> serde_json::Value {
     serde_json::json!({ "id": id, "user_id": 1, "title": title, "hide_globally": false })
 }

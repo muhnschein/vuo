@@ -49,7 +49,7 @@ impl Database {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)?;
         Self::configure(&conn)?;
-        let mut db = Database { conn };
+        let mut db = Self { conn };
         migrations::migrate(&mut db.conn)?;
         Ok(db)
     }
@@ -62,7 +62,7 @@ impl Database {
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         Self::configure(&conn)?;
-        let mut db = Database { conn };
+        let mut db = Self { conn };
         migrations::migrate(&mut db.conn)?;
         Ok(db)
     }
@@ -82,7 +82,7 @@ impl Database {
         )?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         crate::search::register(&conn)?;
-        Ok(Database { conn })
+        Ok(Self { conn })
     }
 
     fn configure(conn: &Connection) -> Result<()> {
@@ -94,6 +94,7 @@ impl Database {
         Ok(())
     }
 
+    #[allow(clippy::disallowed_methods)]
     fn ensure_wal(conn: &Connection) -> Result<()> {
         const ATTEMPTS: u32 = 20;
         const PAUSE: std::time::Duration = std::time::Duration::from_millis(25);
@@ -268,7 +269,7 @@ mod tests {
         for builder in BUILDERS {
             for (index, _) in code.match_indices(builder) {
                 let start = index.saturating_sub(200);
-                let end = (index + 400).min(code.len());
+                let end = index.saturating_add(400).min(code.len());
                 let Some(window) = code.get(start..end) else {
                     continue;
                 };

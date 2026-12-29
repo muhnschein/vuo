@@ -296,21 +296,21 @@ impl Command {
     #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
-            Command::Sync => "Sync",
-            Command::FlushOutbox => "FlushOutbox",
-            Command::FindFeeds { .. } => "FindFeeds",
-            Command::Subscribe { .. } => "Subscribe",
-            Command::Unsubscribe { .. } => "Unsubscribe",
-            Command::UpdateFeed { .. } => "UpdateFeed",
-            Command::FetchOriginal { .. } => "FetchOriginal",
-            Command::RefreshEntry { .. } => "RefreshEntry",
-            Command::TestConnection { .. } => "TestConnection",
-            Command::Configure(_) => "Configure",
-            Command::SetSyncInterval { .. } => "SetSyncInterval",
-            Command::SetRetention { .. } => "SetRetention",
-            Command::SetWifiOnly { .. } => "SetWifiOnly",
-            Command::CameToFront => "CameToFront",
-            Command::Shutdown => "Shutdown",
+            Self::Sync => "Sync",
+            Self::FlushOutbox => "FlushOutbox",
+            Self::FindFeeds { .. } => "FindFeeds",
+            Self::Subscribe { .. } => "Subscribe",
+            Self::Unsubscribe { .. } => "Unsubscribe",
+            Self::UpdateFeed { .. } => "UpdateFeed",
+            Self::FetchOriginal { .. } => "FetchOriginal",
+            Self::RefreshEntry { .. } => "RefreshEntry",
+            Self::TestConnection { .. } => "TestConnection",
+            Self::Configure(_) => "Configure",
+            Self::SetSyncInterval { .. } => "SetSyncInterval",
+            Self::SetRetention { .. } => "SetRetention",
+            Self::SetWifiOnly { .. } => "SetWifiOnly",
+            Self::CameToFront => "CameToFront",
+            Self::Shutdown => "Shutdown",
         }
     }
 }
@@ -530,6 +530,543 @@ impl Requests {
     }
 }
 
+struct OpenAccount {
+    db: Database,
+    client: MinifluxClient,
+    confirmed: bool,
+}
+
+struct WorkerLoop<E, N> {
+    commands: mpsc::Receiver<Command>,
+    network: N,
+    runner: CommandRunner<E>,
+    account: Option<OpenAccount>,
+    account_error: Option<String>,
+    last_attempt: Option<i64>,
+    interval: Option<i64>,
+    next_sync: Option<std::time::Instant>,
+    flush_due: Option<std::time::Instant>,
+    wifi_only: bool,
+    refusals: u32,
+}
+
+impl<E: Fn(Event), N: Fn() -> vuo_core::net::Network> WorkerLoop<E, N> {
+    fn new(commands: mpsc::Receiver<Command>, network: N, runner: CommandRunner<E>) -> Self {
+        Self {
+            commands,
+            network,
+            runner,
+            account: None,
+            account_error: None,
+            last_attempt: None,
+            interval: None,
+            next_sync: None,
+            flush_due: None,
+            wifi_only: false,
+            refusals: 0,
+        }
+    }
+
+    fn run(mut self) {
+        while let Some(command) = self.next_command() {
+            if let Some(command) = self.adjust(command) {
+                self.carry_out(command);
+            }
+        }
+        self.runner.requests.runtime.shutdown_background();
+    }
+
+    fn next_command(&mut self) -> Option<Command> {
+        loop {
+            let due = earliest(self.next_sync, self.flush_due).filter(|_| self.account.is_some());
+            let command = match due {
+                Some(at) => {
+                    let wait = at.saturating_duration_since(std::time::Instant::now());
+                    match self.commands.recv_timeout(wait) {
+                        Ok(command) => command,
+                        Err(mpsc::RecvTimeoutError::Timeout) => match self.fallen_due() {
+                            Some(command) => return Some(command),
+                            None => continue,
+                        },
+                        Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+                    }
+                }
+                None => self.commands.recv().ok()?,
+            };
+            match command {
+                Command::FlushOutbox => {
+                    self.flush_due = arm_flush(self.flush_due, std::time::Instant::now());
+                }
+                Command::Shutdown => {
+                    while self.commands.try_recv().is_ok() {}
+                    self.runner.signal.set_running(false);
+                    return None;
+                }
+                command => return Some(command),
+            }
+        }
+    }
+
+    fn fallen_due(&mut self) -> Option<Command> {
+        let now = std::time::Instant::now();
+        let work = due_work(self.next_sync, self.flush_due, now);
+        if !(self.network)().allows(self.wifi_only) {
+            let retry = refused_retry_after(self.refusals);
+            self.refusals = self.refusals.saturating_add(1);
+            (self.next_sync, self.flush_due) =
+                after_refusal(work, self.next_sync, self.flush_due, now, retry);
+            (self.runner.on_event)(Event::AutomaticWorkRefused {
+                work,
+                marks_waiting: self.flush_due.is_some(),
+                retry_in: retry,
+            });
+            return None;
+        }
+        self.refusals = 0;
+        if work == Some(DueWork::Flush) {
+            self.flush_due = None;
+            Some(Command::FlushOutbox)
+        } else {
+            self.runner.signal.set_running(true);
+            Some(Command::Sync)
+        }
+    }
+
+    fn adjust(&mut self, command: Command) -> Option<Command> {
+        match command {
+            Command::Configure(account) => self.configure(*account),
+            Command::SetSyncInterval { minutes } => {
+                self.interval = minutes;
+                self.next_sync = self.sync_due_since(read_sync_time(&self.runner.last_sync));
+            }
+            Command::SetRetention { seconds } => self.runner.retention = seconds,
+            Command::SetWifiOnly { enabled } => self.wifi_only = enabled,
+            Command::CameToFront => self.came_to_front(),
+            command => return Some(command),
+        }
+        None
+    }
+
+    fn sync_due_since(&self, last: Option<i64>) -> Option<std::time::Instant> {
+        next_sync_delay(self.interval, last, chrono_now())
+            .and_then(|delay| std::time::Instant::now().checked_add(delay))
+    }
+
+    fn configure(&mut self, account: WorkerAccount) {
+        self.runner.last_sync = account.database.with_file_name("last-sync");
+        if self.account.is_some() {
+            forget_sync_time(&self.runner.last_sync);
+        }
+        (self.account, self.account_error) = match open_account(account) {
+            Ok(account) => (Some(account), None),
+            Err(e) => {
+                let message = e.reason();
+                (self.runner.on_event)(Event::SyncFailed {
+                    message: message.clone(),
+                });
+                (None, Some(message))
+            }
+        };
+        self.next_sync = self.sync_due_since(read_sync_time(&self.runner.last_sync));
+        self.flush_due = self
+            .account
+            .as_ref()
+            .and_then(|account| outbox::len(account.db.conn()).ok())
+            .filter(|pending| *pending > 0)
+            .and_then(|_| std::time::Instant::now().checked_add(FLUSH_AFTER_START));
+    }
+
+    fn came_to_front(&mut self) {
+        let last = read_sync_time(&self.runner.last_sync).max(self.last_attempt);
+        self.next_sync = earliest(self.next_sync, self.sync_due_since(last));
+        let now = std::time::Instant::now();
+        if self.refusals > 0 {
+            self.refusals = 0;
+            self.flush_due = self
+                .flush_due
+                .and_then(|_| now.checked_add(FLUSH_AFTER_START));
+        }
+        (self.runner.on_event)(Event::CameToFront {
+            next_sync_in: self.next_sync.map(|at| at.saturating_duration_since(now)),
+            flush_in: self.flush_due.map(|at| at.saturating_duration_since(now)),
+        });
+    }
+
+    fn carry_out(&mut self, command: Command) {
+        let Some(account) = self.account.as_mut() else {
+            if let Command::RefreshEntry { entry_id } = command {
+                self.runner.signal.post_entry_refreshed(entry_id, false);
+            }
+            tracing::warn!(
+                command = command.name(),
+                "no account is configured; dropping the command"
+            );
+            if let Some(message) = &self.account_error {
+                refuse(&command, message, &self.runner.signal);
+            }
+            return;
+        };
+
+        self.runner.requests.grace = match command {
+            Command::FindFeeds { .. }
+            | Command::Subscribe { .. }
+            | Command::Unsubscribe { .. }
+            | Command::UpdateFeed { .. } => CLOSING_GRACE,
+            _ => std::time::Duration::ZERO,
+        };
+        let runner = &self.runner;
+        let mut guard = CommandGuard {
+            signal: &runner.signal,
+            changed: false,
+            clears_spinner: matches!(command, Command::Sync),
+            trims_allocator: matches!(command, Command::Sync | Command::FetchOriginal { .. }),
+        };
+        guard.changed = match command {
+            Command::Shutdown
+            | Command::Configure(_)
+            | Command::SetSyncInterval { .. }
+            | Command::SetRetention { .. }
+            | Command::SetWifiOnly { .. }
+            | Command::CameToFront => false,
+            Command::Sync => {
+                self.flush_due = None;
+                let changed = runner.sync(account);
+                self.last_attempt = Some(chrono_now());
+                self.next_sync = next_interval_after(self.interval, std::time::Instant::now());
+                changed
+            }
+            Command::FindFeeds { address } => runner.find_feeds(account, address),
+            Command::Subscribe { feed_url } => runner.subscribe(account, &feed_url),
+            Command::Unsubscribe { feed_id } => runner.unsubscribe(account, feed_id),
+            Command::UpdateFeed { feed_id, update } => {
+                runner.update_feed(account, feed_id, &update)
+            }
+            Command::FetchOriginal { entry_id } => runner.fetch_original(account, entry_id),
+            Command::RefreshEntry { entry_id } => runner.refresh_entry(account, entry_id),
+            Command::TestConnection { test } => {
+                runner.test_connection(&account.client, test);
+                false
+            }
+            Command::FlushOutbox => {
+                self.flush_due = None;
+                runner.flush_outbox(account)
+            }
+        };
+    }
+}
+
+struct CommandRunner<E> {
+    requests: Requests,
+    signal: std::sync::Arc<crate::context::SyncSignal>,
+    on_event: E,
+    retention: Option<i64>,
+    last_sync: PathBuf,
+}
+
+impl<E: Fn(Event)> CommandRunner<E> {
+    fn sync(&self, account: &mut OpenAccount) -> bool {
+        (self.on_event)(Event::SyncStarted);
+        let options = SyncOptions {
+            retention_secs: self.retention,
+            ..SyncOptions::default()
+        };
+        let OpenAccount {
+            db,
+            client,
+            confirmed,
+        } = account;
+        let pass = sync::sync_announcing(db, client, options, || {
+            self.signal.bump();
+        });
+        match self.requests.block_on(pass) {
+            Ok(report) if report.replay.auth_failed => {
+                *confirmed = true;
+                self.tell_auth_failed();
+                true
+            }
+            Ok(report) => {
+                *confirmed = true;
+                record_sync_time(&self.last_sync);
+                self.signal.clear_failure();
+                let unread = store::unread_count(db.conn()).unwrap_or(0);
+                let changed = report.taxonomy_changed
+                    || report.pull.upserted > 0
+                    || report.pull.removed > 0
+                    || report.entries_deleted > 0
+                    || report.replay.confirmed > 0
+                    || report.icons_fetched > 0;
+                (self.on_event)(Event::SyncFinished { unread, changed });
+                changed
+            }
+            Err(e) if e.is_auth_failure() => {
+                self.tell_auth_failed();
+                true
+            }
+            Err(e) => {
+                let message = e.reason();
+                self.signal.post(Notice::SyncFailed {
+                    auth: false,
+                    message: message.clone(),
+                });
+                (self.on_event)(Event::SyncFailed { message });
+                true
+            }
+        }
+    }
+
+    fn tell_auth_failed(&self) {
+        self.signal.post(Notice::SyncFailed {
+            auth: true,
+            message: String::new(),
+        });
+        (self.on_event)(Event::AuthFailed);
+    }
+
+    fn find_feeds(&self, account: &mut OpenAccount, address: String) -> bool {
+        let found = self
+            .requests
+            .block_on(account.client.discover_feeds(&address));
+        match found.as_deref() {
+            Ok([only]) => self.subscribe(account, only.url.as_str()),
+            Ok(_) => {
+                self.signal.post(Notice::FeedsFound {
+                    address,
+                    feeds: found.unwrap_or_default(),
+                });
+                false
+            }
+            Err(_) => self.tell_subscribed(found.map(drop)),
+        }
+    }
+
+    fn subscribe(&self, account: &mut OpenAccount, feed_url: &str) -> bool {
+        self.tell_subscribed(self.requests.block_on(subscribe(
+            &mut account.db,
+            &account.client,
+            self.retention,
+            feed_url,
+        )))
+    }
+
+    fn tell_subscribed(&self, outcome: vuo_core::Result<()>) -> bool {
+        let ok = outcome.is_ok();
+        let message = outcome.err().map(|e| e.reason()).unwrap_or_default();
+        self.signal.post(Notice::Subscribed {
+            ok,
+            message: message.clone(),
+        });
+        (self.on_event)(Event::SubscriptionChanged { ok, message });
+        ok
+    }
+
+    fn unsubscribe(&self, account: &mut OpenAccount, feed_id: i64) -> bool {
+        let OpenAccount {
+            db,
+            client,
+            confirmed,
+        } = account;
+        let outcome = self
+            .requests
+            .block_on(async {
+                own_account_only(db, client, confirmed).await?;
+                client.delete_feed(feed_id).await
+            })
+            .and_then(|()| {
+                db.with_tx(|tx| store::delete_feed(tx, vuo_core::model::FeedId(feed_id)))
+            });
+        let ok = outcome.is_ok();
+        let message = outcome.err().map(|e| e.reason()).unwrap_or_default();
+        self.signal.post(Notice::Unsubscribed {
+            ok,
+            message: message.clone(),
+        });
+        (self.on_event)(Event::SubscriptionChanged { ok, message });
+        ok
+    }
+
+    fn update_feed(
+        &self,
+        account: &mut OpenAccount,
+        feed_id: i64,
+        update: &vuo_core::api::client::FeedPatch,
+    ) -> bool {
+        let OpenAccount {
+            db,
+            client,
+            confirmed,
+        } = account;
+        let updated = self.requests.block_on(async {
+            own_account_only(db, client, confirmed).await?;
+            client.update_feed(feed_id, update).await
+        });
+        let (ok, message) = match updated {
+            Ok(()) => (
+                db.with_tx(|tx| apply_feed_patch(tx, feed_id, update))
+                    .is_ok(),
+                String::new(),
+            ),
+            Err(e) => (false, e.reason()),
+        };
+        self.signal.post(Notice::FeedUpdated {
+            feed_id,
+            ok,
+            message: message.clone(),
+        });
+        (self.on_event)(Event::FeedUpdated {
+            feed_id,
+            ok,
+            message,
+        });
+        ok
+    }
+
+    fn fetch_original(&self, account: &mut OpenAccount, entry_id: i64) -> bool {
+        let id = EntryId(entry_id);
+        let OpenAccount {
+            db,
+            client,
+            confirmed,
+        } = account;
+        let fetched = self.requests.block_on(async {
+            own_account_only(db, client, confirmed).await?;
+            client.fetch_original_content(id).await
+        });
+        let (status, message) = match fetched {
+            Ok(content) => (store_original(db, id, &content.content), String::new()),
+            Err(e) if e.is_auth_failure() => (crate::article::FETCH_AUTH, String::new()),
+            Err(e) => (crate::article::FETCH_FAILED, e.reason()),
+        };
+        let ok = status == crate::article::FETCH_OK;
+        self.signal.post_fetch_outcome(FetchOutcome {
+            entry_id,
+            status,
+            message,
+        });
+        (self.on_event)(Event::OriginalContentFetched { entry_id, ok });
+        ok
+    }
+
+    fn refresh_entry(&self, account: &mut OpenAccount, entry_id: i64) -> bool {
+        let changed = if self.signal.open_entry() == entry_id {
+            let OpenAccount {
+                db,
+                client,
+                confirmed,
+            } = account;
+            let fetch = async {
+                own_account_only(db, client, confirmed).await?;
+                sync::pull::entry(db, client, EntryId(entry_id)).await
+            };
+            let fetched = self.requests.block_on(async {
+                tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch)
+                    .await
+                    .unwrap_or(Err(vuo_core::Error::Cancelled))
+            });
+            fetched.unwrap_or_else(|e| {
+                tracing::info!(error = %e, "keeping the article as held");
+                false
+            })
+        } else {
+            false
+        };
+        self.signal.post_entry_refreshed(entry_id, changed);
+        changed
+    }
+
+    fn test_connection(&self, client: &MinifluxClient, test: u64) {
+        tracing::info!("asking the server who we are");
+        let (ok, message, old_version) = match self.requests.block_on(client.me()) {
+            Ok(user) => {
+                let old_version = self
+                    .requests
+                    .block_on(client.version())
+                    .ok()
+                    .filter(|version| !version.supports_starred_writes())
+                    .map(|version| version.raw);
+                (true, user.username, old_version)
+            }
+            Err(e) => (false, e.reason(), None),
+        };
+        self.signal.post(Notice::ConnectionTested {
+            test,
+            ok,
+            message: message.clone(),
+            old_version: old_version.clone(),
+        });
+        (self.on_event)(Event::ConnectionTested {
+            ok,
+            message,
+            old_version,
+        });
+    }
+
+    fn flush_outbox(&self, account: &mut OpenAccount) -> bool {
+        let OpenAccount {
+            db,
+            client,
+            confirmed,
+        } = account;
+        let flush = flush_to_own_account(db, client, confirmed);
+        match self.requests.block_on(flush) {
+            Ok(outcome) if outcome.auth_failed => {
+                self.tell_auth_failed();
+                false
+            }
+            Ok(outcome) => {
+                let changed = outcome.confirmed > 0 || outcome.dropped > 0;
+                let unread = store::unread_count(db.conn()).unwrap_or(0);
+                (self.on_event)(Event::SyncFinished { unread, changed });
+                changed
+            }
+            Err(e) => {
+                let message = e.reason();
+                if !e.is_transient() {
+                    self.signal.post(Notice::SyncFailed {
+                        auth: false,
+                        message: message.clone(),
+                    });
+                }
+                (self.on_event)(Event::SyncFailed { message });
+                false
+            }
+        }
+    }
+}
+
+fn store_original(db: &mut Database, id: EntryId, scraped: &str) -> i32 {
+    let previous = db
+        .with_tx(|tx| {
+            tx.query_row(
+                "SELECT content FROM entries WHERE id = ?1",
+                rusqlite::params![id.get()],
+                |row| row.get::<_, String>(0),
+            )
+            .map_err(vuo_core::Error::from)
+        })
+        .unwrap_or_default();
+    match classify_scrape(&previous, scraped) {
+        ScrapeVerdict::Empty => crate::article::FETCH_EMPTY,
+        ScrapeVerdict::Unchanged => crate::article::FETCH_UNCHANGED,
+        ScrapeVerdict::Store => {
+            let stored = db.with_tx(|tx| {
+                tx.execute(
+                    "UPDATE entries \
+                     SET content = ?2, \
+                         content_scraped = 1 \
+                     WHERE id = ?1",
+                    rusqlite::params![id.get(), scraped],
+                )
+                .map_err(vuo_core::Error::from)
+            });
+            if stored.is_ok() {
+                crate::article::FETCH_OK
+            } else {
+                crate::article::FETCH_FAILED
+            }
+        }
+    }
+}
+
 /// Handle to worker thread.
 ///
 /// Drop breaks off the running request (see [`CLOSING_GRACE`]), sends
@@ -562,20 +1099,6 @@ async fn subscribe(
         tracing::warn!(error = %e, "the sync after subscribing failed");
     }
     Ok(())
-}
-
-fn tell_subscribed(
-    outcome: vuo_core::Result<()>,
-    signal: &crate::context::SyncSignal,
-    on_event: &impl Fn(Event),
-) {
-    let ok = outcome.is_ok();
-    let message = outcome.err().map(|e| e.reason()).unwrap_or_default();
-    signal.post(Notice::Subscribed {
-        ok,
-        message: message.clone(),
-    });
-    on_event(Event::SubscriptionChanged { ok, message });
 }
 
 impl Worker {
@@ -629,493 +1152,19 @@ impl Worker {
                         return;
                     }
                 };
-                let mut runtime = Requests {
-                    runtime,
-                    closed: watcher,
-                    grace: std::time::Duration::ZERO,
-                };
                 tracing::info!("the sync runtime is up");
-
-                let mut db: Option<Database> = None;
-                let mut client: Option<MinifluxClient> = None;
-                let mut last_sync = PathBuf::new();
-                let mut last_attempt: Option<i64> = None;
-
-                let mut interval: Option<i64> = None;
-                let mut next_sync: Option<std::time::Instant> = None;
-                let mut retention: Option<i64> = None;
-                let mut flush_due: Option<std::time::Instant> = None;
-                let mut wifi_only = false;
-                let mut account_confirmed = false;
-                let mut refusals: u32 = 0;
-                let mut account_error: Option<String> = None;
-                loop {
-                    let due = earliest(next_sync, flush_due).filter(|_| client.is_some());
-                    let mut flush_fell_due = false;
-                    let command = match due {
-                        Some(at) => {
-                            let wait = at.saturating_duration_since(std::time::Instant::now());
-                            match rx.recv_timeout(wait) {
-                                Ok(command) => command,
-                                Err(mpsc::RecvTimeoutError::Timeout) => {
-                                    let now = std::time::Instant::now();
-                                    let work = due_work(next_sync, flush_due, now);
-                                    if !network().allows(wifi_only) {
-                                        let retry = refused_retry_after(refusals);
-                                        refusals = refusals.saturating_add(1);
-                                        (next_sync, flush_due) =
-                                            after_refusal(work, next_sync, flush_due, now, retry);
-                                        on_event(Event::AutomaticWorkRefused {
-                                            work,
-                                            marks_waiting: flush_due.is_some(),
-                                            retry_in: retry,
-                                        });
-                                        continue;
-                                    }
-                                    refusals = 0;
-                                    if let Some(DueWork::Flush) = work {
-                                        flush_due = None;
-                                        flush_fell_due = true;
-                                        Command::FlushOutbox
-                                    } else {
-                                        signal.set_running(true);
-                                        Command::Sync
-                                    }
-                                }
-                                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                            }
-                        }
-                        None => match rx.recv() {
-                            Ok(command) => command,
-                            Err(_) => break,
-                        },
-                    };
-
-                    if matches!(command, Command::FlushOutbox) && !flush_fell_due {
-                        flush_due = arm_flush(flush_due, std::time::Instant::now());
-                        continue;
-                    }
-                    if matches!(command, Command::Shutdown) {
-                        while rx.try_recv().is_ok() {}
-                        signal.set_running(false);
-                        break;
-                    }
-
-                    match command {
-                        Command::Configure(account) => {
-                            last_sync = account.database.with_file_name("last-sync");
-                            account_confirmed = false;
-                            if client.is_some() {
-                                forget_sync_time(&last_sync);
-                            }
-                            (db, client, account_error) = match open_account(*account) {
-                                Ok((db, client)) => (Some(db), Some(client), None),
-                                Err(e) => {
-                                    let message = e.reason();
-                                    on_event(Event::SyncFailed {
-                                        message: message.clone(),
-                                    });
-                                    (None, None, Some(message))
-                                }
-                            };
-                            next_sync =
-                                next_sync_delay(interval, read_sync_time(&last_sync), chrono_now())
-                                    .and_then(|delay| std::time::Instant::now().checked_add(delay));
-                            flush_due = db
-                                .as_ref()
-                                .and_then(|db| outbox::len(db.conn()).ok())
-                                .filter(|pending| *pending > 0)
-                                .and_then(|_| {
-                                    std::time::Instant::now().checked_add(FLUSH_AFTER_START)
-                                });
-                            continue;
-                        }
-                        Command::SetSyncInterval { minutes } => {
-                            interval = minutes;
-                            next_sync =
-                                next_sync_delay(interval, read_sync_time(&last_sync), chrono_now())
-                                    .and_then(|delay| std::time::Instant::now().checked_add(delay));
-                            continue;
-                        }
-                        Command::SetRetention { seconds } => {
-                            retention = seconds;
-                            continue;
-                        }
-                        Command::SetWifiOnly { enabled } => {
-                            wifi_only = enabled;
-                            continue;
-                        }
-                        Command::CameToFront => {
-                            let last = read_sync_time(&last_sync).max(last_attempt);
-                            let due = next_sync_delay(interval, last, chrono_now())
-                                .and_then(|delay| std::time::Instant::now().checked_add(delay));
-                            next_sync = earliest(next_sync, due);
-                            let now = std::time::Instant::now();
-                            if refusals > 0 {
-                                refusals = 0;
-                                flush_due = flush_due.and(now.checked_add(FLUSH_AFTER_START));
-                            }
-                            on_event(Event::CameToFront {
-                                next_sync_in: next_sync.map(|at| at.saturating_duration_since(now)),
-                                flush_in: flush_due.map(|at| at.saturating_duration_since(now)),
-                            });
-                            continue;
-                        }
-                        _ => {}
-                    }
-
-                    let (Some(db), Some(client)) = (db.as_mut(), client.as_ref()) else {
-                        if let Command::RefreshEntry { entry_id } = command {
-                            signal.post_entry_refreshed(entry_id, false);
-                        }
-                        tracing::warn!(
-                            command = command.name(),
-                            "no account is configured; dropping the command"
-                        );
-                        if let Some(message) = &account_error {
-                            refuse(&command, message, &signal);
-                        }
-                        continue;
-                    };
-
-                    let mut guard = CommandGuard {
-                        signal: &signal,
-                        changed: false,
-                        clears_spinner: matches!(command, Command::Sync),
-                        trims_allocator: matches!(
-                            command,
-                            Command::Sync | Command::FetchOriginal { .. }
-                        ),
-                    };
-                    runtime.grace = match command {
-                        Command::FindFeeds { .. }
-                        | Command::Subscribe { .. }
-                        | Command::Unsubscribe { .. }
-                        | Command::UpdateFeed { .. } => CLOSING_GRACE,
-                        _ => std::time::Duration::ZERO,
-                    };
-                    match command {
-                        Command::Shutdown
-                        | Command::Configure(_)
-                        | Command::SetSyncInterval { .. }
-                        | Command::SetRetention { .. }
-                        | Command::SetWifiOnly { .. }
-                        | Command::CameToFront => {}
-                        Command::Sync => {
-                            flush_due = None;
-                            on_event(Event::SyncStarted);
-                            let options = SyncOptions {
-                                retention_secs: retention,
-                                ..SyncOptions::default()
-                            };
-                            let pass = sync::sync_announcing(db, client, options, || {
-                                signal.bump();
-                            });
-                            match runtime.block_on(pass) {
-                                Ok(report) if report.replay.auth_failed => {
-                                    account_confirmed = true;
-                                    guard.changed = true;
-                                    signal.post(Notice::SyncFailed {
-                                        auth: true,
-                                        message: String::new(),
-                                    });
-                                    on_event(Event::AuthFailed);
-                                }
-                                Ok(report) => {
-                                    account_confirmed = true;
-                                    record_sync_time(&last_sync);
-                                    signal.clear_failure();
-                                    let unread = store::unread_count(db.conn()).unwrap_or(0);
-                                    let changed = report.taxonomy_changed
-                                        || report.pull.upserted > 0
-                                        || report.pull.removed > 0
-                                        || report.entries_deleted > 0
-                                        || report.replay.confirmed > 0
-                                        || report.icons_fetched > 0;
-                                    guard.changed = changed;
-                                    on_event(Event::SyncFinished { unread, changed });
-                                }
-                                Err(e) if e.is_auth_failure() => {
-                                    guard.changed = true;
-                                    signal.post(Notice::SyncFailed {
-                                        auth: true,
-                                        message: String::new(),
-                                    });
-                                    on_event(Event::AuthFailed);
-                                }
-                                Err(e) => {
-                                    guard.changed = true;
-                                    let message = e.reason();
-                                    signal.post(Notice::SyncFailed {
-                                        auth: false,
-                                        message: message.clone(),
-                                    });
-                                    on_event(Event::SyncFailed { message });
-                                }
-                            }
-                            last_attempt = Some(chrono_now());
-                            next_sync = next_interval_after(interval, std::time::Instant::now());
-                        }
-                        Command::FindFeeds { address } => {
-                            let found = runtime.block_on(client.discover_feeds(&address));
-                            let outcome = match found.as_deref() {
-                                Ok([only]) => runtime.block_on(subscribe(
-                                    db,
-                                    client,
-                                    retention,
-                                    only.url.as_str(),
-                                )),
-                                Ok(_) => {
-                                    signal.post(Notice::FeedsFound {
-                                        address,
-                                        feeds: found.unwrap_or_default(),
-                                    });
-                                    continue;
-                                }
-                                Err(_) => found.map(drop),
-                            };
-                            guard.changed = outcome.is_ok();
-                            tell_subscribed(outcome, &signal, &on_event);
-                        }
-                        Command::Subscribe { feed_url } => {
-                            let outcome =
-                                runtime.block_on(subscribe(db, client, retention, &feed_url));
-                            guard.changed = outcome.is_ok();
-                            tell_subscribed(outcome, &signal, &on_event);
-                        }
-                        Command::Unsubscribe { feed_id } => {
-                            let deleted = runtime.block_on(async {
-                                own_account_only(db, client, &mut account_confirmed).await?;
-                                client.delete_feed(feed_id).await
-                            });
-                            let outcome = match deleted {
-                                Ok(()) => {
-                                    let removed = db.with_tx(|tx| {
-                                        store::delete_feed(tx, vuo_core::model::FeedId(feed_id))
-                                    });
-                                    guard.changed = removed.is_ok();
-                                    removed
-                                }
-                                Err(e) => Err(e),
-                            };
-                            let ok = outcome.is_ok();
-                            let message = outcome.err().map(|e| e.reason()).unwrap_or_default();
-                            signal.post(Notice::Unsubscribed {
-                                ok,
-                                message: message.clone(),
-                            });
-                            on_event(Event::SubscriptionChanged { ok, message });
-                        }
-                        Command::UpdateFeed { feed_id, update } => {
-                            let updated = runtime.block_on(async {
-                                own_account_only(db, client, &mut account_confirmed).await?;
-                                client.update_feed(feed_id, &update).await
-                            });
-                            match updated {
-                                Ok(()) => {
-                                    let patched =
-                                        db.with_tx(|tx| apply_feed_patch(tx, feed_id, &update));
-                                    guard.changed = patched.is_ok();
-                                    signal.post(Notice::FeedUpdated {
-                                        feed_id,
-                                        ok: patched.is_ok(),
-                                        message: String::new(),
-                                    });
-                                    on_event(Event::FeedUpdated {
-                                        feed_id,
-                                        ok: patched.is_ok(),
-                                        message: String::new(),
-                                    });
-                                }
-                                Err(e) => {
-                                    signal.post(Notice::FeedUpdated {
-                                        feed_id,
-                                        ok: false,
-                                        message: e.reason(),
-                                    });
-                                    on_event(Event::FeedUpdated {
-                                        feed_id,
-                                        ok: false,
-                                        message: e.reason(),
-                                    });
-                                }
-                            }
-                        }
-                        Command::FetchOriginal { entry_id } => {
-                            let id = EntryId(entry_id);
-                            let fetched = runtime.block_on(async {
-                                own_account_only(db, client, &mut account_confirmed).await?;
-                                client.fetch_original_content(id).await
-                            });
-                            match fetched {
-                                Ok(content) => {
-                                    let previous = db
-                                        .with_tx(|tx| {
-                                            tx.query_row(
-                                                "SELECT content FROM entries WHERE id = ?1",
-                                                rusqlite::params![id.get()],
-                                                |row| row.get::<_, String>(0),
-                                            )
-                                            .map_err(vuo_core::Error::from)
-                                        })
-                                        .unwrap_or_default();
-                                    match classify_scrape(&previous, &content.content) {
-                                        ScrapeVerdict::Store => {
-                                            let stored = db.with_tx(|tx| {
-                                                tx.execute(
-                                                    "UPDATE entries \
-                                                     SET content = ?2, \
-                                                         content_scraped = 1 \
-                                                     WHERE id = ?1",
-                                                    rusqlite::params![id.get(), content.content],
-                                                )
-                                                .map_err(vuo_core::Error::from)
-                                            });
-                                            guard.changed = stored.is_ok();
-                                            signal.post_fetch_outcome(FetchOutcome {
-                                                entry_id,
-                                                status: if stored.is_ok() {
-                                                    crate::article::FETCH_OK
-                                                } else {
-                                                    crate::article::FETCH_FAILED
-                                                },
-                                                message: String::new(),
-                                            });
-                                            on_event(Event::OriginalContentFetched {
-                                                entry_id,
-                                                ok: stored.is_ok(),
-                                            });
-                                        }
-                                        verdict => {
-                                            signal.post_fetch_outcome(FetchOutcome {
-                                                entry_id,
-                                                status: match verdict {
-                                                    ScrapeVerdict::Empty => {
-                                                        crate::article::FETCH_EMPTY
-                                                    }
-                                                    _ => crate::article::FETCH_UNCHANGED,
-                                                },
-                                                message: String::new(),
-                                            });
-                                            on_event(Event::OriginalContentFetched {
-                                                entry_id,
-                                                ok: false,
-                                            });
-                                        }
-                                    }
-                                }
-                                Err(e) => {
-                                    signal.post_fetch_outcome(FetchOutcome {
-                                        entry_id,
-                                        status: if e.is_auth_failure() {
-                                            crate::article::FETCH_AUTH
-                                        } else {
-                                            crate::article::FETCH_FAILED
-                                        },
-                                        message: if e.is_auth_failure() {
-                                            String::new()
-                                        } else {
-                                            e.reason()
-                                        },
-                                    });
-                                    on_event(Event::OriginalContentFetched {
-                                        entry_id,
-                                        ok: false,
-                                    });
-                                }
-                            }
-                        }
-                        Command::RefreshEntry { entry_id } => {
-                            if signal.open_entry() == entry_id {
-                                let fetch = async {
-                                    own_account_only(db, client, &mut account_confirmed).await?;
-                                    sync::pull::entry(db, client, EntryId(entry_id)).await
-                                };
-                                let fetched = runtime.block_on(async {
-                                    tokio::time::timeout(REFRESH_ENTRY_LIMIT, fetch)
-                                        .await
-                                        .unwrap_or(Err(vuo_core::Error::Cancelled))
-                                });
-                                guard.changed = match fetched {
-                                    Ok(changed) => changed,
-                                    Err(e) => {
-                                        tracing::info!(error = %e, "keeping the article as held");
-                                        false
-                                    }
-                                };
-                            }
-                            signal.post_entry_refreshed(entry_id, guard.changed);
-                        }
-                        Command::TestConnection { test } => {
-                            tracing::info!("asking the server who we are");
-                            match runtime.block_on(client.me()) {
-                                Ok(user) => {
-                                    let old_version = runtime
-                                        .block_on(client.version())
-                                        .ok()
-                                        .filter(|version| !version.supports_starred_writes())
-                                        .map(|version| version.raw);
-                                    signal.post(Notice::ConnectionTested {
-                                        test,
-                                        ok: true,
-                                        message: user.username.clone(),
-                                        old_version: old_version.clone(),
-                                    });
-                                    on_event(Event::ConnectionTested {
-                                        ok: true,
-                                        message: user.username,
-                                        old_version,
-                                    });
-                                }
-                                Err(e) => {
-                                    signal.post(Notice::ConnectionTested {
-                                        test,
-                                        ok: false,
-                                        message: e.reason(),
-                                        old_version: None,
-                                    });
-                                    on_event(Event::ConnectionTested {
-                                        ok: false,
-                                        message: e.reason(),
-                                        old_version: None,
-                                    });
-                                }
-                            }
-                        }
-                        Command::FlushOutbox => {
-                            flush_due = None;
-                            let flush = flush_to_own_account(db, client, &mut account_confirmed);
-                            match runtime.block_on(flush) {
-                                Ok(outcome) if outcome.auth_failed => {
-                                    signal.post(Notice::SyncFailed {
-                                        auth: true,
-                                        message: String::new(),
-                                    });
-                                    on_event(Event::AuthFailed);
-                                }
-                                Ok(outcome) => {
-                                    guard.changed = outcome.confirmed > 0 || outcome.dropped > 0;
-                                    let unread = store::unread_count(db.conn()).unwrap_or(0);
-                                    on_event(Event::SyncFinished {
-                                        unread,
-                                        changed: guard.changed,
-                                    });
-                                }
-                                Err(e) => {
-                                    let message = e.reason();
-                                    if !e.is_transient() {
-                                        signal.post(Notice::SyncFailed {
-                                            auth: false,
-                                            message: message.clone(),
-                                        });
-                                    }
-                                    on_event(Event::SyncFailed { message });
-                                }
-                            }
-                        }
-                    }
-                }
-                runtime.runtime.shutdown_background();
+                let runner = CommandRunner {
+                    requests: Requests {
+                        runtime,
+                        closed: watcher,
+                        grace: std::time::Duration::ZERO,
+                    },
+                    signal,
+                    on_event,
+                    retention: None,
+                    last_sync: PathBuf::new(),
+                };
+                WorkerLoop::new(rx, network, runner).run();
             })
             .ok();
         if handle.is_some() {
@@ -1124,7 +1173,7 @@ impl Worker {
             tracing::warn!("the sync worker thread could not be created");
         }
 
-        Worker { tx, closed, handle }
+        Self { tx, closed, handle }
     }
 
     /// Ask the worker to do something. Returns `false` if it has stopped.
@@ -1152,12 +1201,16 @@ impl Drop for Worker {
     }
 }
 
-fn open_account(account: WorkerAccount) -> vuo_core::Result<(Database, MinifluxClient)> {
+fn open_account(account: WorkerAccount) -> vuo_core::Result<OpenAccount> {
     let db = Database::open(&account.database)?;
     tracing::info!("the worker has opened the mirror");
     let transport = Transport::new(account.server, account.token, &account.transport)?;
     tracing::info!("the sync worker is ready");
-    Ok((db, MinifluxClient::new(transport)))
+    Ok(OpenAccount {
+        db,
+        client: MinifluxClient::new(transport),
+        confirmed: false,
+    })
 }
 
 fn refuse(command: &Command, reason: &str, signal: &crate::context::SyncSignal) {
@@ -1338,7 +1391,7 @@ impl AppPaths {
     #[must_use]
     pub fn under(base: impl Into<PathBuf>) -> Self {
         let base = base.into();
-        AppPaths {
+        Self {
             database: base.join("vuo.sqlite"),
             account: base.join("account.json"),
             ca_certificate: base.join("ca.pem"),
@@ -1526,7 +1579,7 @@ fn default_mark_read_delay_index() -> i32 {
 
 impl Default for Account {
     fn default() -> Self {
-        Account {
+        Self {
             server_url: String::new(),
             token: String::new(),
             use_custom_ca: false,
@@ -1790,18 +1843,19 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         assert_eq!(signal.generation(), 1, "but it did change the mirror");
 
         signal.set_running(true);
-        fn arm_that_returns_early(signal: &SyncSignal) {
-            let _guard = CommandGuard {
-                signal,
-                changed: false,
-                clears_spinner: true,
-                trims_allocator: false,
-            };
-            #[allow(clippy::needless_return)]
-            return;
-        }
         arm_that_returns_early(&signal);
         assert!(!signal.is_running(), "an early return must still clear");
+    }
+
+    fn arm_that_returns_early(signal: &crate::context::SyncSignal) {
+        let _guard = CommandGuard {
+            signal,
+            changed: false,
+            clears_spinner: true,
+            trims_allocator: false,
+        };
+        #[allow(clippy::needless_return)]
+        return;
     }
 
     fn server_answering(status: u16, body: &'static str) -> url::Url {
@@ -1952,7 +2006,7 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
                     refused.send(()).ok();
                 }
             });
-            let rig = RefusedWorker {
+            let rig = Self {
                 worker,
                 signal,
                 refusals,
@@ -2316,22 +2370,27 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
         );
 
         assert_eq!(
-            production.matches("network()").count(),
+            production.matches("(self.network)()").count(),
             1,
             "and that reading is used in one place"
         );
-        let probe_at = production
-            .find("network()")
-            .unwrap_or_else(|| panic!("the network is not read at all"));
-        let handles_commands_at = production
-            .find("match command {")
-            .unwrap_or_else(|| panic!("the worker no longer dispatches on a command"));
+        let fallen_due = production
+            .split_once("fn fallen_due(")
+            .and_then(|(_, rest)| rest.split_once("\n    }\n"))
+            .map(|(body, _)| body)
+            .expect("the worker says what falls due");
         assert!(
-            probe_at < handles_commands_at,
-            "the network is read while a command is being HANDLED. Everything \
-             below `match command` includes the commands the user sent, and \
-             gating those would mean a pulled refresh doing nothing on a \
-             mobile connection, with no way for the reader to tell why."
+            fallen_due.contains("(self.network)()"),
+            "the network is read outside the work that falls due by itself. \
+             Everywhere else includes the commands the user sent, and gating \
+             those would mean a pulled refresh doing nothing on a mobile \
+             connection, with no way for the reader to tell why."
+        );
+        assert_eq!(production.matches("self.fallen_due()").count(), 1);
+        assert!(
+            production
+                .contains("Err(mpsc::RecvTimeoutError::Timeout) => match self.fallen_due() {"),
+            "work falls due by itself only when no command arrived in time"
         );
     }
 
@@ -2384,11 +2443,11 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
 
     #[test]
     fn looks_at_a_missing_network_get_rarer_up_to_a_quarter_of_an_hour() {
-        let minutes: Vec<u64> = [0, 1, 2, 3, 4, 5, u32::MAX]
+        let seconds: Vec<u64> = [0, 1, 2, 3, 4, 5, u32::MAX]
             .into_iter()
-            .map(|refusals| refused_retry_after(refusals).as_secs() / 60)
+            .map(|refusals| refused_retry_after(refusals).as_secs())
             .collect();
-        assert_eq!(minutes, [1, 2, 4, 8, 15, 15, 15]);
+        assert_eq!(seconds, [60, 120, 240, 480, 900, 900, 900]);
     }
 
     #[test]
@@ -2399,5 +2458,111 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             Some(now + FLUSH_DEBOUNCE),
             "the network may be back by now"
         );
+    }
+
+    type Network = std::rc::Rc<std::cell::Cell<vuo_core::net::Network>>;
+    type OnEvent = Box<dyn Fn(Event)>;
+    type LookAtNetwork = Box<dyn Fn() -> vuo_core::net::Network>;
+
+    struct LoopInHand {
+        worker: WorkerLoop<OnEvent, LookAtNetwork>,
+        network: Network,
+        events: mpsc::Receiver<Event>,
+        dir: tempfile::TempDir,
+        _commands: mpsc::Sender<Command>,
+        _closed: tokio::sync::watch::Sender<ClosedAt>,
+    }
+
+    fn loop_in_hand() -> LoopInHand {
+        let network = Network::new(vuo_core::net::Network::Wifi.into());
+        let looked_at = std::rc::Rc::clone(&network);
+        let (tx, events) = mpsc::channel();
+        let (commands, received) = mpsc::channel();
+        let (closed, watcher) = tokio::sync::watch::channel(None);
+        let runner = CommandRunner::<OnEvent> {
+            requests: Requests {
+                runtime: tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("runtime"),
+                closed: watcher,
+                grace: std::time::Duration::ZERO,
+            },
+            signal: std::sync::Arc::default(),
+            on_event: Box::new(move |event| {
+                tx.send(event).ok();
+            }),
+            retention: None,
+            last_sync: PathBuf::new(),
+        };
+        LoopInHand {
+            worker: WorkerLoop::new(received, Box::new(move || looked_at.get()), runner),
+            network,
+            events,
+            dir: tempfile::tempdir().expect("tempdir"),
+            _commands: commands,
+            _closed: closed,
+        }
+    }
+
+    impl LoopInHand {
+        fn configure(&mut self, extra_ca_pem: Option<Vec<u8>>) {
+            self.worker.configure(WorkerAccount {
+                database: self.dir.path().join("vuo.sqlite"),
+                server: url::Url::parse("http://127.0.0.1:9/").expect("url"),
+                token: ApiToken::new("t"),
+                transport: TransportConfig {
+                    extra_ca_pem,
+                    ..TransportConfig::default()
+                },
+            });
+        }
+
+        fn sync_falls_due_on(&mut self, network: vuo_core::net::Network) -> Option<Event> {
+            self.network.set(network);
+            self.worker.next_sync = Some(std::time::Instant::now());
+            self.worker.fallen_due();
+            self.events.try_recv().ok()
+        }
+    }
+
+    #[test]
+    fn a_network_that_came_back_starts_the_waits_over() {
+        use vuo_core::net::Network::{Offline, Wifi};
+        let mut hand = loop_in_hand();
+        let retry = |event| match event {
+            Some(Event::AutomaticWorkRefused { retry_in, .. }) => retry_in,
+            other => panic!("offline, yet {other:?}"),
+        };
+        let first = retry(hand.sync_falls_due_on(Offline));
+        let second = retry(hand.sync_falls_due_on(Offline));
+        assert!(second > first);
+
+        assert!(hand.sync_falls_due_on(Wifi).is_none());
+
+        assert_eq!(retry(hand.sync_falls_due_on(Offline)), first);
+    }
+
+    #[test]
+    fn a_sync_takes_the_waiting_marks_along() {
+        let mut hand = loop_in_hand();
+        hand.configure(None);
+        hand.worker.flush_due = Some(std::time::Instant::now());
+
+        hand.worker.carry_out(Command::Sync);
+
+        assert_eq!(hand.worker.flush_due, None);
+    }
+
+    #[test]
+    fn an_account_that_cannot_be_opened_leaves_none_in_use() {
+        let mut hand = loop_in_hand();
+        hand.configure(None);
+        assert!(hand.worker.account.is_some());
+
+        hand.configure(Some(b"not a certificate".to_vec()));
+
+        assert!(hand.worker.account.is_none(), "still the old server");
+        assert!(hand.worker.account_error.is_some());
     }
 }

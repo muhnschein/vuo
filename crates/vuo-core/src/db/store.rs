@@ -616,10 +616,10 @@ pub struct SearchCounts {
 impl SearchCounts {
     /// Count article `matches` by group, and `feeds` as the feed group.
     #[must_use]
-    pub fn of(matches: &[SearchMatch], feeds: &[FeedMatch]) -> SearchCounts {
-        let mut counts = SearchCounts {
+    pub fn of(matches: &[SearchMatch], feeds: &[FeedMatch]) -> Self {
+        let mut counts = Self {
             feed: feeds.len(),
-            ..SearchCounts::default()
+            ..Self::default()
         };
         for m in matches {
             match m.kind {
@@ -1741,33 +1741,35 @@ mod tests {
         assert_eq!(page(2, 6), Vec::<i64>::new());
     }
 
-    #[allow(clippy::many_single_char_names)]
-    #[test]
-    fn search_groups_by_where_it_matched_newest_first() {
+    fn harbour_mirror() -> Database {
         let mut db = populated();
         db.with_tx(|tx| {
-            let mut a = entry_at(7, 10, EntryStatus::Read, false, 700);
-            a.title = "Harbour at dusk".to_owned();
-            a.content = "<p>A quiet evening.</p>".to_owned();
-            upsert_entry(tx, &a, 1, Arrival::Quiet)?;
-            let mut b = entry_at(8, 20, EntryStatus::Unread, false, 800);
-            b.content =
+            let mut in_title = entry_at(7, 10, EntryStatus::Read, false, 700);
+            in_title.title = "Harbour at dusk".to_owned();
+            in_title.content = "<p>A quiet evening.</p>".to_owned();
+            upsert_entry(tx, &in_title, 1, Arrival::Quiet)?;
+            let mut in_text = entry_at(8, 20, EntryStatus::Unread, false, 800);
+            in_text.content =
                 r#"<p>A <a href="https://x.example/">walk</a> by the harbour.</p>"#.to_owned();
-            upsert_entry(tx, &b, 1, Arrival::Quiet)?;
-            let mut c = entry_at(9, 11, EntryStatus::Unread, false, 50);
-            c.content = r#"<div class="harbour">nothing to see</div>"#.to_owned();
-            upsert_entry(tx, &c, 1, Arrival::Quiet)?;
+            upsert_entry(tx, &in_text, 1, Arrival::Quiet)?;
+            let mut in_markup = entry_at(9, 11, EntryStatus::Unread, false, 50);
+            in_markup.content = r#"<div class="harbour">nothing to see</div>"#.to_owned();
+            upsert_entry(tx, &in_markup, 1, Arrival::Quiet)?;
             let mut hidden = feed_in(30, None);
             hidden.hide_globally = true;
             upsert_feed(tx, &hidden, 1)?;
-            let mut d = entry_at(10, 30, EntryStatus::Unread, false, 900);
-            d.title = "Hidden HARBOUR".to_owned();
-            upsert_entry(tx, &d, 1, Arrival::Quiet)?;
+            let mut in_hidden_feed = entry_at(10, 30, EntryStatus::Unread, false, 900);
+            in_hidden_feed.title = "Hidden HARBOUR".to_owned();
+            upsert_entry(tx, &in_hidden_feed, 1, Arrival::Quiet)?;
             let mut port = feed_in(40, None);
             port.title = "Harbour Gazette".to_owned();
             upsert_feed(tx, &port, 1)?;
-            let e = entry_at(11, 40, EntryStatus::Unread, false, 1000);
-            upsert_entry(tx, &e, 1, Arrival::Quiet)?;
+            upsert_entry(
+                tx,
+                &entry_at(11, 40, EntryStatus::Unread, false, 1000),
+                1,
+                Arrival::Quiet,
+            )?;
             upsert_entry(
                 tx,
                 &entry_at(12, 40, EntryStatus::Read, false, 10),
@@ -1779,20 +1781,39 @@ mod tests {
             upsert_feed(tx, &times, 1)
         })
         .expect("seed");
-        let search = |q: &str| {
-            search_matches(
-                db.conn(),
-                q,
-                &SearchFilter::default(),
-                &AtomicBool::new(false),
-            )
-            .expect("search")
-        };
-        let ids = |r: &[SearchMatch]| r.iter().map(|m| m.id.get()).collect::<Vec<_>>();
+        db
+    }
 
-        let found = search("harbour");
+    fn search_all(db: &Database, words: &str) -> Vec<SearchMatch> {
+        search_matches(
+            db.conn(),
+            words,
+            &SearchFilter::default(),
+            &AtomicBool::new(false),
+        )
+        .expect("search")
+    }
+
+    fn match_ids(found: &[SearchMatch]) -> Vec<i64> {
+        found.iter().map(|m| m.id.get()).collect()
+    }
+
+    fn hit_ids(db: &Database, shown: &[SearchMatch]) -> Vec<i64> {
+        search_hits(db.conn(), "harbour", shown)
+            .expect("hits")
+            .iter()
+            .map(|h| h.row.id.get())
+            .collect()
+    }
+
+    #[test]
+    fn search_groups_by_where_it_matched_newest_first() {
+        let db = harbour_mirror();
+        let ids = |words| match_ids(&search_all(&db, words));
+
+        let found = search_all(&db, "harbour");
         assert_eq!(
-            ids(&found),
+            match_ids(&found),
             vec![10, 7, 8],
             "titles, then body text, any case, newest first within each -- and \
              markup does not match, nor does the feed's name"
@@ -1802,6 +1823,24 @@ mod tests {
             vec![MatchKind::Title, MatchKind::Title, MatchKind::Text]
         );
 
+        assert_eq!(ids("harbour walk"), vec![8], "every term must match");
+        assert_eq!(
+            ids("harbour evening"),
+            vec![7],
+            "terms may match in different places, and the title decides the group"
+        );
+        assert_eq!(ids("href"), Vec::<i64>::new(), "an attribute is not text");
+        assert_eq!(
+            ids("feed 20"),
+            Vec::<i64>::new(),
+            "the feed's name does not find its articles"
+        );
+        assert_eq!(search_all(&db, "   "), Vec::new(), "no terms, no results");
+    }
+
+    #[test]
+    fn search_finds_feeds_by_name() {
+        let db = harbour_mirror();
         let feeds = search_feeds(db.conn(), "HARBOUR", &SearchFilter::default()).expect("feeds");
         assert_eq!(
             feeds
@@ -1825,17 +1864,23 @@ mod tests {
             Vec::new()
         );
         assert_eq!(
-            SearchCounts::of(&found, &feeds),
+            SearchCounts::of(&search_all(&db, "harbour"), &feeds),
             SearchCounts {
                 title: 2,
                 feed: 2,
                 text: 1
             }
         );
+    }
+
+    #[test]
+    fn search_hits_keep_the_order_asked_for_and_skip_deleted_articles() {
+        let mut db = harbour_mirror();
+        let found = search_all(&db, "harbour");
         let hits = search_hits(db.conn(), "harbour", &found).expect("hits");
         assert_eq!(
             hits.iter().map(|h| h.row.id.get()).collect::<Vec<_>>(),
-            ids(&found),
+            match_ids(&found),
             "the rows come back in the order they were asked for"
         );
         let by_id = |id: i64| hits.iter().find(|h| h.row.id.get() == id).expect("hit");
@@ -1851,52 +1896,21 @@ mod tests {
             "a title hit shows its match in the title; its body is not read"
         );
 
-        assert_eq!(
-            ids(&search("harbour walk")),
-            vec![8],
-            "every term must match"
-        );
-        assert_eq!(
-            ids(&search("harbour evening")),
-            vec![7],
-            "terms may match in different places, and the title decides the group"
-        );
-        assert_eq!(
-            ids(&search("href")),
-            Vec::<i64>::new(),
-            "an attribute is not text"
-        );
-        assert_eq!(
-            ids(&search("feed 20")),
-            Vec::<i64>::new(),
-            "the feed's name does not find its articles"
-        );
-        assert_eq!(search("   "), Vec::new(), "no terms, no results");
-
         let shown = [found[1], found[2]];
-        let hits = search_hits(db.conn(), "harbour", &shown).expect("hits");
-        assert_eq!(
-            hits.iter().map(|h| h.row.id.get()).collect::<Vec<_>>(),
-            vec![7, 8]
-        );
+        assert_eq!(hit_ids(&db, &shown), vec![7, 8]);
         db.with_tx(|tx| {
             tx.execute("DELETE FROM entries WHERE id = 7", [])?;
             Ok(())
         })
         .expect("delete");
-        let hits = search_hits(db.conn(), "harbour", &shown).expect("hits");
-        assert_eq!(
-            hits.iter().map(|h| h.row.id.get()).collect::<Vec<_>>(),
-            vec![8]
-        );
+        assert_eq!(hit_ids(&db, &shown), vec![8]);
         assert_eq!(
             search_hits(db.conn(), " ", &shown).expect("hits"),
             Vec::new()
         );
     }
 
-    #[test]
-    fn search_filters_narrow_to_feed_unread_starred_and_date_alone_and_together() {
+    fn filterable_mirror() -> Database {
         let mut db = Database::open_in_memory().expect("mirror");
         db.with_tx(|tx| {
             let mut port = feed_in(10, None);
@@ -1916,6 +1930,12 @@ mod tests {
             upsert_entry(tx, &undated, 1, Arrival::Quiet)
         })
         .expect("seed");
+        db
+    }
+
+    #[test]
+    fn search_filters_narrow_to_feed_unread_starred_and_date_alone_and_together() {
+        let db = filterable_mirror();
         let found = |filter: SearchFilter| {
             let mut ids: Vec<i64> =
                 search_matches(db.conn(), "entry", &filter, &AtomicBool::new(false))
@@ -1968,7 +1988,12 @@ mod tests {
             vec![3],
             "filters add up"
         );
+    }
 
+    #[test]
+    fn a_filtered_search_offers_no_feeds() {
+        let db = filterable_mirror();
+        let all = SearchFilter::default();
         let feeds = |filter: SearchFilter| {
             search_feeds(db.conn(), "entry", &filter)
                 .expect("feeds")

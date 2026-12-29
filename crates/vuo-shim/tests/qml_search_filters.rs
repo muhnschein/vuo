@@ -304,7 +304,11 @@ macro_rules! call {
 #[test]
 fn filter_pills_set_the_models_filter_and_date_ranges_start_where_named() {
     let (mut engine, url) = engine();
-    each_pill_changes_its_own_part_of_the_filter_and_shows_it(&mut engine, url.clone());
+    an_empty_search_blames_the_filter_only_once_something_is_typed(&mut engine, url.clone());
+    the_heading_stays_above_the_list_and_fits_its_screen(&mut engine, url.clone());
+    a_pills_menu_opens_alone_and_a_tap_closes_it(&mut engine);
+    each_pill_changes_its_own_part_of_the_filter_and_shows_it(&mut engine);
+    the_feed_pill_offers_the_feed_last_picked(&mut engine);
     a_search_opened_from_a_feed_starts_in_that_feed_and_a_closed_one_leaves_no_filter(
         &mut engine,
         url.clone(),
@@ -312,8 +316,10 @@ fn filter_pills_set_the_models_filter_and_date_ranges_start_where_named() {
     date_ranges_start_where_their_names_say(&mut engine, url);
 }
 
-fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEngine, url: QString) {
-    let page_url = url.clone();
+fn an_empty_search_blames_the_filter_only_once_something_is_typed(
+    engine: &mut QmlEngine,
+    url: QString,
+) {
     assert_eq!(
         call!(engine, "load", url, true, 0, QString::from("")),
         "0|false|false|false",
@@ -349,6 +355,9 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         call!(engine, "typed", QString::from("harbour")),
         "Remove a filter to search more articles."
     );
+}
+
+fn the_heading_stays_above_the_list_and_fits_its_screen(engine: &mut QmlEngine, page_url: QString) {
     assert_eq!(call!(engine, "drop", 1080, 140, 444, 0), "170");
     assert_eq!(call!(engine, "drop", 2280, 140, 444, 0), "0");
     assert_eq!(call!(engine, "drop", 2280, 140, 0, 444), "-444");
@@ -422,6 +431,9 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
             "a chosen feed's name still gives way to the other pills, landscape: {landscape}"
         );
     }
+}
+
+fn a_pills_menu_opens_alone_and_a_tap_closes_it(engine: &mut QmlEngine) {
     assert_eq!(call!(engine, "menus"), "false|false");
     assert_eq!(
         call!(engine, "hold", QString::from("datePill")),
@@ -448,6 +460,9 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         call!(engine, "tap", QString::from("datePill")),
         "false|false"
     );
+}
+
+fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEngine) {
     assert_eq!(
         call!(engine, "marked", QString::from("dateChoice")),
         "x----"
@@ -484,7 +499,9 @@ fn each_pill_changes_its_own_part_of_the_filter_and_shows_it(engine: &mut QmlEng
         call!(engine, "pill", QString::from("datePill")),
         "Date|false"
     );
+}
 
+fn the_feed_pill_offers_the_feed_last_picked(engine: &mut QmlEngine) {
     assert_eq!(call!(engine, "offered"), "false|");
     assert_eq!(
         call!(engine, "picked", 7, QString::from("Harbour Times")),

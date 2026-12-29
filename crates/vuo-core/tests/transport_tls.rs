@@ -1,6 +1,6 @@
 #![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::io::{Read as _, Write as _};
+use std::io::{Read, Write as _};
 use std::net::TcpListener;
 use std::sync::Arc;
 
@@ -60,7 +60,7 @@ impl Key {
         .to_vec();
         let der = PrivatePkcs8KeyDer::from(pkcs8.clone()).into();
         let signing = rustls::crypto::ring::sign::any_ecdsa_type(&der).expect("signing key");
-        Key { pkcs8, signing }
+        Self { pkcs8, signing }
     }
 
     fn sign(&self, message: &[u8]) -> Vec<u8> {
@@ -129,6 +129,10 @@ fn ca_pem(key: &Key) -> Vec<u8> {
     format!("-----BEGIN CERTIFICATE-----\n{encoded}\n-----END CERTIFICATE-----\n").into_bytes()
 }
 
+fn hears_from(client: &mut impl Read) -> bool {
+    matches!(client.read(&mut [0; 4096]), Ok(heard) if heard > 0)
+}
+
 fn server_with(certificate: &Certificate<'_>) -> Url {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
@@ -142,14 +146,14 @@ fn server_with(certificate: &Certificate<'_>) -> Url {
         .expect("server config");
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let url = https_url(&listener);
-    std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("accept");
+    std::thread::spawn(move || -> std::io::Result<()> {
+        let (mut stream, _) = listener.accept()?;
         let mut tls = rustls::ServerConnection::new(Arc::new(config)).expect("tls");
         let mut tls = rustls::Stream::new(&mut tls, &mut stream);
-        let mut request = [0; 4096];
-        if tls.read(&mut request).is_ok() {
-            let _ = tls.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+        if hears_from(&mut tls) {
+            tls.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")?;
         }
+        Ok(())
     });
     url
 }
@@ -224,11 +228,12 @@ async fn a_valid_certificate_from_the_supplied_ca_is_accepted() {
 async fn a_server_without_https_is_not_reported_as_an_unreachable_server() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let origin = https_url(&listener);
-    std::thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("accept");
-        let mut hello = [0; 4096];
-        let _ = stream.read(&mut hello);
-        let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n");
+    std::thread::spawn(move || -> std::io::Result<()> {
+        let (mut stream, _) = listener.accept()?;
+        if hears_from(&mut stream) {
+            stream.write_all(b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n")?;
+        }
+        Ok(())
     });
     assert_eq!(kind_of(get(&origin, None).await), TransportKind::Tls);
 }

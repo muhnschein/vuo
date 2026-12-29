@@ -72,7 +72,7 @@ impl AppContext {
             .path()
             .filter(|path| !path.is_empty())
             .map(std::path::PathBuf::from);
-        Rc::new(AppContext {
+        Rc::new(Self {
             db: Rc::new(RefCell::new(db)),
             commands: worker.worker.sender(),
             instance,

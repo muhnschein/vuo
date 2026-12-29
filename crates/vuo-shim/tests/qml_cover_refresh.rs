@@ -1,10 +1,4 @@
-#![allow(
-    missing_docs,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unused_self
-)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use qmetaobject::{
     qml_register_type, qt_base_class, qt_method, QByteArray, QMetaType, QObject, QString, QVariant,
@@ -20,6 +14,7 @@ struct Refresh {
 }
 
 impl Refresh {
+    #[allow(clippy::unused_self)]
     fn end(&self) {
         vuo_shim::context::current()
             .expect("context")
