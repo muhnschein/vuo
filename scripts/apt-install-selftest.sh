@@ -199,6 +199,13 @@ unlisted $'# See http://help.ubuntu.com/community/UpgradeNotes\n# URIs: http://a
 listed_as "an archive named only in comments does not count" \
     "$(archive_through "mirror+file:$work/apt-mirrors.txt")"
 
+for quote in "'" '"'; do
+    printf '%s\n' "VERSION_CODENAME=${quote}resolute${quote}" >"$work/quoted-release"
+    APT_OS_RELEASE="$work/quoted-release" unlisted ''
+    listed_as "a codename in $quote quotes is read without them" \
+        "$(archive_through "mirror+file:$work/apt-mirrors.txt")"
+done
+
 stage
 cases=$((cases + 1))
 if APT_SOURCES_DIR="$work/sources" "$script" >/dev/null 2>&1; then

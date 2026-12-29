@@ -21,6 +21,9 @@ endif
 endif
 endif
 
+working_files = git ls-files -z --cached --others --exclude-standard $(1) | \
+                xargs -0 sh -c 'for f; do [ ! -e "$$f" ] || printf "%s\0" "$$f"; done' sh
+
 .PHONY: all check comments fmt fmt-check clippy test qmllint qml-load translations translations-check shim deny \
         workflow-lint shellcheck ci-scripts fuzz-check packaging harbour msrv fuzz-quick live-test \
         vendor-check leak-check sonar-reports textart icons rpm vendor clean help
@@ -78,7 +81,7 @@ qmllint:
 	@if [ ! -x "$(QMLLINT)" ]; then \
 		echo "qmllint not found at $(QMLLINT); install qtdeclarative5-dev-tools" >&2; exit 1; \
 	fi
-	@git ls-files -z '*.qml' '*.js' | xargs -0 -n1 $(QMLLINT)
+	@$(call working_files,'*.qml' '*.js') | xargs -0 -n1 $(QMLLINT)
 
 ## qml-load: compile every QML file in real engine against Silica stubs
 qml-load:
@@ -160,7 +163,7 @@ workflow-lint:
 shellcheck:
 	@echo "== shellcheck =="
 	@if command -v shellcheck >/dev/null 2>&1; then \
-		git ls-files -z '*.sh' | xargs -0 shellcheck; \
+		$(call working_files,'*.sh') | xargs -0 shellcheck; \
 	else \
 		echo "shellcheck not installed. Install it with:" >&2; \
 		echo "    pipx install shellcheck-py" >&2; \
