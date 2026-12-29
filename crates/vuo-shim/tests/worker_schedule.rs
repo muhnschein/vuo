@@ -207,7 +207,7 @@ fn a_sync_that_falls_due_by_itself_shows_the_spinner_and_ends_it() {
 }
 
 #[test]
-fn marks_left_from_last_time_are_sent_soon_after_starting() {
+fn marks_left_from_last_time_are_due_soon_after_starting() {
     let dir = tempfile::tempdir().unwrap();
     let mut db = Database::open(&dir.path().join("vuo.sqlite")).unwrap();
     db.with_tx(|tx| outbox::queue(tx, EntryId(1), DesiredValue::Starred(true), 1))

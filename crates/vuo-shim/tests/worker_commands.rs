@@ -2,6 +2,7 @@
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
@@ -17,6 +18,7 @@ use vuo_shim::context::{Notice, SyncFailure, SyncSignal};
 use vuo_shim::worker::{self, Command, Event, Worker, WorkerAccount};
 
 const HANG_GUARD: Duration = Duration::from_secs(20);
+const SENT_AFTER_START: Duration = worker::FLUSH_AFTER_START.saturating_add(HANG_GUARD);
 
 fn answer(
     stream: TcpStream,
@@ -458,7 +460,7 @@ fn marks_waiting(rig: &Rig) -> i64 {
 fn a_mark_left_over_reaches_the_server_without_a_sync() {
     let rig = rig_with_a_mark_left_over("nothing", "");
 
-    let sent = rig.events.recv_timeout(HANG_GUARD).unwrap();
+    let sent = rig.events.recv_timeout(SENT_AFTER_START).unwrap();
 
     assert!(
         matches!(sent, Event::SyncFinished { changed: true, .. }),
@@ -476,7 +478,7 @@ fn a_mark_refused_for_its_key_waits_and_the_page_hears_of_the_key() {
         let refused = if sync_first {
             rig.run(Command::Sync)
         } else {
-            rig.events.recv_timeout(HANG_GUARD).unwrap()
+            rig.events.recv_timeout(SENT_AFTER_START).unwrap()
         };
 
         assert!(matches!(refused, Event::AuthFailed), "{refused:?}");
@@ -506,11 +508,119 @@ fn a_mark_that_cannot_be_sent_bothers_the_reader_only_if_waiting_is_no_help() {
     for (status, told) in [("503 Down", false), ("404 Not Found", true)] {
         let rig = rig_with_a_mark_left_over("/v1/feeds", status);
 
-        let failed = rig.events.recv_timeout(HANG_GUARD).unwrap();
+        let failed = rig.events.recv_timeout(SENT_AFTER_START).unwrap();
 
         assert!(matches!(failed, Event::SyncFailed { .. }), "{failed:?}");
         assert_eq!(marks_waiting(&rig), 1, "{status}");
         let shown = failure_shown(&rig).map(|failure| failure.auth);
         assert_eq!(shown, told.then_some(false), "{status}");
     }
+}
+
+#[test]
+fn an_account_known_from_a_sync_is_not_asked_for_again_though_its_key_is_refused_for_marks() {
+    let asked = Arc::new(Mutex::new(0));
+    let count = Arc::clone(&asked);
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Database::open(&dir.path().join("vuo.sqlite")).unwrap();
+    queue_a_mark(&mut db);
+    let status_for = |path: &str| match path {
+        "/v1/entries" => "401 Unauthorized",
+        _ => "200 OK",
+    };
+    let rig = rig_in(
+        dir,
+        server_answering(status_for, move |path| {
+            if path == "/v1/feeds" {
+                *count.lock().unwrap() += 1;
+            }
+            empty_account(path, "2.3.3", r#"[{"id":1,"title":"Mine"}]"#)
+        }),
+    );
+    let refused = rig.run(Command::Sync);
+    assert!(matches!(refused, Event::AuthFailed), "{refused:?}");
+    let before = *asked.lock().unwrap();
+
+    let gone = rig.run(Command::Unsubscribe { feed_id: 1 });
+
+    assert!(
+        matches!(gone, Event::SubscriptionChanged { ok: true, .. }),
+        "{gone:?}"
+    );
+    assert_eq!(*asked.lock().unwrap(), before);
+}
+
+#[test]
+fn a_choice_of_feeds_is_offered_without_reloading_the_lists() {
+    let rig = rig(miniflux(|path| match path {
+        "/v1/discover" => r#"[{"title":"A","url":"https://h.example/a","type":"rss"},
+                              {"title":"B","url":"https://h.example/b","type":"rss"}]"#
+            .to_owned(),
+        _ => empty_account(path, "2.3.3", "[]"),
+    }));
+    let before = rig.signal.generation();
+
+    assert!(rig.worker.send(Command::FindFeeds {
+        address: "https://h.example/".to_owned()
+    }));
+    rig.run(Command::TestConnection { test: 1 });
+
+    let offered = rig
+        .signal
+        .take_notice(|notice| matches!(notice, Notice::FeedsFound { .. }));
+    assert!(
+        matches!(&offered, Some(Notice::FeedsFound { feeds, .. }) if feeds.len() == 2),
+        "{offered:?}"
+    );
+    assert_eq!(rig.signal.generation(), before);
+}
+
+#[test]
+fn a_feeds_picture_that_arrives_late_reaches_the_open_lists() {
+    const PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAA=";
+    let down = Arc::new(AtomicBool::new(true));
+    let still_down = Arc::clone(&down);
+    let rig = rig(server_answering(
+        move |path| {
+            if path == "/v1/feeds/1/icon" && still_down.load(Ordering::SeqCst) {
+                "503 Down"
+            } else {
+                "200 OK"
+            }
+        },
+        |path| match path {
+            "/v1/feeds/1/icon" => {
+                format!(r#"{{"id":7,"mime_type":"image/png","data":"image/png;base64,{PICTURE}"}}"#)
+            }
+            _ => empty_account(
+                path,
+                "2.3.3",
+                r#"[{"id":1,"title":"Mine","icon":{"feed_id":1,"icon_id":7}}]"#,
+            ),
+        },
+    ));
+    rig.run(Command::Sync);
+    let nothing_new = rig.run(Command::Sync);
+    assert!(
+        matches!(nothing_new, Event::SyncFinished { changed: false, .. }),
+        "{nothing_new:?}"
+    );
+
+    down.store(false, Ordering::SeqCst);
+    let pictured = rig.run(Command::Sync);
+
+    assert!(
+        matches!(pictured, Event::SyncFinished { changed: true, .. }),
+        "{pictured:?}"
+    );
+}
+
+#[test]
+fn closing_vuo_ends_the_spinner_of_a_sync_that_never_ran() {
+    let rig = rig(miniflux(|path| empty_account(path, "2.3.3", "[]")));
+    rig.signal.set_running(true);
+
+    drop(rig.worker);
+
+    assert!(!rig.signal.is_running());
 }

@@ -2459,4 +2459,110 @@ EQBBQIobIy41+aQiMsM0XBYH3Q==\n\
             "the network may be back by now"
         );
     }
+
+    type Network = std::rc::Rc<std::cell::Cell<vuo_core::net::Network>>;
+    type OnEvent = Box<dyn Fn(Event)>;
+    type LookAtNetwork = Box<dyn Fn() -> vuo_core::net::Network>;
+
+    struct LoopInHand {
+        worker: WorkerLoop<OnEvent, LookAtNetwork>,
+        network: Network,
+        events: mpsc::Receiver<Event>,
+        dir: tempfile::TempDir,
+        _commands: mpsc::Sender<Command>,
+        _closed: tokio::sync::watch::Sender<ClosedAt>,
+    }
+
+    fn loop_in_hand() -> LoopInHand {
+        let network = Network::new(vuo_core::net::Network::Wifi.into());
+        let looked_at = std::rc::Rc::clone(&network);
+        let (tx, events) = mpsc::channel();
+        let (commands, received) = mpsc::channel();
+        let (closed, watcher) = tokio::sync::watch::channel(None);
+        let runner = CommandRunner::<OnEvent> {
+            requests: Requests {
+                runtime: tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("runtime"),
+                closed: watcher,
+                grace: std::time::Duration::ZERO,
+            },
+            signal: std::sync::Arc::default(),
+            on_event: Box::new(move |event| {
+                tx.send(event).ok();
+            }),
+            retention: None,
+            last_sync: PathBuf::new(),
+        };
+        LoopInHand {
+            worker: WorkerLoop::new(received, Box::new(move || looked_at.get()), runner),
+            network,
+            events,
+            dir: tempfile::tempdir().expect("tempdir"),
+            _commands: commands,
+            _closed: closed,
+        }
+    }
+
+    impl LoopInHand {
+        fn configure(&mut self, extra_ca_pem: Option<Vec<u8>>) {
+            self.worker.configure(WorkerAccount {
+                database: self.dir.path().join("vuo.sqlite"),
+                server: url::Url::parse("http://127.0.0.1:9/").expect("url"),
+                token: ApiToken::new("t"),
+                transport: TransportConfig {
+                    extra_ca_pem,
+                    ..TransportConfig::default()
+                },
+            });
+        }
+
+        fn sync_falls_due_on(&mut self, network: vuo_core::net::Network) -> Option<Event> {
+            self.network.set(network);
+            self.worker.next_sync = Some(std::time::Instant::now());
+            self.worker.fallen_due();
+            self.events.try_recv().ok()
+        }
+    }
+
+    #[test]
+    fn a_network_that_came_back_starts_the_waits_over() {
+        use vuo_core::net::Network::{Offline, Wifi};
+        let mut hand = loop_in_hand();
+        let retry = |event| match event {
+            Some(Event::AutomaticWorkRefused { retry_in, .. }) => retry_in,
+            other => panic!("offline, yet {other:?}"),
+        };
+        let first = retry(hand.sync_falls_due_on(Offline));
+        let second = retry(hand.sync_falls_due_on(Offline));
+        assert!(second > first);
+
+        assert!(hand.sync_falls_due_on(Wifi).is_none());
+
+        assert_eq!(retry(hand.sync_falls_due_on(Offline)), first);
+    }
+
+    #[test]
+    fn a_sync_takes_the_waiting_marks_along() {
+        let mut hand = loop_in_hand();
+        hand.configure(None);
+        hand.worker.flush_due = Some(std::time::Instant::now());
+
+        hand.worker.carry_out(Command::Sync);
+
+        assert_eq!(hand.worker.flush_due, None);
+    }
+
+    #[test]
+    fn an_account_that_cannot_be_opened_leaves_none_in_use() {
+        let mut hand = loop_in_hand();
+        hand.configure(None);
+        assert!(hand.worker.account.is_some());
+
+        hand.configure(Some(b"not a certificate".to_vec()));
+
+        assert!(hand.worker.account.is_none(), "still the old server");
+        assert!(hand.worker.account_error.is_some());
+    }
 }
