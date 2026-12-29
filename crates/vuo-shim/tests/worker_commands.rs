@@ -10,14 +10,19 @@ use vuo_core::api::{MinifluxClient, Transport, TransportConfig};
 use vuo_core::db::outbox::{self, DesiredValue};
 use vuo_core::db::Database;
 use vuo_core::model::{EntryId, EntryStatus};
+use vuo_core::net::Network;
 use vuo_core::redact::ApiToken;
 use vuo_shim::article::{FETCH_AUTH, FETCH_EMPTY, FETCH_OK, FETCH_UNCHANGED};
-use vuo_shim::context::{Notice, SyncSignal};
+use vuo_shim::context::{Notice, SyncFailure, SyncSignal};
 use vuo_shim::worker::{self, Command, Event, Worker, WorkerAccount};
 
 const HANG_GUARD: Duration = Duration::from_secs(20);
 
-fn answer(stream: TcpStream, status: &str, body_for: &dyn Fn(&str) -> String) {
+fn answer(
+    stream: TcpStream,
+    status_for: &dyn Fn(&str) -> &'static str,
+    body_for: &dyn Fn(&str) -> String,
+) {
     let mut reader = BufReader::new(stream);
     let mut length = 0usize;
     let mut first = String::new();
@@ -32,8 +37,9 @@ fn answer(stream: TcpStream, status: &str, body_for: &dyn Fn(&str) -> String) {
         }
     }
     reader.read_exact(&mut vec![0; length]).unwrap();
-    let path = first.split(' ').nth(1).unwrap_or_default();
-    let body = body_for(path.split('?').next().unwrap_or_default());
+    let path = first.split([' ', '?']).nth(1).unwrap_or_default();
+    let status = status_for(path);
+    let body = body_for(path);
     write!(
         reader.into_inner(),
         "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
@@ -43,18 +49,18 @@ fn answer(stream: TcpStream, status: &str, body_for: &dyn Fn(&str) -> String) {
 }
 
 fn miniflux(body_for: impl Fn(&str) -> String + Send + 'static) -> url::Url {
-    server_answering("200 OK", body_for)
+    server_answering(|_| "200 OK", body_for)
 }
 
 fn server_answering(
-    status: &'static str,
+    status_for: impl Fn(&str) -> &'static str + Send + 'static,
     body_for: impl Fn(&str) -> String + Send + 'static,
 ) -> url::Url {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}/", listener.local_addr().unwrap());
     std::thread::spawn(move || {
         for stream in listener.incoming() {
-            answer(stream.unwrap(), status, &body_for);
+            answer(stream.unwrap(), &status_for, &body_for);
         }
     });
     origin.parse().unwrap()
@@ -83,9 +89,10 @@ fn account_in(dir: &tempfile::TempDir, server: url::Url) -> Command {
 fn rig_in(dir: tempfile::TempDir, server: url::Url) -> Rig {
     let signal = Arc::new(SyncSignal::default());
     let (tx, events) = mpsc::channel();
-    let worker = Worker::spawn(Arc::clone(&signal), move |event| {
+    let log = move |event| {
         tx.send(event).ok();
-    });
+    };
+    let worker = Worker::spawn_on(Arc::clone(&signal), log, || Network::Wifi);
     assert!(worker.send(account_in(&dir, server)));
     Rig {
         worker,
@@ -199,12 +206,16 @@ fn client_of(server: url::Url) -> MinifluxClient {
 
 fn mirror_with_a_queued_mark() -> Database {
     let mut db = Database::open_in_memory().unwrap();
+    queue_a_mark(&mut db);
+    db
+}
+
+fn queue_a_mark(db: &mut Database) {
     db.with_tx(|tx| {
         tx.execute("INSERT INTO feeds (id, title) VALUES (1, 'Mine')", [])?;
         outbox::queue(tx, EntryId(1), DesiredValue::Status(EntryStatus::Read), 1)
     })
     .unwrap();
-    db
 }
 
 fn counting_server(title: &'static str) -> (url::Url, Arc<Mutex<Vec<String>>>) {
@@ -412,10 +423,94 @@ fn a_fetched_article_says_what_came_of_it() {
 
 #[test]
 fn a_fetch_with_a_rejected_key_says_so() {
-    let rig = rig(server_answering("401 Unauthorized", |_| "{}".to_owned()));
+    let rig = rig(server_answering(
+        |_| "401 Unauthorized",
+        |_| "{}".to_owned(),
+    ));
 
     rig.run(Command::FetchOriginal { entry_id: 1 });
 
     let told = rig.signal.take_fetch_outcome(1).expect("the page is told");
     assert_eq!(told.status, FETCH_AUTH);
+}
+
+fn rig_with_a_mark_left_over(refused: &'static str, status: &'static str) -> Rig {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Database::open(&dir.path().join("vuo.sqlite")).unwrap();
+    queue_a_mark(&mut db);
+    let server = server_answering(
+        move |path| if path == refused { status } else { "200 OK" },
+        |path| empty_account(path, "2.3.3", r#"[{"id":1,"title":"Mine"}]"#),
+    );
+    rig_in(dir, server)
+}
+
+fn failure_shown(rig: &Rig) -> Option<SyncFailure> {
+    rig.signal.last_sync_after(0).and_then(|last| last.failure)
+}
+
+fn marks_waiting(rig: &Rig) -> i64 {
+    let db = Database::open(&rig.dir.path().join("vuo.sqlite")).unwrap();
+    outbox::len(db.conn()).unwrap()
+}
+
+#[test]
+fn a_mark_left_over_reaches_the_server_without_a_sync() {
+    let rig = rig_with_a_mark_left_over("nothing", "");
+
+    let sent = rig.events.recv_timeout(HANG_GUARD).unwrap();
+
+    assert!(
+        matches!(sent, Event::SyncFinished { changed: true, .. }),
+        "{sent:?}"
+    );
+    assert_eq!(marks_waiting(&rig), 0);
+    assert_eq!(failure_shown(&rig), None);
+}
+
+#[test]
+fn a_mark_refused_for_its_key_waits_and_the_page_hears_of_the_key() {
+    for sync_first in [false, true] {
+        let rig = rig_with_a_mark_left_over("/v1/entries", "401 Unauthorized");
+
+        let refused = if sync_first {
+            rig.run(Command::Sync)
+        } else {
+            rig.events.recv_timeout(HANG_GUARD).unwrap()
+        };
+
+        assert!(matches!(refused, Event::AuthFailed), "{refused:?}");
+        assert_eq!(marks_waiting(&rig), 1, "sync first: {sync_first}");
+        assert!(
+            failure_shown(&rig).is_some_and(|failure| failure.auth),
+            "sync first: {sync_first}"
+        );
+    }
+}
+
+#[test]
+fn a_sync_with_a_rejected_key_names_the_key() {
+    let rig = rig(server_answering(
+        |_| "401 Unauthorized",
+        |_| "{}".to_owned(),
+    ));
+
+    let refused = rig.run(Command::Sync);
+
+    assert!(matches!(refused, Event::AuthFailed), "{refused:?}");
+    assert!(failure_shown(&rig).is_some_and(|failure| failure.auth));
+}
+
+#[test]
+fn a_mark_that_cannot_be_sent_bothers_the_reader_only_if_waiting_is_no_help() {
+    for (status, told) in [("503 Down", false), ("404 Not Found", true)] {
+        let rig = rig_with_a_mark_left_over("/v1/feeds", status);
+
+        let failed = rig.events.recv_timeout(HANG_GUARD).unwrap();
+
+        assert!(matches!(failed, Event::SyncFailed { .. }), "{failed:?}");
+        assert_eq!(marks_waiting(&rig), 1, "{status}");
+        let shown = failure_shown(&rig).map(|failure| failure.auth);
+        assert_eq!(shown, told.then_some(false), "{status}");
+    }
 }
