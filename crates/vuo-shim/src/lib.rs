@@ -30,7 +30,6 @@
 //! plain integers (see [`models::Scope::from_qml`]) and strings, not registered
 //! types.
 
-#![allow(non_snake_case)]
 #![allow(clippy::needless_pass_by_value)]
 
 pub mod arrivals;

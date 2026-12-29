@@ -5,6 +5,7 @@ QMAKE ?= $(shell command -v qmake 2>/dev/null || echo /usr/lib/qt5/bin/qmake)
 LUPDATE ?= $(shell command -v lupdate 2>/dev/null || echo /usr/lib/qt5/bin/lupdate)
 LRELEASE ?= $(shell command -v lrelease 2>/dev/null || echo /usr/lib/qt5/bin/lrelease)
 ARCH ?= aarch64
+LIVE_TESTS := vuo-core/live-integration-tests
 
 SKIP_QT ?=
 HAVE_QT := $(shell test -x "$(QMAKE)" && echo yes)
@@ -45,6 +46,7 @@ comments:
 ## fmt: format the workspace
 fmt:
 	$(CARGO) fmt --all
+	cd crates/vuo-core/fuzz && $(CARGO) fmt
 
 fmt-check:
 	@echo "== rustfmt =="
@@ -53,10 +55,14 @@ fmt-check:
 clippy:
 ifeq ($(HAVE_QT),yes)
 	@echo "== clippy =="
-	$(CARGO) clippy --locked --workspace --all-targets -- -D warnings
+	$(CARGO) clippy --locked --workspace --all-targets --features $(LIVE_TESTS) -- -D warnings
+	QT_INCLUDE_PATH="$$($(QMAKE) -query QT_INSTALL_HEADERS)" \
+		QT_LIBRARY_PATH="$$($(QMAKE) -query QT_INSTALL_LIBS)" \
+		VUO_SYSROOT="$(CURDIR)/crates/harbour-vuo/lint-sysroot" \
+		$(CARGO) clippy --locked -p harbour-vuo --features sailfishapp --bins -- -D warnings
 else
 	@echo "== clippy (core); shim and app SKIPPED: no qmake found at $(QMAKE) =="
-	$(CARGO) clippy --locked --workspace --exclude vuo-shim --exclude harbour-vuo --all-targets -- -D warnings
+	$(CARGO) clippy --locked --workspace --exclude vuo-shim --exclude harbour-vuo --all-targets --features $(LIVE_TESTS) -- -D warnings
 endif
 
 ## doc: API docs build without warnings
@@ -113,10 +119,12 @@ translations-check:
 shim:
 	$(CARGO) build -p vuo-shim
 
-## fuzz-check: type-check the fuzz targets.
+## fuzz-check: format and lint the fuzz targets with the workspace's rules
 fuzz-check:
-	@echo "== fuzz targets type-check =="
-	cd crates/vuo-core/fuzz && $(CARGO) check --all-targets
+	@echo "== fuzz targets: rustfmt, clippy =="
+	cd crates/vuo-core/fuzz && $(CARGO) fmt -- --check
+	flags="$$(python3 tools/lint_flags.py)" && cd crates/vuo-core/fuzz \
+		&& $(CARGO) clippy --all-targets -- $$flags -D warnings
 
 ## lockfile: Cargo.lock format and dependency editions the SDK's cargo must read
 lockfile:

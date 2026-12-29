@@ -13,6 +13,8 @@
 //! interval (`settings::cover_poll_ms_for`); notification can lag finding sync
 //! that long, same as cover's count.
 
+#![allow(non_snake_case)]
+
 use qmetaobject::{qt_base_class, qt_method, QObject};
 use vuo_core::db::store;
 use vuo_core::notify::{Announcement, Announcer};

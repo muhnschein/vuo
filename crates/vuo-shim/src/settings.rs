@@ -9,6 +9,7 @@
 //! copied for bug report, inspected by developer; credential would travel with
 //! it.
 
+#![allow(non_snake_case)]
 #![allow(clippy::useless_transmute)]
 
 use qmetaobject::{qt_base_class, qt_method, qt_property, qt_signal, QObject, QString};

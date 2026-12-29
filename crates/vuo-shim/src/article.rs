@@ -15,6 +15,8 @@
 //! **must** set `textFormat` explicitly on each. §9.3: *set `textFormat`
 //! explicitly everywhere; never leave it to the default.*
 
+#![allow(non_snake_case)]
+
 use std::collections::HashMap;
 
 use qmetaobject::{
