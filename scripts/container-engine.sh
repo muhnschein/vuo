@@ -1,5 +1,7 @@
 #!/bin/sh
 
+: "${prog:=${0##*/}}"
+
 pick_engine() {
     engine=${VUO_ENGINE:-}
     if [ -z "$engine" ]; then
@@ -40,15 +42,15 @@ ctr_run() {
     return
 }
 
-ctr_as_me() {
+ctr_run_as_me() {
     if [ "$rootless" = 0 ]; then
-        echo "--user $(id -u):$(id -g)"
+        ctr_run --user "$(id -u):$(id -g)" "$@"
     elif [ "$engine" = podman ]; then
-        echo "--userns=keep-id --user $(id -u):$(id -g)"
+        ctr_run --userns=keep-id --user "$(id -u):$(id -g)" "$@"
     else
-        echo "--user 0"
+        ctr_run --user 0 "$@"
     fi
-    return 0
+    return
 }
 
 ctr_pull() {

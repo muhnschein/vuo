@@ -54,7 +54,7 @@ note "every path the specs install to is one Harbour allows ($checked checked)"
 
 D=$NAME.desktop
 grep -q "^Type=Application[[:space:]]*$" "$D" || bad "$D needs Type=Application"
-grep -q "^Icon=$NAME[[:space:]]*$" "$D" || bad "$D needs Icon=$NAME"
+grep -q "^Icon=${NAME}[[:space:]]*$" "$D" || bad "$D needs Icon=$NAME"
 grep -qE "^Exec=$NAME([[:space:]]|$)" "$D" || bad "$D needs Exec=$NAME"
 grep -q "^\[Sailjail\]$" "$D" && bad "$D must use [X-Sailjail], not [Sailjail]"
 grep -q "^\[X-Sailjail\]$" "$D" || bad "$D has no [X-Sailjail] section"
@@ -124,9 +124,9 @@ for size in 86x86 108x108 128x128 172x172; do
         continue
     fi
     dims=$(od -An -tu1 -j16 -N8 "$icon" | tr -s ' ' | sed 's/^ //')
-    set -- $dims
-    w=$(( ($1<<24) + ($2<<16) + ($3<<8) + $4 ))
-    h=$(( ($5<<24) + ($6<<16) + ($7<<8) + $8 ))
+    read -ra byte <<<"$dims"
+    w=$(( (byte[0]<<24) + (byte[1]<<16) + (byte[2]<<8) + byte[3] ))
+    h=$(( (byte[4]<<24) + (byte[5]<<16) + (byte[6]<<8) + byte[7] ))
     [[ "${w}x${h}" = "$size" ]] || bad "$icon is ${w}x${h}, but must be $size"
 done
 note "all four icon sizes are present and are PNGs of the right size"

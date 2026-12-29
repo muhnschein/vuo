@@ -8,7 +8,7 @@ ARCH ?= aarch64
 
 SKIP_QT ?=
 HAVE_QT := $(shell test -x "$(QMAKE)" && echo yes)
-QT_FREE_GOALS := comments fmt fmt-check fuzz-check lockfile deny workflow-lint ci-scripts \
+QT_FREE_GOALS := comments fmt fmt-check fuzz-check lockfile deny workflow-lint shellcheck ci-scripts \
                  vendor-check msrv fuzz-quick live-test icons rpm vendor clean help
 QT_GOALS := $(filter-out $(QT_FREE_GOALS),$(if $(MAKECMDGOALS),$(MAKECMDGOALS),all))
 ifneq ($(HAVE_QT),yes)
@@ -22,14 +22,14 @@ endif
 endif
 
 .PHONY: all check comments fmt fmt-check clippy test qmllint qml-load translations translations-check shim deny \
-        workflow-lint ci-scripts fuzz-check packaging harbour msrv fuzz-quick live-test \
+        workflow-lint shellcheck ci-scripts fuzz-check packaging harbour msrv fuzz-quick live-test \
         vendor-check leak-check sonar-reports textart icons rpm vendor clean help
 
 all: check
 
 ## check: everything CI runs. No phone, no server, no network.
 check: comments fmt-check clippy test qmllint qml-load translations-check fuzz-check packaging lockfile deny \
-       workflow-lint ci-scripts
+       workflow-lint shellcheck ci-scripts
 ifeq ($(HAVE_QT),yes)
 	@echo "== make check passed =="
 else
@@ -72,13 +72,13 @@ else
 	@echo "== shim tests SKIPPED: no qmake found at $(QMAKE) =="
 endif
 
-## qmllint: syntax-check every QML file
+## qmllint: syntax-check every QML and JS file
 qmllint:
 	@echo "== qmllint =="
 	@if [ ! -x "$(QMLLINT)" ]; then \
 		echo "qmllint not found at $(QMLLINT); install qtdeclarative5-dev-tools" >&2; exit 1; \
 	fi
-	@find qml qml-stubs -name '*.qml' -print0 | xargs -0 -n1 $(QMLLINT)
+	@git ls-files -z '*.qml' '*.js' | xargs -0 -n1 $(QMLLINT)
 
 ## qml-load: compile every QML file in real engine against Silica stubs
 qml-load:
@@ -152,6 +152,18 @@ workflow-lint:
 	else \
 		echo "zizmor not installed. Install it with:" >&2; \
 		echo "    cargo install --locked zizmor    (or: pipx install zizmor)" >&2; \
+		echo "CI installs it, so a green local run without it is not a green CI run." >&2; \
+		exit 1; \
+	fi
+
+## shellcheck: every shell script
+shellcheck:
+	@echo "== shellcheck =="
+	@if command -v shellcheck >/dev/null 2>&1; then \
+		git ls-files -z '*.sh' | xargs -0 shellcheck; \
+	else \
+		echo "shellcheck not installed. Install it with:" >&2; \
+		echo "    pipx install shellcheck-py" >&2; \
 		echo "CI installs it, so a green local run without it is not a green CI run." >&2; \
 		exit 1; \
 	fi
