@@ -11,12 +11,13 @@ use vuo_core::db::outbox::{self, DesiredValue};
 use vuo_core::db::Database;
 use vuo_core::model::{EntryId, EntryStatus};
 use vuo_core::redact::ApiToken;
+use vuo_shim::article::{FETCH_AUTH, FETCH_EMPTY, FETCH_OK, FETCH_UNCHANGED};
 use vuo_shim::context::{Notice, SyncSignal};
 use vuo_shim::worker::{self, Command, Event, Worker, WorkerAccount};
 
 const HANG_GUARD: Duration = Duration::from_secs(20);
 
-fn answer(stream: TcpStream, body_for: &dyn Fn(&str) -> String) {
+fn answer(stream: TcpStream, status: &str, body_for: &dyn Fn(&str) -> String) {
     let mut reader = BufReader::new(stream);
     let mut length = 0usize;
     let mut first = String::new();
@@ -35,18 +36,25 @@ fn answer(stream: TcpStream, body_for: &dyn Fn(&str) -> String) {
     let body = body_for(path.split('?').next().unwrap_or_default());
     write!(
         reader.into_inner(),
-        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     )
     .unwrap();
 }
 
 fn miniflux(body_for: impl Fn(&str) -> String + Send + 'static) -> url::Url {
+    server_answering("200 OK", body_for)
+}
+
+fn server_answering(
+    status: &'static str,
+    body_for: impl Fn(&str) -> String + Send + 'static,
+) -> url::Url {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}/", listener.local_addr().unwrap());
     std::thread::spawn(move || {
         for stream in listener.incoming() {
-            answer(stream.unwrap(), &body_for);
+            answer(stream.unwrap(), status, &body_for);
         }
     });
     origin.parse().unwrap()
@@ -355,4 +363,59 @@ fn the_old_accounts_lists_go_before_the_new_ones_articles_are_pulled() {
     rig.run(Command::Sync);
 
     assert_eq!(*seen.lock().unwrap(), [Some(0), Some(2)]);
+}
+
+#[test]
+fn a_fetched_article_says_what_came_of_it() {
+    let scraped = Arc::new(Mutex::new(""));
+    let served = Arc::clone(&scraped);
+    let rig = rig(miniflux(move |path| {
+        if path == "/v1/entries/1/fetch-content" {
+            return format!(r#"{{"content":"{}"}}"#, served.lock().unwrap());
+        }
+        empty_account(path, "2.3.3", r#"[{"id":1,"title":"Mine"}]"#)
+    }));
+    rig.run(Command::Sync);
+    let mut db = Database::open(&rig.dir.path().join("vuo.sqlite")).unwrap();
+    db.with_tx(|tx| {
+        tx.execute(
+            "INSERT INTO entries (id, feed_id, status, content) VALUES (1, 1, 'unread', 'short')",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let stored = || -> String {
+        db.conn()
+            .query_row("SELECT content FROM entries WHERE id = 1", [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    };
+
+    for (sent, status, kept) in [
+        ("the whole story", FETCH_OK, "the whole story"),
+        ("the whole story", FETCH_UNCHANGED, "the whole story"),
+        (" ", FETCH_EMPTY, "the whole story"),
+    ] {
+        *scraped.lock().unwrap() = sent;
+        let done = rig.run(Command::FetchOriginal { entry_id: 1 });
+        assert!(
+            matches!(done, Event::OriginalContentFetched { ok, .. } if ok == (status == FETCH_OK)),
+            "{sent:?}: {done:?}"
+        );
+        let told = rig.signal.take_fetch_outcome(1).expect("the page is told");
+        assert_eq!(told.status, status, "{sent:?}");
+        assert_eq!(stored(), kept, "{sent:?}");
+    }
+}
+
+#[test]
+fn a_fetch_with_a_rejected_key_says_so() {
+    let rig = rig(server_answering("401 Unauthorized", |_| "{}".to_owned()));
+
+    rig.run(Command::FetchOriginal { entry_id: 1 });
+
+    let told = rig.signal.take_fetch_outcome(1).expect("the page is told");
+    assert_eq!(told.status, FETCH_AUTH);
 }
