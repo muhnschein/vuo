@@ -34,4 +34,5 @@ if [[ "$status" -ne 0 ]]; then
     echo "translations-check: compile fails, warns or differs from committed .qm: run make translations" >&2
     exit 1
 fi
-echo "translations-check: $(ls translations/*.ts | wc -l | tr -d ' ') catalogues current and compiled"
+catalogues=(translations/*.ts)
+echo "translations-check: ${#catalogues[@]} catalogues current and compiled"

@@ -173,6 +173,12 @@ class Hash(unittest.TestCase):
         self.assertEqual(found(".github/workflows/a.yml", text), ["# v1  # zizmor: ignore[cache-poisoning]"])
         self.assertEqual(found("a.yml", "k: x # zizmor: ignore[a]\n"), ["# zizmor: ignore[a]"])
 
+    def test_shellcheck_directive_kept_bare_and_in_shell_only(self):
+        self.assertEqual(found("a.sh", "# shellcheck disable=SC2016,SC2329\nf\n"), [])
+        told = "# shellcheck disable=SC2016 # why"
+        self.assertEqual(found("a.sh", told + "\nf\n"), [told])
+        self.assertEqual(found("a.py", "# shellcheck disable=SC2016\n"), ["# shellcheck disable=SC2016"])
+
     def test_containerfile_and_supp(self):
         self.assertEqual(found("rpm/Containerfile", "# why\nRUN a\n"), [HASH_WHY])
         self.assertEqual(found("scripts/lsan.supp", "# why\nleak:x\n"), [HASH_WHY])

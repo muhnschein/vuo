@@ -59,6 +59,7 @@ else
     mkdir -p "$sdk"
     if [ "$rootless" = 1 ]; then owner=0:0; else owner="$(id -u):$(id -g)"; fi
     echo ">> lifting $target compiler and sysroot into $sdk"
+    # shellcheck disable=SC2016
     ctr_run --user 0 -v "$sdk:/out" -e T="$target" -e OWNER="$owner" "$sdk_image" sh -c '
         set -e
         mkdir -p /out/opt/cross /out/srv/mer/targets/$T /out/usr/lib
@@ -99,7 +100,7 @@ fi
 cargo_home=${VUO_CARGO_HOME:-$repo_root/target/container-cargo}
 mkdir -p "$cargo_home" dist
 echo ">> building in $build_image against $target"
-ctr_run $(ctr_as_me) --hostname vuo-build -w /build/vuo \
+ctr_run_as_me --hostname vuo-build -w /build/vuo \
     -v "$repo_root:/build/vuo" -v "$sdk:/sdk:ro" -v "$cargo_home:/cargo" \
     -e SDK_VERSION="$sfos" -e VUO_RELEASE="${VUO_RELEASE:-1}" \
     ${SOURCE_DATE_EPOCH:+-e SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH"} \

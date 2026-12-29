@@ -75,7 +75,7 @@ archive_listed() {
 
 list_archive() {
     local codename uri=http://archive.ubuntu.com/ubuntu/
-    codename=$(. "$os_release" && printf '%s' "${VERSION_CODENAME-}")
+    codename=$(sed -nE "s/^VERSION_CODENAME=[\"']?([^\"']*)[\"']?\$/\1/p" "$os_release")
     : "${codename:?apt-install: no VERSION_CODENAME in $os_release}"
     if [[ -f "$mirror_list" ]] && grep -qE "$ubuntu_url" "$mirror_list"; then
         uri="mirror+file:$mirror_list"

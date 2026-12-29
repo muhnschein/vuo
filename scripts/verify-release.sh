@@ -66,6 +66,7 @@ free_gb=$(df -Pk "$parent" | awk 'NR == 2 { print int($4 / 1048576) }')
 [ "${free_gb:-0}" -ge "$need_gb" ] ||
     fail "$parent: ${free_gb:-?} GB free, build needs $need_gb GB; set VUO_WORKDIR to a roomier disk"
 work=$(mktemp -d "$parent/run.XXXXXX")
+# shellcheck disable=SC2329
 cleanup() {
     if [ "${VUO_KEEP:-0}" = 1 ]; then
         echo "kept: $work"
@@ -169,6 +170,7 @@ check() {
             -f "$src/rpm/Containerfile" "$src/rpm" >/dev/null ||
         fail "can't build $build_image to compare in"
     rc=0
+    # shellcheck disable=SC2016
     ctr_run -v "$work/cmp:/cmp:ro" "$build_image" sh -c '
         for s in "$1" rebuilt; do
             rpm -qp --dump "/cmp/$s.rpm" | awk "{ \$3 = \"\"; print }" | sort > "/tmp/$s" || exit 3

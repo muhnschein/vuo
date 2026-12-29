@@ -42,7 +42,7 @@ while IFS= read -r f; do
     case "$f" in
         *'*'*) continue ;;
         *'{}'*) continue ;;
-        *'${RES}'*)
+        *\$\{RES\}*)
             for res in $resolutions; do
                 target=${f//\$\{RES\}/$res}
                 checked=$((checked + 1))
@@ -105,7 +105,8 @@ else
     [[ -z "$missing_qm" ]] || bad "no compiled .qm for:$missing_qm -- run make translations"
     [[ -z "$drifted" ]] || bad "these catalogues disagree with English ($reference messages):$drifted -- run make translations"
     if [[ -z "$missing_qm" ]] && [[ -z "$drifted" ]]; then
-        note "$(ls translations/*.ts | wc -l | tr -d ' ') translations, all compiled and all carrying $reference messages"
+        catalogues=(translations/*.ts)
+        note "${#catalogues[@]} translations, all compiled and all carrying $reference messages"
     fi
 fi
 
