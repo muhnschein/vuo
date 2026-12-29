@@ -21,14 +21,14 @@ endif
 endif
 endif
 
-.PHONY: all check comments fmt fmt-check clippy test qmllint qml-load translations translations-check shim deny \
+.PHONY: all check comments fmt fmt-check clippy doc test qmllint qml-load translations translations-check shim deny \
         workflow-lint ci-scripts fuzz-check packaging harbour msrv fuzz-quick live-test \
         vendor-check leak-check sonar-reports textart icons rpm vendor clean help
 
 all: check
 
 ## check: everything CI runs. No phone, no server, no network.
-check: comments fmt-check clippy test qmllint qml-load translations-check fuzz-check packaging lockfile deny \
+check: comments fmt-check clippy doc test qmllint qml-load translations-check fuzz-check packaging lockfile deny \
        workflow-lint ci-scripts
 ifeq ($(HAVE_QT),yes)
 	@echo "== make check passed =="
@@ -51,15 +51,22 @@ fmt-check:
 	$(CARGO) fmt --all -- --check
 
 clippy:
-	@echo "== clippy (core) =="
-	$(CARGO) clippy --workspace --exclude vuo-shim --exclude harbour-vuo --all-targets -- -D warnings
 ifeq ($(HAVE_QT),yes)
-	@echo "== clippy (shim) =="
-	$(CARGO) clippy -p vuo-shim --all-targets -- -D warnings
-	@echo "== clippy (app binary) =="
-	$(CARGO) clippy -p harbour-vuo --all-targets -- -D warnings
+	@echo "== clippy =="
+	$(CARGO) clippy --locked --workspace --all-targets -- -D warnings
 else
-	@echo "== clippy (shim) SKIPPED: no qmake found at $(QMAKE) =="
+	@echo "== clippy (core); shim and app SKIPPED: no qmake found at $(QMAKE) =="
+	$(CARGO) clippy --locked --workspace --exclude vuo-shim --exclude harbour-vuo --all-targets -- -D warnings
+endif
+
+## doc: API docs build without warnings
+doc:
+ifeq ($(HAVE_QT),yes)
+	@echo "== rustdoc =="
+	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --locked --workspace --no-deps
+else
+	@echo "== rustdoc (core); shim and app SKIPPED: no qmake found at $(QMAKE) =="
+	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --locked --workspace --exclude vuo-shim --exclude harbour-vuo --no-deps
 endif
 
 test:

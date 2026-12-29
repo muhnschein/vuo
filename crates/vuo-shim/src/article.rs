@@ -324,6 +324,12 @@ pub struct ArticleModel {
     ctx: Option<std::rc::Rc<AppContext>>,
 }
 
+impl std::fmt::Debug for ArticleModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ArticleModel").finish_non_exhaustive()
+    }
+}
+
 impl ArticleModel {
     /// Give model context explicitly. Tests only; QML-built model uses
     /// installed context.

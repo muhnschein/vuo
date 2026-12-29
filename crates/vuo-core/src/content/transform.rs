@@ -66,7 +66,7 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits {
+        Self {
             max_input_bytes: 2 * 1024 * 1024,
             max_depth: 128,
             max_blocks: 4096,
@@ -94,7 +94,7 @@ impl TransformContext {
     /// Privacy-preserving default for an instance.
     #[must_use]
     pub fn new(instance: Url) -> Self {
-        TransformContext {
+        Self {
             base_url: None,
             media: MediaPolicy::default_for(instance),
             limits: Limits::default(),
@@ -401,7 +401,7 @@ fn join_paragraphs(blocks: Vec<RenderBlock>) -> Vec<Span> {
 
 impl Builder {
     fn new(ctx: TransformContext) -> Self {
-        Builder {
+        Self {
             ctx,
             blocks: Vec::new(),
             truncated: None,
@@ -1635,7 +1635,7 @@ mod tests {
         );
         assert_eq!(kinds(&doc), ["paragraph", "paragraph", "image"]);
         let BlockKind::Paragraph { spans } = &doc.blocks[1].kind else {
-            unreachable!()
+            panic!("unexpected first block: {doc:?}")
         };
         assert!(spans.iter().any(|s| s.link.is_some()), "{spans:?}");
     }
@@ -1689,7 +1689,7 @@ mod tests {
         );
         assert_eq!(cells(&doc), [["one two three", "four"]]);
         let BlockKind::Table { rows } = &doc.blocks[0].kind else {
-            unreachable!()
+            panic!("unexpected first block: {doc:?}")
         };
         assert!(rows[0][1].spans[0].link.is_some());
     }

@@ -31,7 +31,7 @@ pub struct IconLimits {
 
 impl Default for IconLimits {
     fn default() -> Self {
-        IconLimits {
+        Self {
             max_bytes: 512 * 1024,
             max_pixels_per_side: 512,
         }

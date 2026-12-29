@@ -153,7 +153,6 @@ fn takes_a_stroke(c: char) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use crate::content::{transform, BlockKind, Span, TransformContext};
 

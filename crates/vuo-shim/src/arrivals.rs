@@ -13,8 +13,6 @@
 //! interval (`settings::cover_poll_ms_for`); notification can lag finding sync
 //! that long, same as cover's count.
 
-#![allow(clippy::useless_transmute)]
-
 use qmetaobject::{qt_base_class, qt_method, QObject};
 use vuo_core::db::store;
 use vuo_core::notify::{Announcement, Announcer};
@@ -45,6 +43,12 @@ pub struct Arrivals {
 
     announcer: Announcer,
     ctx: Option<std::rc::Rc<AppContext>>,
+}
+
+impl std::fmt::Debug for Arrivals {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Arrivals").finish_non_exhaustive()
+    }
 }
 
 impl Arrivals {

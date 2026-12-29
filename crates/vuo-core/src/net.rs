@@ -65,9 +65,9 @@ impl Network {
     #[must_use]
     pub fn allows(self, wifi_only: bool) -> bool {
         match self {
-            Network::Unknown | Network::Wifi => true,
-            Network::Metered => !wifi_only,
-            Network::Offline => false,
+            Self::Unknown | Self::Wifi => true,
+            Self::Metered => !wifi_only,
+            Self::Offline => false,
         }
     }
 }

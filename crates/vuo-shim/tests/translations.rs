@@ -35,6 +35,7 @@ fn translations_dir() -> String {
         .into_owned()
 }
 
+#[allow(clippy::exit, clippy::print_stdout)]
 fn run_child_if_asked() {
     let Ok(dir) = std::env::var(CHILD_DIR) else {
         return;
@@ -56,10 +57,7 @@ fn run_child_if_asked() {
             .unwrap_or_default();
         lines.push(format!("{SHOWS}{shown}"));
     }
-    #[allow(clippy::print_stdout)]
-    {
-        println!("{}", lines.join("\n"));
-    }
+    println!("{}", lines.join("\n"));
     std::process::exit(0);
 }
 
@@ -109,9 +107,9 @@ struct Catalogue {
 }
 
 fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<&'a str> {
-    let start = text.find(open)? + open.len();
-    let end = text[start..].find(close)? + start;
-    Some(&text[start..end])
+    let (_, opened) = text.split_once(open)?;
+    let (inside, _) = opened.split_once(close)?;
+    Some(inside)
 }
 
 fn catalogue(path: &std::path::Path) -> Catalogue {
@@ -123,20 +121,20 @@ fn catalogue(path: &std::path::Path) -> Catalogue {
         .split("<message id=\"")
         .skip(1)
         .map(|block| {
-            let block = &block[..block.find("</message>").expect("closed message")];
+            let (block, _) = block.split_once("</message>").expect("closed message");
             let translation =
                 between(block, "<translation", "</translation>").expect("translation");
             let forms: Vec<String> = if block.contains("numerus=\"yes\"") {
                 translation
                     .split("<numerusform>")
                     .skip(1)
-                    .map(|f| f[..f.find("</numerusform>").expect("form")].to_owned())
+                    .map(|f| f.split_once("</numerusform>").expect("form").0.to_owned())
                     .collect()
             } else {
-                vec![translation[translation.find('>').expect("tag") + 1..].to_owned()]
+                vec![translation.split_once('>').expect("tag").1.to_owned()]
             };
             Message {
-                id: block[..block.find('"').expect("id")].to_owned(),
+                id: block.split_once('"').expect("id").0.to_owned(),
                 source: between(block, "<source>", "</source>")
                     .expect("source")
                     .to_owned(),

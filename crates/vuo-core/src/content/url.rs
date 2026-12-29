@@ -48,7 +48,7 @@ impl MediaUrl {
     #[must_use]
     pub fn from_url(url: Url) -> Option<Self> {
         match url.scheme() {
-            "http" | "https" => Some(MediaUrl(url)),
+            "http" | "https" => Some(Self(url)),
             _ => None,
         }
     }
@@ -146,7 +146,7 @@ impl Serialize for MediaUrl {
 impl<'de> Deserialize<'de> for MediaUrl {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(d)?;
-        MediaUrl::parse(&raw).ok_or_else(|| {
+        Self::parse(&raw).ok_or_else(|| {
             serde::de::Error::custom(format!(
                 "expected an http(s) URL, got a {} one",
                 Url::parse(&raw).map_or_else(|_| "malformed".to_owned(), |u| u.scheme().to_owned())
@@ -222,7 +222,7 @@ impl MediaPolicy {
     /// Default policy for instance: proxy, ask about rest.
     #[must_use]
     pub fn default_for(instance: Url) -> Self {
-        MediaPolicy::ProxyThroughInstance {
+        Self::ProxyThroughInstance {
             instance,
             extra_trusted: Vec::new(),
             fallback: UnproxiedMedia::Ask,
@@ -235,8 +235,8 @@ impl MediaPolicy {
     #[must_use]
     pub fn decide_with_consent(&self, url: &MediaUrl, consented: &[Url]) -> MediaDecision {
         match self {
-            MediaPolicy::Direct => MediaDecision::Fetch(url.clone()),
-            MediaPolicy::ProxyThroughInstance {
+            Self::Direct => MediaDecision::Fetch(url.clone()),
+            Self::ProxyThroughInstance {
                 instance,
                 extra_trusted,
                 fallback,

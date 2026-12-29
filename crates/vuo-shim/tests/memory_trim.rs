@@ -1,4 +1,10 @@
-#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(
+    missing_docs,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects
+)]
 #![cfg(target_env = "gnu")]
 
 use vuo_shim::memory::release_free_memory;
@@ -17,13 +23,14 @@ fn resident_bytes() -> u64 {
 fn a_freed_peak_is_returned_to_the_operating_system() {
     const BLOCK: usize = 16 * 1024;
     const BLOCKS: usize = 4096;
+    const HALF_THE_BLOCKS: u64 = 16 * 1024 * 2048;
 
     let baseline = resident_bytes();
 
     let mut blocks: Vec<Vec<u8>> = (0..BLOCKS).map(|_| vec![1u8; BLOCK]).collect();
     let peak = resident_bytes();
     assert!(
-        peak > baseline + (BLOCK * BLOCKS / 2) as u64,
+        peak > baseline + HALF_THE_BLOCKS,
         "the fixture did not actually become resident: {baseline} -> {peak}"
     );
 
@@ -38,7 +45,7 @@ fn a_freed_peak_is_returned_to_the_operating_system() {
 
     let returned = freed.saturating_sub(trimmed);
     assert!(
-        returned > (BLOCK * BLOCKS / 2) as u64,
+        returned > HALF_THE_BLOCKS,
         "freeing left {freed} bytes resident and the trim returned only {returned} of them"
     );
 }

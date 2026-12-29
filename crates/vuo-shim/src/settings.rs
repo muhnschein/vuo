@@ -132,6 +132,12 @@ pub struct Settings {
     awaited_test: u64,
 }
 
+impl std::fmt::Debug for Settings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Settings").finish_non_exhaustive()
+    }
+}
+
 impl Settings {
     /// Give object context explicitly, load stored account. Tests only; QML
     /// calls `reload`.
@@ -496,10 +502,9 @@ mod tests {
             "fn reload(",
         ] {
             let body = method_body(SOURCE, signature);
-            let emit = body
-                .rfind(EMIT)
+            let (_, after) = body
+                .rsplit_once(EMIT)
                 .unwrap_or_else(|| panic!("{signature} no longer emits `changed`"));
-            let after = &body[emit + EMIT.len()..];
             assert!(
                 !after.contains("self."),
                 "{signature} goes on using `self` after emitting:{after}"
@@ -521,14 +526,13 @@ mod tests {
     }
 
     fn method_body<'a>(source: &'a str, signature: &str) -> &'a str {
-        let start = source
-            .find(signature)
+        let (_, rest) = source
+            .split_once(signature)
             .unwrap_or_else(|| panic!("{signature} is gone; the rule it carries is not"));
-        let rest = &source[start..];
-        let end = rest
-            .find("\n    }\n")
+        let (body, _) = rest
+            .split_once("\n    }\n")
             .unwrap_or_else(|| panic!("{signature} has no closing brace at method indent"));
-        &rest[..end]
+        body
     }
 
     fn temp_paths(dir: &tempfile::TempDir) -> AppPaths {
@@ -1036,7 +1040,7 @@ mod tests {
         let mut s = Settings::default();
         for index in [-1, 99, i32::MAX, i32::MIN] {
             s.syncIntervalIndex = index;
-            let _ = s.sync_interval_minutes();
+            assert_eq!(s.sync_interval_minutes(), None, "index {index}");
         }
     }
 
@@ -1064,15 +1068,17 @@ mod tests {
 
     #[test]
     fn the_idle_poll_is_a_quarter_of_the_sync_interval() {
+        const QUARTER_OF_A_MINUTE_MS: i32 = 15_000;
+
         assert_eq!(
             cover_poll_ms_for(0),
             0,
             "Manual only syncs never, so a poll would find nothing"
         );
-        assert_eq!(cover_poll_ms_for(1), 15 * 60_000 / 4);
-        assert_eq!(cover_poll_ms_for(2), 30 * 60_000 / 4);
-        assert_eq!(cover_poll_ms_for(3), 60 * 60_000 / 4);
-        assert_eq!(cover_poll_ms_for(4), 360 * 60_000 / 4);
+        assert_eq!(cover_poll_ms_for(1), 15 * QUARTER_OF_A_MINUTE_MS);
+        assert_eq!(cover_poll_ms_for(2), 30 * QUARTER_OF_A_MINUTE_MS);
+        assert_eq!(cover_poll_ms_for(3), 60 * QUARTER_OF_A_MINUTE_MS);
+        assert_eq!(cover_poll_ms_for(4), 360 * QUARTER_OF_A_MINUTE_MS);
     }
 
     #[test]
@@ -1088,6 +1094,17 @@ mod tests {
                 "index {index} polls every {ms} ms, which is not an idle cadence"
             );
         }
+    }
+
+    #[test]
+    fn printing_the_settings_for_debugging_leaves_the_key_out() {
+        let s = Settings {
+            apiKey: QString::from("SECRET"),
+            ..Settings::default()
+        };
+        let printed = format!("{s:?}");
+        assert!(printed.starts_with("Settings"), "{printed}");
+        assert!(!printed.contains("SECRET"), "{printed}");
     }
 
     #[test]

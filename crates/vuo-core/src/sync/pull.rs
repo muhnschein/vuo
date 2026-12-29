@@ -563,7 +563,7 @@ pub struct Reconcile {
 impl Reconcile {
     #[must_use]
     fn aborted() -> Self {
-        Reconcile {
+        Self {
             completed: false,
             deleted: 0,
         }

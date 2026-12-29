@@ -21,7 +21,9 @@
 /// No-op without glibc. `malloc_trim` = glibc extension; musl and others lack
 /// it: compiles to nothing there, no link failure.
 #[cfg(target_env = "gnu")]
+#[allow(unsafe_code)]
 pub fn release_free_memory() {
+    // SAFETY: takes no pointer and locks each arena itself; any thread may call it.
     unsafe {
         malloc_trim(0);
     }

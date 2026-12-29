@@ -105,7 +105,7 @@ impl Searcher {
         } else {
             tracing::warn!("the search thread could not be created");
         }
-        Searcher { shared, handle }
+        Self { shared, handle }
     }
 
     /// Queue search; returns its ticket, `None` if thread not running. Stops
@@ -116,6 +116,7 @@ impl Searcher {
         let mut state = self.shared.state.lock().ok()?;
         let ticket = supersede(&mut state);
         state.pending = Some((ticket, request));
+        drop(state);
         self.shared.wake.notify_one();
         Some(ticket)
     }
@@ -168,6 +169,7 @@ fn next_request(shared: &Shared) -> Option<(u64, SearchRequest, Arc<AtomicBool>)
     let (ticket, request) = state.pending.take()?;
     let stop = Arc::new(AtomicBool::new(false));
     state.running = Some(Arc::clone(&stop));
+    drop(state);
     Some((ticket, request, stop))
 }
 

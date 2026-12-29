@@ -3,8 +3,7 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    clippy::borrow_as_ptr
+    clippy::indexing_slicing
 )]
 
 use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};

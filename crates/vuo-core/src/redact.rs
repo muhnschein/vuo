@@ -51,13 +51,13 @@ impl From<&Url> for SafeUrl {
         }
         out.push_str(url.path());
 
-        SafeUrl(out)
+        Self(out)
     }
 }
 
 impl From<Url> for SafeUrl {
     fn from(url: Url) -> Self {
-        SafeUrl::from(&url)
+        Self::from(&url)
     }
 }
 
@@ -85,7 +85,7 @@ impl ApiToken {
     /// Wrap a token. The value is kept as given, without trimming.
     #[must_use]
     pub fn new(token: impl Into<String>) -> Self {
-        ApiToken(token.into())
+        Self(token.into())
     }
 
     /// Yield secret. Call sites countable on one hand.

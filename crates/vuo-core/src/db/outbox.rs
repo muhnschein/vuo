@@ -62,8 +62,8 @@ pub enum OutboxField {
 impl OutboxField {
     fn as_str(self) -> &'static str {
         match self {
-            OutboxField::Status => "status",
-            OutboxField::Starred => "starred",
+            Self::Status => "status",
+            Self::Starred => "starred",
         }
     }
 }
@@ -80,26 +80,26 @@ pub enum DesiredValue {
 impl DesiredValue {
     fn field(self) -> OutboxField {
         match self {
-            DesiredValue::Status(_) => OutboxField::Status,
-            DesiredValue::Starred(_) => OutboxField::Starred,
+            Self::Status(_) => OutboxField::Status,
+            Self::Starred(_) => OutboxField::Starred,
         }
     }
 
     fn as_str(self) -> &'static str {
         match self {
-            DesiredValue::Status(EntryStatus::Read) => "read",
-            DesiredValue::Status(EntryStatus::Unread) => "unread",
-            DesiredValue::Starred(true) => "true",
-            DesiredValue::Starred(false) => "false",
+            Self::Status(EntryStatus::Read) => "read",
+            Self::Status(EntryStatus::Unread) => "unread",
+            Self::Starred(true) => "true",
+            Self::Starred(false) => "false",
         }
     }
 
     fn parse(field: &str, value: &str) -> Option<Self> {
         match (field, value) {
-            ("status", "read") => Some(DesiredValue::Status(EntryStatus::Read)),
-            ("status", "unread") => Some(DesiredValue::Status(EntryStatus::Unread)),
-            ("starred", "true") => Some(DesiredValue::Starred(true)),
-            ("starred", "false") => Some(DesiredValue::Starred(false)),
+            ("status", "read") => Some(Self::Status(EntryStatus::Read)),
+            ("status", "unread") => Some(Self::Status(EntryStatus::Unread)),
+            ("starred", "true") => Some(Self::Starred(true)),
+            ("starred", "false") => Some(Self::Starred(false)),
             _ => None,
         }
     }

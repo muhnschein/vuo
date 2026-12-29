@@ -61,10 +61,10 @@ impl MatchKind {
     /// Kind as SQL returns it: 1 or 3 for article, as
     /// [`SearchQuery::classify`]; else no match.
     #[must_use]
-    pub fn from_sql(value: i64) -> Option<MatchKind> {
+    pub fn from_sql(value: i64) -> Option<Self> {
         match value {
-            1 => Some(MatchKind::Title),
-            3 => Some(MatchKind::Text),
+            1 => Some(Self::Title),
+            3 => Some(Self::Text),
             _ => None,
         }
     }
@@ -83,7 +83,7 @@ impl SearchQuery {
     /// Parse what reader typed. `None` = nothing to search; callers read as "no
     /// results", not "everything".
     #[must_use]
-    pub fn parse(raw: &str) -> Option<SearchQuery> {
+    pub fn parse(raw: &str) -> Option<Self> {
         let terms: Vec<String> = raw
             .split_whitespace()
             .map(fold)
@@ -92,7 +92,7 @@ impl SearchQuery {
         if terms.is_empty() {
             None
         } else {
-            Some(SearchQuery { terms })
+            Some(Self { terms })
         }
     }
 
@@ -650,7 +650,10 @@ mod tests {
         let q = SearchQuery::parse("цель").unwrap();
         let body = format!("<p>{}цель{}</p>", "слово ".repeat(30), " ещё".repeat(80));
         let cut = q.excerpt(&body).unwrap();
-        assert!(cut.chars().count() > EXCERPT_LENGTH / 2, "{cut:?}");
+        assert!(
+            cut.chars().count().saturating_mul(2) > EXCERPT_LENGTH,
+            "{cut:?}"
+        );
         assert!(cut.chars().count() <= EXCERPT_LENGTH + 2, "{cut:?}");
     }
 

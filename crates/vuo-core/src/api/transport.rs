@@ -72,7 +72,7 @@ pub struct TransportConfig {
 
 impl Default for TransportConfig {
     fn default() -> Self {
-        TransportConfig {
+        Self {
             connect_timeout: Duration::from_secs(15),
             read_timeout: Duration::from_secs(30),
             request_timeout: Duration::from_secs(120),
@@ -121,7 +121,7 @@ struct LastUsed {
 
 impl LastUsed {
     fn now() -> Self {
-        LastUsed {
+        Self {
             awake_clock: Instant::now(),
             wall_clock: SystemTime::now(),
         }
@@ -198,7 +198,7 @@ impl Transport {
             .build()
             .map_err(|e| Error::Config(format!("could not build the media HTTP client: {e}")))?;
 
-        Ok(Transport {
+        Ok(Self {
             api: Arc::new(Mutex::new(ApiClient {
                 client: api,
                 last_used: None,
@@ -351,48 +351,8 @@ impl Transport {
                         detail: format!("more than {} redirects", self.config.max_redirects),
                     });
                 }
-                let location = response
-                    .headers()
-                    .get(reqwest::header::LOCATION)
-                    .and_then(|v| v.to_str().ok())
-                    .ok_or_else(|| Error::Transport {
-                        endpoint: safe.clone(),
-                        kind: TransportKind::RedirectRefused,
-                        detail: "redirect without a Location header".to_owned(),
-                    })?;
-
-                let next = current.join(location).map_err(|e| Error::Transport {
-                    endpoint: safe.clone(),
-                    kind: TransportKind::RedirectRefused,
-                    detail: format!("redirect Location is not a valid URL: {e}"),
-                })?;
-
-                if current.scheme() == "https" && next.scheme() != "https" {
-                    return Err(Error::Transport {
-                        endpoint: safe,
-                        kind: TransportKind::RedirectRefused,
-                        detail: "refused a redirect from https to plaintext".to_owned(),
-                    });
-                }
-
-                if let Some(address) = self.new_address(&requested, &next) {
-                    return Err(Error::Transport {
-                        endpoint: safe,
-                        kind: TransportKind::Moved,
-                        detail: address.to_string(),
-                    });
-                }
-
-                if !self.is_configured_origin(&next) {
-                    return Err(Error::Transport {
-                        endpoint: safe,
-                        kind: TransportKind::RedirectRefused,
-                        detail: "refused a redirect away from the configured server".to_owned(),
-                    });
-                }
-
+                current = self.redirect_target(&response, &requested, &current, &safe)?;
                 hops = hops.saturating_add(1);
-                current = next;
                 continue;
             }
 
@@ -423,6 +383,56 @@ impl Transport {
                 server_date,
             });
         }
+    }
+
+    fn redirect_target(
+        &self,
+        response: &reqwest::Response,
+        requested: &Url,
+        current: &Url,
+        safe: &SafeUrl,
+    ) -> Result<Url> {
+        let location = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| Error::Transport {
+                endpoint: safe.clone(),
+                kind: TransportKind::RedirectRefused,
+                detail: "redirect without a Location header".to_owned(),
+            })?;
+
+        let next = current.join(location).map_err(|e| Error::Transport {
+            endpoint: safe.clone(),
+            kind: TransportKind::RedirectRefused,
+            detail: format!("redirect Location is not a valid URL: {e}"),
+        })?;
+
+        if current.scheme() == "https" && next.scheme() != "https" {
+            return Err(Error::Transport {
+                endpoint: safe.clone(),
+                kind: TransportKind::RedirectRefused,
+                detail: "refused a redirect from https to plaintext".to_owned(),
+            });
+        }
+
+        if let Some(address) = self.new_address(requested, &next) {
+            return Err(Error::Transport {
+                endpoint: safe.clone(),
+                kind: TransportKind::Moved,
+                detail: address.to_string(),
+            });
+        }
+
+        if !self.is_configured_origin(&next) {
+            return Err(Error::Transport {
+                endpoint: safe.clone(),
+                kind: TransportKind::RedirectRefused,
+                detail: "refused a redirect away from the configured server".to_owned(),
+            });
+        }
+
+        Ok(next)
     }
 
     async fn read_bounded(&self, response: reqwest::Response, safe: &SafeUrl) -> Result<Vec<u8>> {
@@ -488,6 +498,7 @@ fn classify(e: &reqwest::Error, endpoint: &SafeUrl) -> Error {
 }
 
 #[cfg(test)]
+#[allow(clippy::arithmetic_side_effects)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
@@ -495,12 +506,13 @@ mod tests {
 
     use super::*;
 
-    fn transport(origin: &str) -> Result<Transport> {
+    fn transport(origin: &str) -> Transport {
         Transport::new(
             Url::parse(origin).unwrap(),
             ApiToken::new("secret-token"),
             &TransportConfig::default(),
         )
+        .unwrap()
     }
 
     #[tokio::test]
@@ -546,20 +558,20 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
         let connections = Arc::new(AtomicUsize::new(0));
-        let accepted = connections.clone();
+        let accepted = Arc::clone(&connections);
         std::thread::spawn(move || {
             for mut socket in listener.incoming().flatten() {
                 accepted.fetch_add(1, Ordering::SeqCst);
-                std::thread::spawn(move || {
+                std::thread::spawn(move || -> std::io::Result<()> {
                     let mut request = [0; 4096];
                     let mut answered = 0;
                     while matches!(socket.read(&mut request), Ok(read) if read > 0) {
                         if answered < per_connection {
-                            let _ =
-                                socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+                            socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")?;
                         }
                         answered += 1;
                     }
+                    Ok(())
                 });
             }
         });
@@ -636,7 +648,7 @@ mod tests {
 
     #[test]
     fn origin_comparison_is_scheme_host_and_port() {
-        let t = transport("https://miniflux.example/").unwrap();
+        let t = transport("https://miniflux.example/");
         assert!(t.is_configured_origin(&Url::parse("https://miniflux.example/v1/me").unwrap()));
         assert!(t.is_configured_origin(&Url::parse("https://miniflux.example:443/v1").unwrap()));
         assert!(!t.is_configured_origin(&Url::parse("https://miniflux.example.evil/v1").unwrap()));

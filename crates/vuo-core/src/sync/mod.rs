@@ -79,7 +79,7 @@ pub struct SyncOptions {
 
 impl Default for SyncOptions {
     fn default() -> Self {
-        SyncOptions {
+        Self {
             reconcile_interval_secs: 24 * 60 * 60,
             icons_per_pass: 32,
             skip_replay: false,
@@ -185,28 +185,7 @@ pub async fn sync_announcing(
         }
     }
 
-    let cached_version = state
-        .server_version_checked_at
-        .filter(|checked| now.saturating_sub(*checked) < options.server_version_ttl_secs)
-        .and(state.server_version.as_deref())
-        .and_then(ServerVersion::parse);
-    let (version, version_checked_at) = match cached_version {
-        Some(version) => (version, state.server_version_checked_at),
-        None => match client.version().await {
-            Ok(version) => (version, Some(now)),
-            Err(e) => {
-                tracing::warn!(error = %e, "could not check the server version");
-                let recorded = state
-                    .server_version
-                    .as_deref()
-                    .and_then(ServerVersion::parse);
-                (
-                    recorded.unwrap_or_default(),
-                    state.server_version_checked_at,
-                )
-            }
-        },
-    };
+    let (version, version_checked_at) = server_version(client, &state, options, now).await;
     report.server_version = Some(version.raw.clone());
 
     report.pull = pull::entries(db, client, state.cursor_changed_after, generation).await?;
@@ -268,6 +247,36 @@ pub async fn sync_announcing(
     db.with_tx(|tx| store::set_sync_state(tx, &next))?;
 
     Ok(report)
+}
+
+async fn server_version(
+    client: &MinifluxClient,
+    state: &store::SyncState,
+    options: SyncOptions,
+    now: i64,
+) -> (ServerVersion, Option<i64>) {
+    let cached_version = state
+        .server_version_checked_at
+        .filter(|checked| now.saturating_sub(*checked) < options.server_version_ttl_secs)
+        .and(state.server_version.as_deref())
+        .and_then(ServerVersion::parse);
+    match cached_version {
+        Some(version) => (version, state.server_version_checked_at),
+        None => match client.version().await {
+            Ok(version) => (version, Some(now)),
+            Err(e) => {
+                tracing::warn!(error = %e, "could not check the server version");
+                let recorded = state
+                    .server_version
+                    .as_deref()
+                    .and_then(ServerVersion::parse);
+                (
+                    recorded.unwrap_or_default(),
+                    state.server_version_checked_at,
+                )
+            }
+        },
+    }
 }
 
 fn era_label(version: &ServerVersion) -> &'static str {

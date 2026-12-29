@@ -3,7 +3,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
 )]
 
 use qmetaobject::{QByteArray, QMetaType, QString, QVariant, QmlEngine};
@@ -93,7 +94,7 @@ struct Probe {
 }
 
 impl Probe {
-    fn over(articles: u32) -> Probe {
+    fn over(articles: u32) -> Self {
         let dir = tempfile::tempdir().expect("tempdir");
         let paths = AppPaths::under(dir.path().join("harbour-vuo"));
         save_account(
@@ -130,7 +131,7 @@ impl Probe {
             repo_root().join("qml-stubs").to_string_lossy().into_owned(),
         ));
         engine.load_data(QByteArray::from(PROBE_QML));
-        Probe { engine, _dir: dir }
+        Self { engine, _dir: dir }
     }
 
     fn call(&mut self, name: &str, args: &[QVariant]) -> String {

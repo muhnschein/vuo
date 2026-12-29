@@ -7,6 +7,8 @@
 //! Invocation: doc/PROJECT.md §7. `QT_LOGGING_TO_CONSOLE=1` required:
 //! Sailfish's Qt sends qDebug to journald otherwise; console.log vanishes.
 
+#![allow(clippy::print_stderr)]
+
 fn main() {
     let Some(path) = std::env::args().nth(1) else {
         eprintln!("usage: qml-probe <file.qml>");

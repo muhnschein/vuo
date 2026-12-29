@@ -20,6 +20,7 @@ cpp! {{
 #[must_use]
 pub fn install(directory: &str) -> bool {
     let directory = QString::from(directory);
+    // SAFETY: Qt copies the path; both translators belong to the application object.
     cpp!(unsafe [directory as "QString"] -> bool as "bool" {
         QCoreApplication *app = QCoreApplication::instance();
         if (!app)

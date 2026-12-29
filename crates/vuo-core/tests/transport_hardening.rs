@@ -4,8 +4,7 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    unreachable_pub,
-    dead_code
+    clippy::arithmetic_side_effects
 )]
 
 use std::io::{Read, Write};
@@ -53,9 +52,8 @@ fn raw_server(
             };
             let mut buf = [0u8; 8192];
             let n = sock.read(&mut buf).unwrap_or(0);
-            let _ = tx.send(String::from_utf8_lossy(&buf[..n]).to_string());
-            let _ = sock.write_all(&one_shot(&resp));
-            let _ = sock.flush();
+            tx.send(String::from_utf8_lossy(&buf[..n]).to_string()).ok();
+            sock.write_all(&one_shot(&resp)).ok();
         }
     });
     (format!("http://{addr}"), rx, h)
@@ -74,7 +72,7 @@ fn assert_never_contacted(listener: &TcpListener) {
         Err(e) => panic!("could not inspect the other origin: {e}"),
         Ok((mut sock, _)) => {
             let mut head = [0u8; 4096];
-            let _ = sock.set_read_timeout(Some(Duration::from_secs(1)));
+            sock.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
             let n = sock.read(&mut head).unwrap_or(0);
             panic!(
                 "the redirect was followed to another origin. It received:\n{}\n\

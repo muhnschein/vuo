@@ -3,7 +3,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
 )]
 
 use std::collections::BTreeSet;
@@ -56,6 +57,12 @@ fn declared_members(root: &Path) -> BTreeSet<String> {
     names
 }
 
+fn array_items(code: &str) -> &str {
+    let (_, opened) = code.split_once('[').expect("an array literal");
+    let (items, _) = opened.split_once(']').expect("a closed array literal");
+    items
+}
+
 #[test]
 fn every_scope_tab_has_a_scope_kind() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -76,9 +83,7 @@ fn every_scope_tab_has_a_scope_kind() {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(!code.is_empty(), "no line starting `{needle}`");
-        let open = code.find('[').expect("an array literal");
-        let close = code[open..].find(']').expect("a closed array literal") + open;
-        let inner = code[open + 1..close].trim();
+        let inner = array_items(&code).trim();
         if inner.is_empty() {
             0
         } else {
@@ -117,9 +122,7 @@ fn a_feed_view_is_never_given_a_tabs_model() {
             .lines()
             .find(|l| l.trim_start().starts_with("scopeModels:"))
             .expect("the window binds scopeModels");
-        let open = line.find('[').expect("an array literal");
-        let close = line[open..].find(']').expect("a closed array literal") + open;
-        line[open + 1..close]
+        array_items(line)
             .split(',')
             .map(|name| name.trim().to_owned())
             .filter(|name| !name.is_empty())
@@ -569,10 +572,9 @@ fn qml_declared_identifiers(files: &[PathBuf]) -> BTreeSet<String> {
 
             for keyword in ["var ", "let ", "const "] {
                 let mut rest = code;
-                while let Some(idx) = rest.find(keyword) {
-                    let starts_word = idx == 0
-                        || !rest[..idx].ends_with(|c: char| c.is_alphanumeric() || c == '_');
-                    rest = rest.get(idx + keyword.len()..).unwrap_or("");
+                while let Some((before, after)) = rest.split_once(keyword) {
+                    let starts_word = !before.ends_with(|c: char| c.is_alphanumeric() || c == '_');
+                    rest = after;
                     if !starts_word {
                         continue;
                     }

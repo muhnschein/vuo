@@ -55,15 +55,15 @@ pub enum EntryOrder {
 impl EntryOrder {
     fn as_str(self) -> &'static str {
         match self {
-            EntryOrder::Id => "id",
-            EntryOrder::PublishedAt => "published_at",
-            EntryOrder::ChangedAt => "changed_at",
-            EntryOrder::CreatedAt => "created_at",
-            EntryOrder::CategoryTitle => "category_title",
-            EntryOrder::CategoryId => "category_id",
-            EntryOrder::Status => "status",
-            EntryOrder::Title => "title",
-            EntryOrder::Author => "author",
+            Self::Id => "id",
+            Self::PublishedAt => "published_at",
+            Self::ChangedAt => "changed_at",
+            Self::CreatedAt => "created_at",
+            Self::CategoryTitle => "category_title",
+            Self::CategoryId => "category_id",
+            Self::Status => "status",
+            Self::Title => "title",
+            Self::Author => "author",
         }
     }
 }
@@ -80,8 +80,8 @@ pub enum SortDirection {
 impl SortDirection {
     fn as_str(self) -> &'static str {
         match self {
-            SortDirection::Asc => "asc",
-            SortDirection::Desc => "desc",
+            Self::Asc => "asc",
+            Self::Desc => "desc",
         }
     }
 }
@@ -101,7 +101,7 @@ pub struct EntriesQuery {
 
 impl Default for EntriesQuery {
     fn default() -> Self {
-        EntriesQuery {
+        Self {
             limit: 100,
             order: EntryOrder::Id,
             direction: SortDirection::Asc,
@@ -118,7 +118,7 @@ impl EntriesQuery {
     /// Query shape sync engine uses: id keyset scan.
     #[must_use]
     pub fn keyset(limit: u32) -> Self {
-        EntriesQuery {
+        Self {
             order: EntryOrder::Id,
             direction: SortDirection::Asc,
             ..Default::default()
@@ -222,7 +222,7 @@ impl MinifluxClient {
     /// [`Self::version`] or first starred write fills it.
     #[must_use]
     pub fn new(transport: Transport) -> Self {
-        MinifluxClient {
+        Self {
             transport,
             server_version: std::sync::Arc::default(),
         }
@@ -686,7 +686,7 @@ impl FeedPatch {
     /// Check before request: empty PUT = wasted radio wake-up.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self == &FeedPatch::default()
+        self == &Self::default()
     }
 }
 

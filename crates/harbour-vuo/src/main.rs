@@ -13,18 +13,6 @@
 //! Binary thin on purpose: register types, open mirror, load QML, run event
 //! loop. Rest in `vuo-core`, testable without Qt.
 
-#![cfg_attr(
-    not(test),
-    deny(
-        clippy::string_slice,
-        clippy::arithmetic_side_effects,
-        clippy::let_underscore_must_use,
-        clippy::panic_in_result_fn,
-        clippy::unwrap_in_result,
-        clippy::get_unwrap
-    )
-)]
-
 #[cfg(not(feature = "sailfishapp"))]
 use qmetaobject::{QString, QmlEngine};
 
@@ -59,6 +47,7 @@ fn install_context() -> vuo_core::Result<()> {
 }
 
 #[cfg(feature = "sailfishapp")]
+#[allow(unsafe_code)]
 fn run() {
     use cpp::cpp;
     use qmetaobject::QString;
@@ -70,6 +59,7 @@ fn run() {
         #include <QQuickView>
     }}
 
+    // SAFETY: `main` calls this once, on its own thread; the arguments are static.
     unsafe {
         cpp!([] {
             static int argc = 1;
@@ -79,6 +69,7 @@ fn run() {
         });
     }
 
+    // SAFETY: the application object exists; the string returned is owned.
     let translations = unsafe {
         cpp!([] -> QString as "QString" {
             return SailfishApp::pathTo(QStringLiteral("translations")).toLocalFile();
@@ -88,6 +79,7 @@ fn run() {
         tracing::warn!(%translations, "no English catalogue: screens show string ids");
     }
 
+    // SAFETY: the application object exists, and this is the thread that made it.
     unsafe {
         cpp!([] {
             QQuickView *view = SailfishApp::createView();

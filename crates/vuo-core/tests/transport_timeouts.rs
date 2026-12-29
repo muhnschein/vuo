@@ -3,9 +3,7 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing,
-    unreachable_pub,
-    dead_code
+    clippy::indexing_slicing
 )]
 
 use std::io::{Read, Write};
@@ -26,22 +24,25 @@ fn transport(origin: &str, c: &TransportConfig) -> Transport {
     Transport::new(Url::parse(origin).unwrap(), ApiToken::new("SECRET"), c).unwrap()
 }
 
+fn hears_from(client: &mut impl Read) -> bool {
+    matches!(client.read(&mut [0u8; 4096]), Ok(heard) if heard > 0)
+}
+
 fn dribble_server(gap: Duration) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || {
-        let Ok((mut sock, _)) = listener.accept() else {
-            return;
-        };
-        let mut buf = [0u8; 4096];
-        let _ = sock.read(&mut buf);
-        let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n");
+    std::thread::spawn(move || -> std::io::Result<()> {
+        let (mut sock, _) = listener.accept()?;
+        if !hears_from(&mut sock) {
+            return Ok(());
+        }
+        sock.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")?;
+        sock.set_read_timeout(Some(gap))?;
         loop {
-            if sock.write_all(b"1\r\nA\r\n").is_err() {
-                return;
+            sock.write_all(b"1\r\nA\r\n")?;
+            if matches!(sock.read(&mut [0u8; 1]), Ok(0)) {
+                return Ok(());
             }
-            let _ = sock.flush();
-            std::thread::sleep(gap);
         }
     });
     format!("http://{addr}")
@@ -54,9 +55,7 @@ fn silent_server() -> String {
         let Ok((mut sock, _)) = listener.accept() else {
             return;
         };
-        let mut buf = [0u8; 4096];
-        let _ = sock.read(&mut buf);
-        std::thread::sleep(Duration::from_secs(600));
+        while hears_from(&mut sock) {}
     });
     format!("http://{addr}")
 }
@@ -67,10 +66,13 @@ fn server_whose_connections_die_after_one_answer() -> String {
     std::thread::spawn(move || {
         let mut held = Vec::new();
         for mut sock in listener.incoming().flatten() {
-            let mut buf = [0u8; 4096];
-            let _ = sock.read(&mut buf);
-            let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
-            held.push(sock);
+            if hears_from(&mut sock)
+                && sock
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                    .is_ok()
+            {
+                held.push(sock);
+            }
         }
     });
     format!("http://{addr}")

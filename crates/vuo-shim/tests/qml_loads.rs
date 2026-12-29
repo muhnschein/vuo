@@ -3,7 +3,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::indexing_slicing
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
 )]
 use qmetaobject::{CompilationMode, ComponentStatus, QString, QUrl, QmlComponent, QmlEngine};
 
@@ -15,7 +16,7 @@ fn thread_names() -> Vec<String> {
     std::fs::read_dir("/proc/self/task")
         .expect("/proc/self/task")
         .filter_map(|t| std::fs::read_to_string(t.ok()?.path().join("comm")).ok())
-        .map(|name| name.trim_end().to_string())
+        .map(|name| name.trim_end().to_owned())
         .collect()
 }
 
@@ -38,6 +39,12 @@ fn repo_root() -> std::path::PathBuf {
         .to_path_buf()
 }
 
+#[allow(
+    clippy::disallowed_methods,
+    clippy::exit,
+    clippy::print_stderr,
+    clippy::print_stdout
+)]
 fn load_one_and_exit(path: &str) -> ! {
     let root = repo_root();
     let before = thread_names();
@@ -77,10 +84,7 @@ fn load_one_and_exit(path: &str) -> ! {
         eprintln!("THREADS-LEFT after engine teardown: {left:?}");
         std::process::exit(3);
     }
-    #[allow(clippy::print_stdout)]
-    {
-        println!("{INSTANTIATED}");
-    }
+    println!("{INSTANTIATED}");
     std::process::exit(0);
 }
 
@@ -161,11 +165,11 @@ fn every_page_reference_resolves_to_a_file() {
         for (lineno, line) in source.lines().enumerate() {
             let code = line.split("//").next().unwrap_or("");
             let mut rest = code;
-            while let Some(idx) = rest.find("Qt.resolvedUrl(\"") {
-                let after = &rest[idx + "Qt.resolvedUrl(\"".len()..];
-                let Some(end) = after.find('"') else { break };
-                let target = &after[..end];
-                rest = &after[end..];
+            while let Some((_, after)) = rest.split_once("Qt.resolvedUrl(\"") {
+                let Some((target, unread)) = after.split_once('"') else {
+                    break;
+                };
+                rest = unread;
                 if std::path::Path::new(target)
                     .extension()
                     .is_none_or(|e| e != "qml")
@@ -228,12 +232,12 @@ fn every_texture_the_qml_names_is_a_mask_that_exists() {
         let dir = file.parent().expect("qml file has a parent");
         for (lineno, line) in source.lines().enumerate() {
             let code = line.split("//").next().unwrap_or("");
-            let Some(idx) = code.find("source: \"") else {
+            let Some((target, _)) = code
+                .split_once("source: \"")
+                .and_then(|(_, after)| after.split_once('"'))
+            else {
                 continue;
             };
-            let after = &code[idx + "source: \"".len()..];
-            let Some(end) = after.find('"') else { continue };
-            let target = &after[..end];
             if std::path::Path::new(target)
                 .extension()
                 .is_none_or(|e| e != "png")

@@ -6,7 +6,7 @@
 //!
 //! Usage: net-probe <server-url> [api-key]
 
-#![allow(clippy::print_stdout)]
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 
 fn main() {
     let mut args = std::env::args().skip(1);
